@@ -1,0 +1,194 @@
+//! `SIGNATURE` file format (v1):
+//!
+//! ```text
+//! gko-signature 1
+//! key <hex ed25519 public key>
+//! sig <hex ed25519 signature over the manifest bytes>
+//! ```
+//!
+//! The signed manifest is one line per file, sorted by path, `/`-separated:
+//! `<blake3 hex>  <relative path>\n`. `SIGNATURE` itself is excluded.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+
+pub const SIGNATURE_FILE: &str = "SIGNATURE";
+
+#[derive(Debug, thiserror::Error)]
+pub enum SignatureError {
+    #[error("io: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("package has no SIGNATURE file")]
+    Missing,
+    #[error("SIGNATURE file is malformed: {0}")]
+    Malformed(&'static str),
+    #[error("signed by a key that is not trusted")]
+    UntrustedKey,
+    #[error("signature does not match the package contents")]
+    Mismatch,
+    #[error("path is not valid UTF-8: {0}")]
+    BadPath(PathBuf),
+}
+
+/// Hash every file under `dir` (except `SIGNATURE`) into the manifest text.
+pub fn manifest(dir: &Path) -> Result<String, SignatureError> {
+    let mut files = BTreeMap::new();
+    collect(dir, dir, &mut files)?;
+    let mut out = String::new();
+    for (rel, hash) in files {
+        out.push_str(&hash);
+        out.push_str("  ");
+        out.push_str(&rel);
+        out.push('\n');
+    }
+    Ok(out)
+}
+
+fn collect(
+    root: &Path,
+    dir: &Path,
+    out: &mut BTreeMap<String, String>,
+) -> Result<(), SignatureError> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        let ft = entry.file_type()?;
+        if ft.is_dir() {
+            collect(root, &path, out)?;
+        } else if ft.is_file() {
+            let rel = path.strip_prefix(root).expect("under root");
+            let rel = rel
+                .to_str()
+                .ok_or_else(|| SignatureError::BadPath(rel.to_path_buf()))?
+                .replace('\\', "/");
+            if rel == SIGNATURE_FILE {
+                continue;
+            }
+            let bytes = std::fs::read(&path)?;
+            out.insert(rel, blake3::hash(&bytes).to_hex().to_string());
+        }
+        // Symlinks and other file types are ignored on purpose: a package
+        // archive never contains them, and following them could escape `dir`.
+    }
+    Ok(())
+}
+
+/// Sign `dir` in place, writing `dir/SIGNATURE`.
+pub fn sign_dir(dir: &Path, key: &SigningKey) -> Result<(), SignatureError> {
+    let manifest = manifest(dir)?;
+    let sig = key.sign(manifest.as_bytes());
+    let text = format!(
+        "gko-signature 1\nkey {}\nsig {}\n",
+        hex::encode(key.verifying_key().to_bytes()),
+        hex::encode(sig.to_bytes())
+    );
+    std::fs::write(dir.join(SIGNATURE_FILE), text)?;
+    Ok(())
+}
+
+/// Verify `dir/SIGNATURE` against the contents and a set of trusted keys.
+/// Returns the key that signed it.
+pub fn verify_dir(dir: &Path, trusted: &[VerifyingKey]) -> Result<VerifyingKey, SignatureError> {
+    let text = match std::fs::read_to_string(dir.join(SIGNATURE_FILE)) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(SignatureError::Missing),
+        Err(e) => return Err(e.into()),
+    };
+    let mut lines = text.lines();
+    if lines.next() != Some("gko-signature 1") {
+        return Err(SignatureError::Malformed("header"));
+    }
+    let key_hex = lines
+        .next()
+        .and_then(|l| l.strip_prefix("key "))
+        .ok_or(SignatureError::Malformed("key line"))?;
+    let sig_hex = lines
+        .next()
+        .and_then(|l| l.strip_prefix("sig "))
+        .ok_or(SignatureError::Malformed("sig line"))?;
+    let key_bytes: [u8; 32] = hex::decode(key_hex)
+        .ok()
+        .and_then(|b| b.try_into().ok())
+        .ok_or(SignatureError::Malformed("key hex"))?;
+    let sig_bytes: [u8; 64] = hex::decode(sig_hex)
+        .ok()
+        .and_then(|b| b.try_into().ok())
+        .ok_or(SignatureError::Malformed("sig hex"))?;
+    let key = VerifyingKey::from_bytes(&key_bytes).map_err(|_| SignatureError::Malformed("key"))?;
+    if !trusted.iter().any(|t| t.as_bytes() == key.as_bytes()) {
+        return Err(SignatureError::UntrustedKey);
+    }
+    let sig = Signature::from_bytes(&sig_bytes);
+    let manifest = manifest(dir)?;
+    key.verify(manifest.as_bytes(), &sig)
+        .map_err(|_| SignatureError::Mismatch)?;
+    Ok(key)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key() -> SigningKey {
+        SigningKey::generate(&mut rand::rngs::OsRng)
+    }
+
+    fn package() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("gko.json"), r#"{"id":"test"}"#).unwrap();
+        std::fs::create_dir(dir.path().join("code")).unwrap();
+        std::fs::write(dir.path().join("code/libpkg.so"), b"\x7fELF fake").unwrap();
+        dir
+    }
+
+    #[test]
+    fn sign_then_verify() {
+        let (dir, k) = (package(), key());
+        sign_dir(dir.path(), &k).unwrap();
+        let signer = verify_dir(dir.path(), &[k.verifying_key()]).unwrap();
+        assert_eq!(signer, k.verifying_key());
+    }
+
+    #[test]
+    fn tampered_file_fails() {
+        let (dir, k) = (package(), key());
+        sign_dir(dir.path(), &k).unwrap();
+        std::fs::write(dir.path().join("code/libpkg.so"), b"evil").unwrap();
+        assert!(matches!(
+            verify_dir(dir.path(), &[k.verifying_key()]),
+            Err(SignatureError::Mismatch)
+        ));
+    }
+
+    #[test]
+    fn added_file_fails() {
+        let (dir, k) = (package(), key());
+        sign_dir(dir.path(), &k).unwrap();
+        std::fs::write(dir.path().join("extra.txt"), b"x").unwrap();
+        assert!(matches!(
+            verify_dir(dir.path(), &[k.verifying_key()]),
+            Err(SignatureError::Mismatch)
+        ));
+    }
+
+    #[test]
+    fn untrusted_key_fails() {
+        let (dir, k) = (package(), key());
+        sign_dir(dir.path(), &k).unwrap();
+        assert!(matches!(
+            verify_dir(dir.path(), &[key().verifying_key()]),
+            Err(SignatureError::UntrustedKey)
+        ));
+    }
+
+    #[test]
+    fn missing_signature() {
+        let dir = package();
+        assert!(matches!(
+            verify_dir(dir.path(), &[]),
+            Err(SignatureError::Missing)
+        ));
+    }
+}

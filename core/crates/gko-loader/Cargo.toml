@@ -1,0 +1,23 @@
+[package]
+name = "gko-loader"
+description = "Verifies signed .gko package contents and loads native package libraries."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+gko-abi.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+parking_lot.workspace = true
+libloading.workspace = true
+ed25519-dalek.workspace = true
+blake3.workspace = true
+hex.workspace = true
+log.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+rand.workspace = true

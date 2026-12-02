@@ -1,0 +1,13 @@
+{
+  "gko": 1,
+  "id": "app.gecko.test.hello-native",
+  "name": "Hello Native",
+  "version": "0.1.0",
+  "api": "gko:host@0.1",
+  "capabilities": [],
+  "permissions": [],
+  "native": {
+    "android-aarch64": "code/arm64-v8a/libgko_hello_native.so",
+    "linux-x86_64": "code/linux-x86_64/libgko_hello_native.so"
+  }
+}

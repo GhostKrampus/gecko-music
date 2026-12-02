@@ -1,0 +1,246 @@
+//! Loading a native package library.
+//!
+//! Flow: verify the signature with the official key -> read `gko.json` ->
+//! pick the library for this device -> copy it into app-private storage and
+//! make it read-only -> `dlopen` -> `gko_entry` handshake.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use ed25519_dalek::VerifyingKey;
+use gko_abi::{
+    level, status, GkoBuf, GkoEntryFn, GkoHostTable, GkoPackageTable, GkoStr, ENTRY_SYMBOL,
+    GKO_ABI_VERSION,
+};
+use serde::Deserialize;
+
+use crate::crash::CrashGuard;
+use crate::signature::{verify_dir, SignatureError};
+
+#[derive(Debug, thiserror::Error)]
+pub enum LoadError {
+    #[error(transparent)]
+    Signature(#[from] SignatureError),
+    #[error("io: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("gko.json: {0}")]
+    Manifest(String),
+    #[error("package has no native library for {0}")]
+    NoLibraryForDevice(String),
+    #[error("package {0} is disabled after repeated crashes")]
+    Disabled(String),
+    #[error("could not load library: {0}")]
+    Dlopen(#[from] libloading::Error),
+    #[error("gko_entry refused ABI v{host} (package returned null)")]
+    Refused { host: u32 },
+    #[error("package speaks ABI v{package}, host speaks v{host}")]
+    AbiMismatch { host: u32, package: u32 },
+    #[error("package id in gko.json ({manifest}) differs from the library ({library})")]
+    IdMismatch { manifest: String, library: String },
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum CallError {
+    #[error("unknown method {0}")]
+    UnknownMethod(String),
+    #[error("bad input: {0}")]
+    BadInput(String),
+    #[error("package error: {0}")]
+    Failed(String),
+    #[error("package returned status {0}")]
+    Status(i32),
+    #[error("io: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+#[derive(Debug, Deserialize)]
+struct Manifest {
+    id: String,
+    version: String,
+    /// Device key (see [`device_key`]) -> library path inside the package.
+    #[serde(default)]
+    native: std::collections::BTreeMap<String, String>,
+}
+
+/// The key used in `gko.json`'s `native` map for this device, for example
+/// `android-aarch64` or `linux-x86_64`.
+pub fn device_key() -> String {
+    format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
+}
+
+pub struct NativePackage {
+    pub id: String,
+    pub version: String,
+    pub library_path: PathBuf,
+    table: *const GkoPackageTable,
+    host: Box<GkoHostTable>,
+    crash: Arc<CrashGuard>,
+    // Must be dropped last: the table points into the library.
+    _lib: libloading::Library,
+}
+
+// The table is immutable and the package promises thread-safe `call`s.
+unsafe impl Send for NativePackage {}
+unsafe impl Sync for NativePackage {}
+
+extern "C" fn host_log(_ctx: *mut std::ffi::c_void, lvl: u32, msg: GkoStr) {
+    let text = unsafe { msg.as_str() }.unwrap_or("<invalid utf-8>");
+    match lvl {
+        level::ERROR => log::error!(target: "gko-native", "{text}"),
+        level::WARN => log::warn!(target: "gko-native", "{text}"),
+        level::INFO => log::info!(target: "gko-native", "{text}"),
+        _ => log::debug!(target: "gko-native", "{text}"),
+    }
+}
+
+extern "C" fn host_now_ms(_ctx: *mut std::ffi::c_void) -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+impl NativePackage {
+    /// Verify, install and load the package found in `package_dir` (an
+    /// unpacked .gko). The library is copied to `install_root/<id>/<version>/`.
+    pub fn load(
+        package_dir: &Path,
+        install_root: &Path,
+        official_keys: &[VerifyingKey],
+        crash: Arc<CrashGuard>,
+    ) -> Result<Self, LoadError> {
+        // Native code: official key only.
+        verify_dir(package_dir, official_keys)?;
+
+        let manifest: Manifest =
+            serde_json::from_slice(&std::fs::read(package_dir.join("gko.json"))?)
+                .map_err(|e| LoadError::Manifest(e.to_string()))?;
+        if crash.is_disabled(&manifest.id) {
+            return Err(LoadError::Disabled(manifest.id));
+        }
+        let key = device_key();
+        let rel = manifest
+            .native
+            .get(&key)
+            .ok_or_else(|| LoadError::NoLibraryForDevice(key.clone()))?;
+        if rel.contains("..") || rel.starts_with('/') {
+            return Err(LoadError::Manifest(format!(
+                "library path escapes the package: {rel}"
+            )));
+        }
+
+        let dest_dir = install_root.join(&manifest.id).join(&manifest.version);
+        std::fs::create_dir_all(&dest_dir)?;
+        let file_name = Path::new(rel)
+            .file_name()
+            .ok_or_else(|| LoadError::Manifest(format!("bad library path {rel}")))?;
+        let dest = dest_dir.join(file_name);
+        if dest.exists() {
+            // Replace a stale copy (it is read-only, so relax it first).
+            let mut perms = std::fs::metadata(&dest)?.permissions();
+            #[allow(clippy::permissions_set_readonly_false)]
+            perms.set_readonly(false);
+            std::fs::set_permissions(&dest, perms)?;
+        }
+        std::fs::copy(package_dir.join(rel), &dest)?;
+        let mut perms = std::fs::metadata(&dest)?.permissions();
+        perms.set_readonly(true);
+        std::fs::set_permissions(&dest, perms)?;
+
+        Self::open(&dest, &manifest.id, &manifest.version, crash)
+    }
+
+    fn open(
+        path: &Path,
+        id: &str,
+        version: &str,
+        crash: Arc<CrashGuard>,
+    ) -> Result<Self, LoadError> {
+        let lib = unsafe { libloading::Library::new(path)? };
+        let entry: libloading::Symbol<GkoEntryFn> = unsafe { lib.get(ENTRY_SYMBOL)? };
+        let host = Box::new(GkoHostTable {
+            abi_version: GKO_ABI_VERSION,
+            ctx: std::ptr::null_mut(),
+            log: host_log,
+            now_ms: host_now_ms,
+        });
+        let table = {
+            let _call = crash.enter(id)?;
+            unsafe { entry(&*host, GKO_ABI_VERSION) }
+        };
+        if table.is_null() {
+            return Err(LoadError::Refused {
+                host: GKO_ABI_VERSION,
+            });
+        }
+        let t = unsafe { &*table };
+        if t.abi_version != GKO_ABI_VERSION {
+            return Err(LoadError::AbiMismatch {
+                host: GKO_ABI_VERSION,
+                package: t.abi_version,
+            });
+        }
+        let lib_id = unsafe { t.id.as_str() }.unwrap_or_default().to_string();
+        if lib_id != id {
+            return Err(LoadError::IdMismatch {
+                manifest: id.into(),
+                library: lib_id,
+            });
+        }
+        crash.record_success(id)?;
+        Ok(NativePackage {
+            id: id.to_string(),
+            version: version.to_string(),
+            library_path: path.to_path_buf(),
+            table,
+            host,
+            crash,
+            _lib: lib,
+        })
+    }
+
+    /// Call a method with JSON input; returns the JSON output.
+    pub fn call(
+        &self,
+        method: &str,
+        input: &serde_json::Value,
+    ) -> Result<serde_json::Value, CallError> {
+        let input = input.to_string();
+        let t = unsafe { &*self.table };
+        let mut out = GkoBuf::EMPTY;
+        let code = {
+            let _call = self.crash.enter(&self.id)?;
+            (t.call)(GkoStr::new(method), GkoStr::new(&input), &mut out)
+        };
+        let bytes = if out.ptr.is_null() {
+            Vec::new()
+        } else {
+            let v = unsafe { std::slice::from_raw_parts(out.ptr, out.len) }.to_vec();
+            (t.free_buf)(out);
+            v
+        };
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        match code {
+            status::OK => {
+                self.crash.record_success(&self.id)?;
+                if text.is_empty() {
+                    Ok(serde_json::Value::Null)
+                } else {
+                    serde_json::from_str(&text).map_err(|e| CallError::Failed(e.to_string()))
+                }
+            }
+            status::UNKNOWN_METHOD => Err(CallError::UnknownMethod(method.into())),
+            status::BAD_INPUT => Err(CallError::BadInput(text)),
+            status::FAILED => Err(CallError::Failed(text)),
+            other => Err(CallError::Status(other)),
+        }
+    }
+}
+
+impl Drop for NativePackage {
+    fn drop(&mut self) {
+        let t = unsafe { &*self.table };
+        (t.shutdown)();
+        let _ = &self.host; // kept alive until after shutdown
+    }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "gko-hello-native"
+description = "Test native .gko package for the phase 0 loading spike."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "gko_hello_native"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gko-abi.workspace = true
+serde_json.workspace = true
