@@ -1603,10 +1603,10 @@ sealed class GeckoException: kotlin.Exception() {
     
     class Failed(
         
-        val `message`: kotlin.String
+        val `reason`: kotlin.String
         ) : GeckoException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "reason=${ `reason` }"
     }
     
 
@@ -1637,7 +1637,7 @@ public object FfiConverterTypeGeckoError : FfiConverterRustBuffer<GeckoException
             is GeckoException.Failed -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`reason`)
             )
         }
     }
@@ -1646,7 +1646,7 @@ public object FfiConverterTypeGeckoError : FfiConverterRustBuffer<GeckoException
         when(value) {
             is GeckoException.Failed -> {
                 buf.putInt(1)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
