@@ -1,0 +1,138 @@
+//! Kotlin API (UniFFI). The Kotlin shell uses this for headless starts
+//! (Android Auto, lockscreen, Media3 session) with no Flutter engine.
+
+use std::sync::Arc;
+
+use gecko_core::{Core, CoreConfig};
+
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+pub enum GeckoError {
+    #[error("{message}")]
+    Failed { message: String },
+}
+
+impl From<anyhow::Error> for GeckoError {
+    fn from(e: anyhow::Error) -> Self {
+        GeckoError::Failed {
+            message: format!("{e:#}"),
+        }
+    }
+}
+
+impl From<gecko_core::CoreError> for GeckoError {
+    fn from(e: gecko_core::CoreError) -> Self {
+        GeckoError::Failed {
+            message: e.to_string(),
+        }
+    }
+}
+
+impl From<gecko_core::PlayerError> for GeckoError {
+    fn from(e: gecko_core::PlayerError) -> Self {
+        GeckoError::Failed {
+            message: e.to_string(),
+        }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct ShellStatus {
+    pub version: String,
+    pub started_by: String,
+    pub track_count: u64,
+    pub state: String,
+    pub queue_len: u32,
+    pub position_ms: u64,
+}
+
+fn shell_status(core: &Core) -> Result<ShellStatus, GeckoError> {
+    let s = core.status()?;
+    Ok(ShellStatus {
+        version: s.version,
+        started_by: s.started_by,
+        track_count: s.track_count,
+        state: serde_json::to_value(s.state)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_string))
+            .unwrap_or_default(),
+        queue_len: s.queue_len as u32,
+        position_ms: s.position_ms,
+    })
+}
+
+/// Receives every core event as JSON on a core-owned thread.
+#[uniffi::export(with_foreign)]
+pub trait CoreListener: Send + Sync {
+    fn on_event(&self, json: String);
+}
+
+/// Start the core from Kotlin (headless), or attach to the running one.
+#[uniffi::export]
+pub fn shell_start_core(data_dir: String, started_by: String) -> Result<ShellStatus, GeckoError> {
+    let core = Core::start(CoreConfig {
+        data_dir: data_dir.into(),
+        started_by,
+    })?;
+    shell_status(&core)
+}
+
+#[uniffi::export]
+pub fn shell_status_now() -> Result<ShellStatus, GeckoError> {
+    shell_status(&*Core::get()?)
+}
+
+#[uniffi::export]
+pub fn shell_ping() -> String {
+    format!("gecko-core {}", gecko_core::CORE_VERSION)
+}
+
+#[uniffi::export]
+pub fn shell_toggle() -> Result<(), GeckoError> {
+    Ok(Core::get()?.player().toggle()?)
+}
+
+#[uniffi::export]
+pub fn shell_listen(listener: Arc<dyn CoreListener>) -> Result<(), GeckoError> {
+    let sub = Core::get()?.subscribe();
+    std::thread::Builder::new()
+        .name("gecko-events-kotlin".into())
+        .spawn(move || {
+            while let Some(event) = sub.recv() {
+                listener.on_event(serde_json::to_string(&event).unwrap_or_default());
+            }
+        })
+        .map_err(|e| GeckoError::Failed {
+            message: e.to_string(),
+        })?;
+    Ok(())
+}
+
+#[uniffi::export]
+pub fn shell_native_spike(
+    package_dir: String,
+    official_key_hex: String,
+    method: String,
+    input_json: String,
+) -> Result<String, GeckoError> {
+    Ok(crate::spike::load_and_call(
+        &package_dir,
+        &official_key_hex,
+        &method,
+        &input_json,
+    )?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kotlin_and_dart_share_one_core() {
+        let dir = std::env::temp_dir().join(format!("gecko-bridge-test-{}", std::process::id()));
+        let k = shell_start_core(dir.to_string_lossy().into(), "kotlin-headless".into()).unwrap();
+        assert_eq!(k.started_by, "kotlin-headless");
+        let d = crate::api::core::start_core(dir.to_string_lossy().into()).unwrap();
+        assert_eq!(d.started_by, "kotlin-headless");
+        assert_eq!(shell_ping(), crate::api::core::ping());
+    }
+}

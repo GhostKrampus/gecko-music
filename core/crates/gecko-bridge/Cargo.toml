@@ -1,0 +1,31 @@
+[package]
+name = "gecko-bridge"
+description = "The one native library in the APK: flutter_rust_bridge API for Dart and UniFFI API for Kotlin, over a single shared core."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "gecko_bridge"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+gecko-core.workspace = true
+gko-loader.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+serde_json.workspace = true
+log.workspace = true
+hex.workspace = true
+ed25519-dalek.workspace = true
+flutter_rust_bridge.workspace = true
+uniffi.workspace = true
+
+[build-dependencies]
+uniffi = { workspace = true, features = ["build"] }
+
+[features]
+default = []
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
