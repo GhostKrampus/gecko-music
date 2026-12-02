@@ -7,14 +7,14 @@ use gecko_core::{Core, CoreConfig};
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum GeckoError {
-    #[error("{message}")]
-    Failed { message: String },
+    #[error("{reason}")]
+    Failed { reason: String },
 }
 
 impl From<anyhow::Error> for GeckoError {
     fn from(e: anyhow::Error) -> Self {
         GeckoError::Failed {
-            message: format!("{e:#}"),
+            reason: format!("{e:#}"),
         }
     }
 }
@@ -22,7 +22,7 @@ impl From<anyhow::Error> for GeckoError {
 impl From<gecko_core::CoreError> for GeckoError {
     fn from(e: gecko_core::CoreError) -> Self {
         GeckoError::Failed {
-            message: e.to_string(),
+            reason: e.to_string(),
         }
     }
 }
@@ -30,7 +30,7 @@ impl From<gecko_core::CoreError> for GeckoError {
 impl From<gecko_core::PlayerError> for GeckoError {
     fn from(e: gecko_core::PlayerError) -> Self {
         GeckoError::Failed {
-            message: e.to_string(),
+            reason: e.to_string(),
         }
     }
 }
@@ -102,7 +102,7 @@ pub fn shell_listen(listener: Arc<dyn CoreListener>) -> Result<(), GeckoError> {
             }
         })
         .map_err(|e| GeckoError::Failed {
-            message: e.to_string(),
+            reason: e.to_string(),
         })?;
     Ok(())
 }
