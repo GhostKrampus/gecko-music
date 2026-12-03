@@ -23,11 +23,13 @@ pub struct TsDemux {
 }
 
 impl TsDemux {
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// TS packets start with 0x47 every 188 bytes.
+    #[must_use]
     pub fn looks_like_ts(d: &[u8]) -> bool {
         d.len() >= PACKET * 2 && d[0] == 0x47 && d[PACKET] == 0x47
             || d.len() >= PACKET && d.len() < PACKET * 2 && d[0] == 0x47
@@ -143,7 +145,7 @@ pub(crate) mod tests {
     use super::*;
 
     fn packet(pid: u16, start: bool, payload: &[u8]) -> Vec<u8> {
-        let mut p = vec![0x47, ((start as u8) << 6) | (pid >> 8) as u8, pid as u8];
+        let mut p = vec![0x47, (u8::from(start) << 6) | (pid >> 8) as u8, pid as u8];
         let room = PACKET - 4;
         if payload.len() >= room {
             p.push(0x10);

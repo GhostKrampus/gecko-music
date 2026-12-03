@@ -2,7 +2,7 @@
 //! ADPCM, Matroska/WebM containers.
 //!
 //! Output is interleaved 32-bit words ([`SampleKind`]): integer sources
-//! (WAV/AIFF PCM, FLAC, ALAC, WavPack) as left-justified `i32`, so 16-, 24-
+//! (WAV/AIFF PCM, FLAC, ALAC, `WavPack`) as left-justified `i32`, so 16-, 24-
 //! and 32-bit samples pass through exactly; float and lossy sources as `f32`
 //! bits. Gapless metadata (encoder delay and padding from LAME/iTunes
 //! headers) is honoured, so albums meant to run together do.
@@ -61,7 +61,8 @@ pub struct StreamSpec {
 }
 
 impl StreamSpec {
-    /// DSD carried as DoP (bit-exact, needs a bit-perfect integer route).
+    /// DSD carried as `DoP` (bit-exact, needs a bit-perfect integer route).
+    #[must_use]
     pub fn is_dop(&self) -> bool {
         self.dsd_rate > 0 && self.kind == SampleKind::Int
     }
@@ -119,6 +120,7 @@ impl Decoder {
         Ok((Decoder(Inner::Sym(sym), seg), at))
     }
 
+    #[must_use]
     pub fn spec(&self) -> StreamSpec {
         match &self.0 {
             Inner::Sym(d) => d.spec,
@@ -126,6 +128,7 @@ impl Decoder {
         }
     }
 
+    #[must_use]
     pub fn duration_ms(&self) -> Option<u64> {
         match &self.0 {
             Inner::Sym(d) => d.duration_ms(),
@@ -155,18 +158,20 @@ impl Decoder {
         }
     }
 
+    #[must_use]
     pub fn is_dsd(&self) -> bool {
         matches!(self.0, Inner::Dsd(_))
     }
 
-    /// DSD only: play as DoP or convert to PCM (before the first chunk).
+    /// DSD only: play as `DoP` or convert to PCM (before the first chunk).
     pub fn set_dsd_output(&mut self, output: DsdOutput) {
         if let Inner::Dsd(d) = &mut self.0 {
             d.set_output(output);
         }
     }
 
-    /// DoP marker phase, carried across gapless DoP tracks.
+    /// `DoP` marker phase, carried across gapless `DoP` tracks.
+    #[must_use]
     pub fn dop_phase(&self) -> Option<usize> {
         match &self.0 {
             Inner::Dsd(d) if d.output() == DsdOutput::Dop => Some(d.dop_phase()),

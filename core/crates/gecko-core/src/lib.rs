@@ -1,7 +1,7 @@
 //! Gecko core.
 //!
 //! The core owns playback, the queue and the library. Flutter (through
-//! flutter_rust_bridge) and the Kotlin shell (through UniFFI) are both thin
+//! `flutter_rust_bridge`) and the Kotlin shell (through `UniFFI`) are both thin
 //! clients of the same process-wide instance, so the core can start headless
 //! from Kotlin for Android Auto or the lockscreen with no Flutter engine.
 
@@ -236,7 +236,7 @@ impl Core {
         Ok(self.command(|p| p.set_queue(queue, start))?)
     }
 
-    /// How DSD files play: "auto" (DoP when bit-perfect, else PCM), "dop"
+    /// How DSD files play: "auto" (`DoP` when bit-perfect, else PCM), "dop"
     /// or "pcm".
     pub fn set_dsd_mode(&self, mode: &str) {
         self.engine
@@ -419,7 +419,7 @@ mod tests {
         core.command(|p| p.seek(3_000)).unwrap();
         let s = wait_for(&|s| s.position_ms >= 3_100);
         assert!(s.position_ms < 3_600, "{s:?}");
-        core.command(|p| p.pause()).unwrap();
+        core.command(super::player::Player::pause).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(100));
         let a = core.status().unwrap().position_ms;
         std::thread::sleep(std::time::Duration::from_millis(300));

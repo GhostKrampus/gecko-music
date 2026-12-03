@@ -52,18 +52,22 @@ pub struct Subscription {
 }
 
 impl Subscription {
+    #[must_use]
     pub fn recv(&self) -> Option<CoreEvent> {
         self.rx.recv().ok()
     }
+    #[must_use]
     pub fn try_recv(&self) -> Option<CoreEvent> {
         self.rx.try_recv().ok()
     }
+    #[must_use]
     pub fn recv_timeout(&self, timeout: std::time::Duration) -> Option<CoreEvent> {
         self.rx.recv_timeout(timeout).ok()
     }
 }
 
 impl EventBus {
+    #[must_use]
     pub fn subscribe(&self) -> Subscription {
         let (tx, rx) = unbounded();
         self.subscribers.lock().push(tx);

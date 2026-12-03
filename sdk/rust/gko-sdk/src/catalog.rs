@@ -1,5 +1,5 @@
 //! Browse and search (`catalog`): what a streaming service offers beyond
-//! the person's library (Spotify, YouTube Music, TIDAL, Bandcamp, radio…).
+//! the person's library (Spotify, `YouTube` Music, TIDAL, Bandcamp, radio…).
 //!
 //! Methods (all take `settings`):
 //!

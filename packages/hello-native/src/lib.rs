@@ -53,7 +53,7 @@ extern "C" fn call(method: GkoStr, input: GkoStr, out: *mut GkoBuf) -> i32 {
     match method {
         "hello" => {
             let name = input["name"].as_str().unwrap_or("world");
-            let now = host().map(|h| (h.now_ms)(h.ctx)).unwrap_or(0);
+            let now = host().map_or(0, |h| (h.now_ms)(h.ctx));
             log(level::INFO, &format!("hello called for {name}"));
             let body = serde_json::json!({ "greeting": format!("Hello, {name}, from native code"), "host_time_ms": now });
             reply(out, status::OK, body.to_string())
@@ -100,5 +100,5 @@ pub unsafe extern "C" fn gko_entry(
             shutdown,
         })
     });
-    &table.0
+    &raw const table.0
 }

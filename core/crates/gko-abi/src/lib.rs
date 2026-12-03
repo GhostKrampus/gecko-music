@@ -27,6 +27,7 @@ pub struct GkoStr {
 }
 
 impl GkoStr {
+    #[must_use]
     pub fn new(s: &str) -> Self {
         GkoStr {
             ptr: s.as_ptr(),
@@ -60,6 +61,7 @@ impl GkoBuf {
     };
 
     /// Package side: hand a `Vec<u8>` across the boundary.
+    #[must_use]
     pub fn from_vec(v: Vec<u8>) -> Self {
         let mut v = std::mem::ManuallyDrop::new(v);
         GkoBuf {
@@ -73,6 +75,7 @@ impl GkoBuf {
     ///
     /// # Safety
     /// Must come from [`GkoBuf::from_vec`] in the same library.
+    #[must_use]
     pub unsafe fn into_vec(self) -> Vec<u8> {
         if self.ptr.is_null() {
             return Vec::new();

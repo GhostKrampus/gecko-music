@@ -58,17 +58,18 @@ pub enum EngineEvent {
 /// How DSD files play.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DsdMode {
-    /// DoP when the route is bit-perfect with an integer format (a
+    /// `DoP` when the route is bit-perfect with an integer format (a
     /// DoP-capable DAC then plays native DSD), PCM otherwise.
     #[default]
     Auto,
-    /// Always DoP, even when the route policy cannot promise bit-perfect.
+    /// Always `DoP`, even when the route policy cannot promise bit-perfect.
     Dop,
     /// Always convert to PCM.
     Pcm,
 }
 
 impl DsdMode {
+    #[must_use]
     pub fn from_name(name: &str) -> Self {
         match name {
             "dop" => DsdMode::Dop,
@@ -79,6 +80,7 @@ impl DsdMode {
 }
 
 /// "DSD64", "DSD128", ... for a DSD bit rate.
+#[must_use]
 pub fn dsd_name(rate: u32) -> String {
     let base = if rate.is_multiple_of(44_100) {
         44_100
@@ -104,7 +106,7 @@ pub struct OutputStatus {
     /// The source's own format, for comparison.
     pub source_rate: u32,
     pub source_bits: u16,
-    /// For DSD sources: "DSD64 as DoP" or "DSD64 converted to PCM"; empty
+    /// For DSD sources: "DSD64 as `DoP`" or "DSD64 converted to PCM"; empty
     /// for PCM.
     pub dsd: String,
     pub sample_rate: u32,
@@ -144,6 +146,7 @@ pub struct AudioEngine {
 }
 
 impl AudioEngine {
+    #[must_use]
     pub fn new(output: Box<dyn Output>) -> Self {
         let (tx, rx) = unbounded();
         let (etx, events) = unbounded();
@@ -202,15 +205,18 @@ impl AudioEngine {
         let _ = self.tx.send(Cmd::Reroute);
     }
 
+    #[must_use]
     pub fn events(&self) -> &Receiver<EngineEvent> {
         &self.events
     }
 
+    #[must_use]
     pub fn status(&self) -> OutputStatus {
         self.status.lock().clone()
     }
 
-    /// Live levels of what is audible now (silence while paused or for DoP).
+    /// Live levels of what is audible now (silence while paused or for `DoP`).
+    #[must_use]
     pub fn levels(&self) -> LevelSnapshot {
         self.levels.snapshot()
     }
@@ -226,6 +232,7 @@ impl AudioEngine {
         *self.dsd_mode.lock() = mode;
     }
 
+    #[must_use]
     pub fn dsd_mode(&self) -> DsdMode {
         *self.dsd_mode.lock()
     }
@@ -263,7 +270,7 @@ struct EngineThread {
     after_drain: Option<Track>,
     /// Samples written since the last flush.
     pushed: u64,
-    /// DoP marker phase where the last DoP track ended.
+    /// `DoP` marker phase where the last `DoP` track ended.
     dop_phase: Option<usize>,
     /// Decoded samples not yet in the ring.
     pending: Vec<u32>,
@@ -436,24 +443,22 @@ impl EngineThread {
         // Clear before flushing: otherwise the audio thread could see the
         // old track's "input done" with an empty ring and report a drain.
         self.shared.input_done.store(false, Ordering::Release);
-        if self.out_spec != Some(spec) {
-            if let Err(e) = self.reopen(spec, track.token) {
-                self.emit(EngineEvent::Error {
-                    token: track.token,
-                    message: format!("could not open audio output: {e:#}"),
-                });
-                self.current = None;
-                return;
-            }
-        } else {
+        if self.out_spec == Some(spec) {
             self.flush(track.token);
+        } else if let Err(e) = self.reopen(spec, track.token) {
+            self.emit(EngineEvent::Error {
+                token: track.token,
+                message: format!("could not open audio output: {e:#}"),
+            });
+            self.current = None;
+            return;
         }
         self.finished_reported = false;
         self.current = Some(track);
     }
 
-    /// DSD: DoP or PCM, per [`DsdMode`]. In auto mode DoP is used only when
-    /// the route policy offers a bit-perfect integer path at the DoP rate.
+    /// DSD: `DoP` or PCM, per [`DsdMode`]. In auto mode `DoP` is used only when
+    /// the route policy offers a bit-perfect integer path at the `DoP` rate.
     fn choose_dsd(&mut self, decoder: &mut Decoder) {
         if !decoder.is_dsd() {
             return;
@@ -710,11 +715,9 @@ impl EngineThread {
             self.emit(EngineEvent::Underrun { total: underruns });
         }
 
-        let buffered = self
-            .writer
-            .as_ref()
-            .map(|w| (w.samples.buffer().capacity() - w.samples.slots()) as u64)
-            .unwrap_or(0);
+        let buffered = self.writer.as_ref().map_or(0, |w| {
+            (w.samples.buffer().capacity() - w.samples.slots()) as u64
+        });
         {
             let mut st = self.status.lock();
             st.underruns = underruns;

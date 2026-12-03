@@ -30,7 +30,7 @@ pub fn write_sine_wav_bits(
 ) -> io::Result<()> {
     assert!(matches!(bits, 16 | 24 | 32), "16, 24 or 32 bits");
     let bytes = u32::from(bits / 8);
-    let block_align = channels as u32 * bytes;
+    let block_align = u32::from(channels) * bytes;
     let data_len = frames * block_align;
     let mut out = Vec::with_capacity(44 + data_len as usize);
     out.extend_from_slice(b"RIFF");

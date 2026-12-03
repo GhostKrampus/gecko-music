@@ -160,7 +160,7 @@ mod tests {
     use super::*;
 
     /// Simulate a process dying inside a call: the marker is written and the
-    /// guard is dropped without the ActiveCall being dropped.
+    /// guard is dropped without the `ActiveCall` being dropped.
     fn crash_inside(dir: &Path, id: &str) {
         let g = CrashGuard::open(dir).unwrap();
         std::mem::forget(g.enter(id).unwrap());

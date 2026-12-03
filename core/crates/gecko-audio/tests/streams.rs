@@ -67,24 +67,21 @@ fn serve() -> String {
                             .min(body.len() - 1);
                         (a, b)
                     });
-                match range {
-                    Some((a, b)) => {
-                        let _ = write!(
-                            stream,
-                            "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {a}-{b}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                            body.len(),
-                            b + 1 - a
-                        );
-                        let _ = stream.write_all(&body[a..=b]);
-                    }
-                    None => {
-                        let _ = write!(
-                            stream,
-                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                            body.len()
-                        );
-                        let _ = stream.write_all(&body);
-                    }
+                if let Some((a, b)) = range {
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {a}-{b}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len(),
+                        b + 1 - a
+                    );
+                    let _ = stream.write_all(&body[a..=b]);
+                } else {
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = stream.write_all(&body);
                 }
             });
         }
@@ -94,7 +91,7 @@ fn serve() -> String {
 
 /// Decode to the end; returns frames.
 fn frames(d: &mut Decoder) -> u64 {
-    let ch = d.spec().channels.max(1) as u64;
+    let ch = u64::from(d.spec().channels.max(1));
     let mut n = 0u64;
     let mut buf = Vec::new();
     while d.next_chunk(&mut buf).unwrap() {

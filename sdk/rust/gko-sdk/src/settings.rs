@@ -20,6 +20,7 @@ use crate::{CallError, CallResult};
 pub struct Settings<'a>(pub &'a Value);
 
 impl<'a> Settings<'a> {
+    #[must_use]
     pub fn of(input: &'a Value) -> Settings<'a> {
         Settings(
             input
@@ -29,6 +30,7 @@ impl<'a> Settings<'a> {
         )
     }
 
+    #[must_use]
     pub fn get(&self, key: &str) -> Option<&'a Value> {
         self.0.get(key).filter(|v| !v.is_null())
     }
@@ -56,6 +58,7 @@ impl<'a> Settings<'a> {
             .ok_or_else(|| CallError::auth_required("Log in to continue"))
     }
 
+    #[must_use]
     pub fn bool(&self, key: &str, default: bool) -> bool {
         match self.get(key) {
             Some(Value::Bool(b)) => *b,
@@ -65,6 +68,7 @@ impl<'a> Settings<'a> {
         }
     }
 
+    #[must_use]
     pub fn num(&self, key: &str, default: f64) -> f64 {
         match self.get(key) {
             Some(Value::Number(n)) => n.as_f64().unwrap_or(default),

@@ -124,6 +124,7 @@ impl<T> Default for Sessions<T> {
 }
 
 impl<T> Sessions<T> {
+    #[must_use]
     pub const fn new() -> Sessions<T> {
         Sessions {
             inner: Mutex::new(None),
@@ -131,7 +132,10 @@ impl<T> Sessions<T> {
     }
 
     fn with<R>(&self, f: impl FnOnce(&mut (u64, HashMap<u64, T>)) -> R) -> R {
-        let mut g = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        let mut g = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         f(g.get_or_insert_with(|| (1, HashMap::new())))
     }
 
@@ -175,6 +179,7 @@ impl<T> Sessions<T> {
 /// Save cover bytes in `artwork_dir` under a name made from `key` (stable,
 /// so the next sync finds it). Returns the file name for
 /// [`Track::artwork`]. Existing files are kept.
+#[must_use]
 pub fn save_artwork(artwork_dir: &str, key: &str, bytes: &[u8]) -> Option<String> {
     let name = artwork_name(key, bytes);
     let path = std::path::Path::new(artwork_dir).join(&name);
@@ -188,6 +193,7 @@ pub fn save_artwork(artwork_dir: &str, key: &str, bytes: &[u8]) -> Option<String
 
 /// The file name [`save_artwork`] uses (check it exists to skip a
 /// download).
+#[must_use]
 pub fn artwork_name(key: &str, bytes: &[u8]) -> String {
     let ext = match bytes {
         [0x89, b'P', b'N', b'G', ..] => "png",
@@ -198,6 +204,7 @@ pub fn artwork_name(key: &str, bytes: &[u8]) -> String {
 }
 
 /// The cover file name for `key` if it was saved already.
+#[must_use]
 pub fn existing_artwork(artwork_dir: &str, key: &str) -> Option<String> {
     ["jpg", "png", "webp"]
         .iter()

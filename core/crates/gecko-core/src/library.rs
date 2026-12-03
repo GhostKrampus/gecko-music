@@ -75,6 +75,7 @@ pub struct TrackRow {
 
 impl TrackRow {
     /// "FLAC 24/96", "DSD128", "MP3 320k": the quality badge for screens.
+    #[must_use]
     pub fn quality(&self) -> String {
         let codec = self.codec.clone().unwrap_or_default();
         if let Some(r) = self.dsd_rate.filter(|r| *r > 0) {
@@ -887,13 +888,12 @@ fn lookup_album(
         .prepare_cached("SELECT id FROM albums WHERE title = ?1 AND artist_id IS ?2")?
         .query_row(params![title, artist_id], |r| r.get(0))
         .optional()?;
-    let id = match found {
-        Some(id) => id,
-        None => {
-            tx.prepare_cached("INSERT INTO albums (title, artist_id) VALUES (?1, ?2)")?
-                .execute(params![title, artist_id])?;
-            tx.last_insert_rowid()
-        }
+    let id = if let Some(id) = found {
+        id
+    } else {
+        tx.prepare_cached("INSERT INTO albums (title, artist_id) VALUES (?1, ?2)")?
+            .execute(params![title, artist_id])?;
+        tx.last_insert_rowid()
     };
     tx.prepare_cached(
         "UPDATE albums SET year = COALESCE(year, ?2), artwork = COALESCE(artwork, ?3) WHERE id = ?1",
@@ -913,8 +913,7 @@ fn prune(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
 fn file_stem(path: &str) -> String {
     Path::new(path)
         .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.to_string())
+        .map_or_else(|| path.to_string(), |s| s.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]

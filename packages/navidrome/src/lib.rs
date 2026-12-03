@@ -1,5 +1,5 @@
 //! Official **Navidrome** package (native .gko): any Subsonic or
-//! OpenSubsonic server (Navidrome, Gonic, Airsonic, Ampache…) as a library
+//! `OpenSubsonic` server (Navidrome, Gonic, Airsonic, Ampache…) as a library
 //! source.
 //!
 //! Every call takes `settings`: `server`, `username`, `password` (the host
@@ -93,6 +93,7 @@ impl Server {
         ]
     }
 
+    #[must_use]
     pub fn url(&self, method: &str, params: &[(&str, String)]) -> String {
         Client::new(&self.base)
             .get(&format!("rest/{method}.view"))
@@ -103,6 +104,7 @@ impl Server {
     }
 
     /// The stream for a song, as `resolve` answers.
+    #[must_use]
     pub fn stream(&self, id: &str, suffix: Option<&str>) -> Resolved {
         let mut params = vec![("id", id.to_string())];
         match self.quality.parse::<u32>() {
@@ -224,6 +226,7 @@ fn codec_name(suffix: &str) -> String {
 }
 
 /// The server's lyrics as gkl/1.
+#[must_use]
 pub fn lyrics_from(r: &Value) -> Option<Lyrics> {
     // OpenSubsonic: structured lyrics, synced when it can.
     if let Some(list) = r["lyricsList"]["structuredLyrics"].as_array() {

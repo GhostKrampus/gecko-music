@@ -63,6 +63,7 @@ impl PackageInfo {
 }
 
 /// `com.you.thing`: lower case, dotted, at least two parts.
+#[must_use]
 pub fn valid_id(id: &str) -> bool {
     let parts: Vec<&str> = id.split('.').collect();
     parts.len() >= 2
@@ -232,6 +233,7 @@ pub fn install(
 
 /// Installed packages whose signature still checks out. Broken ones are
 /// left out (a later install replaces them).
+#[must_use]
 pub fn list(store: &Path, trusted: &[VerifyingKey]) -> Vec<Installed> {
     let mut out = Vec::new();
     let Ok(rd) = std::fs::read_dir(store) else {

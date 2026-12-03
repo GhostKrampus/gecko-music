@@ -50,12 +50,14 @@ pub struct MockRequest {
 }
 
 impl MockRequest {
+    #[must_use]
     pub fn param(&self, name: &str) -> Option<&str> {
         self.query
             .iter()
             .find(|(k, _)| k == name)
             .map(|(_, v)| v.as_str())
     }
+    #[must_use]
     pub fn header(&self, name: &str) -> Option<&str> {
         let name = name.to_ascii_lowercase();
         self.headers
@@ -104,7 +106,7 @@ impl MockServer {
                     log.lock().unwrap().push(req.clone());
                     let (status, body) = handler(&req);
                     let ct = match body.first() {
-                        Some(b'{') | Some(b'[') => "application/json",
+                        Some(b'{' | b'[') => "application/json",
                         _ => "application/octet-stream",
                     };
                     let _ = write!(stream, "HTTP/1.1 {status} X\r\nContent-Type: {ct}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
@@ -116,11 +118,13 @@ impl MockServer {
     }
 
     /// `http://127.0.0.1:<port>`.
+    #[must_use]
     pub fn url(&self) -> String {
         self.url.clone()
     }
 
     /// Every request so far.
+    #[must_use]
     pub fn requests(&self) -> Vec<MockRequest> {
         self.requests.lock().unwrap().clone()
     }

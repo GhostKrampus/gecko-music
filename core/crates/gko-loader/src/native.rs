@@ -69,6 +69,7 @@ struct Manifest {
 
 /// The key used in `gko.json`'s `native` map for this device, for example
 /// `android-aarch64` or `linux-x86_64`.
+#[must_use]
 pub fn device_key() -> String {
     format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
 }
@@ -101,8 +102,7 @@ extern "C" fn host_log(_ctx: *mut std::ffi::c_void, lvl: u32, msg: GkoStr) {
 extern "C" fn host_now_ms(_ctx: *mut std::ffi::c_void) -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 /// Copy `src` to `dest` and make the copy read-only. Android refuses to load
@@ -188,7 +188,7 @@ impl NativePackage {
         });
         let table = {
             let _call = crash.enter(id)?;
-            unsafe { entry(&*host, GKO_ABI_VERSION) }
+            unsafe { entry(&raw const *host, GKO_ABI_VERSION) }
         };
         if table.is_null() {
             return Err(LoadError::Refused {
@@ -232,7 +232,7 @@ impl NativePackage {
         let mut out = GkoBuf::EMPTY;
         let code = {
             let _call = self.crash.enter(&self.id)?;
-            (t.call)(GkoStr::new(method), GkoStr::new(&input), &mut out)
+            (t.call)(GkoStr::new(method), GkoStr::new(&input), &raw mut out)
         };
         let bytes = if out.ptr.is_null() {
             Vec::new()

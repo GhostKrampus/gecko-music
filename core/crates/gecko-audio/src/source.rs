@@ -35,6 +35,7 @@ pub enum StreamKind {
 }
 
 impl StreamKind {
+    #[must_use]
     pub fn parse(s: &str) -> StreamKind {
         match s.to_ascii_lowercase().as_str() {
             "file" | "progressive" | "http" => StreamKind::File,
@@ -149,7 +150,7 @@ fn local_path(uri: &str) -> Option<&str> {
 pub fn open_stream(stream: &Stream, start_ms: u64) -> io::Result<Opened> {
     let kind = match stream.kind {
         StreamKind::Auto => match extension(&stream.url).as_deref() {
-            Some("m3u8") | Some("m3u") => StreamKind::Hls,
+            Some("m3u8" | "m3u") => StreamKind::Hls,
             Some("mpd") => StreamKind::Dash,
             _ => StreamKind::Auto,
         },
@@ -271,7 +272,7 @@ pub(crate) fn fetch(
         .call()
         .map_err(|e| io::Error::other(format!("{}: {e}", redact(url))))?;
     let mut body = Vec::new();
-    let limit = range.map(|(a, b)| b - a + 1).unwrap_or(512 << 20);
+    let limit = range.map_or(512 << 20, |(a, b)| b - a + 1);
     resp.into_reader().take(limit).read_to_end(&mut body)?;
     Ok(body)
 }
@@ -288,15 +289,11 @@ pub(crate) fn join_url(base: &str, href: &str) -> String {
         return href.to_string();
     }
     let base_no_query = base.split(['?', '#']).next().unwrap_or(base);
-    let origin_end = base_no_query
-        .find("://")
-        .map(|i| {
-            base_no_query[i + 3..]
-                .find('/')
-                .map(|j| i + 3 + j)
-                .unwrap_or(base_no_query.len())
-        })
-        .unwrap_or(0);
+    let origin_end = base_no_query.find("://").map_or(0, |i| {
+        base_no_query[i + 3..]
+            .find('/')
+            .map_or(base_no_query.len(), |j| i + 3 + j)
+    });
     if let Some(rest) = href.strip_prefix("//") {
         let scheme = base_no_query.split("://").next().unwrap_or("https");
         return format!("{scheme}://{rest}");
@@ -445,10 +442,10 @@ impl Read for HttpSource {
 impl Seek for HttpSource {
     fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
         let target = match to {
-            SeekFrom::Start(p) => p as i128,
-            SeekFrom::Current(d) => self.pos as i128 + d as i128,
+            SeekFrom::Start(p) => i128::from(p),
+            SeekFrom::Current(d) => i128::from(self.pos) + i128::from(d),
             SeekFrom::End(d) => match self.len {
-                Some(l) => l as i128 + d as i128,
+                Some(l) => i128::from(l) + i128::from(d),
                 None => return Err(io::Error::new(io::ErrorKind::Unsupported, "length unknown")),
             },
         };

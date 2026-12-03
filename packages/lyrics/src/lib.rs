@@ -33,6 +33,7 @@ fn local_file(uri: &str) -> Option<PathBuf> {
 }
 
 /// `.ttml`, `.elrc`, `.lrc`, `.txt` next to the song.
+#[must_use]
 pub fn sidecar(song: &Path) -> Option<Lyrics> {
     let stem = song.file_stem()?.to_string_lossy().into_owned();
     let dir = song.parent()?;
@@ -63,14 +64,13 @@ pub fn sidecar(song: &Path) -> Option<Lyrics> {
 fn rank(l: &Lyrics) -> u8 {
     if l.word_synced() {
         2
-    } else if l.synced {
-        1
     } else {
-        0
+        u8::from(l.synced)
     }
 }
 
 /// Lyrics in the file's tags.
+#[must_use]
 pub fn embedded(song: &Path) -> Option<Lyrics> {
     use lofty::prelude::*;
     let tagged = lofty::read_from_path(song).ok()?;
@@ -147,8 +147,8 @@ fn lrclib(input: &Value) -> CallResult<Option<Lyrics>> {
         .filter(|r| want.is_none_or(|w| (r["duration"].as_f64().unwrap_or(w) - w).abs() < 4.0))
         .max_by_key(|r| {
             (
-                r["syncedLyrics"].is_string() as u8,
-                r["plainLyrics"].is_string() as u8,
+                u8::from(r["syncedLyrics"].is_string()),
+                u8::from(r["plainLyrics"].is_string()),
             )
         });
     Ok(pick.and_then(from_lrclib))

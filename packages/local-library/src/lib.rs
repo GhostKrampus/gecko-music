@@ -106,6 +106,7 @@ pub struct Batch {
 }
 
 impl Scan {
+    #[must_use]
     pub fn new(
         roots: Vec<PathBuf>,
         artwork_dir: PathBuf,
@@ -132,12 +133,11 @@ impl Scan {
             };
             self.files_seen += 1;
             let key = path.to_string_lossy().into_owned();
-            let meta = match fs::metadata(&path) {
-                Ok(m) => m,
-                Err(_) => {
-                    self.errors += 1;
-                    continue;
-                }
+            let meta = if let Ok(m) = fs::metadata(&path) {
+                m
+            } else {
+                self.errors += 1;
+                continue;
             };
             let stamp = (mtime(&meta), meta.len());
             if self.known.get(&key) == Some(&stamp) {
@@ -263,11 +263,11 @@ fn mtime(meta: &fs::Metadata) -> i64 {
     meta.modified()
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs() as i64)
 }
 
 /// Save image bytes once, named by content hash. Returns the file name.
+#[must_use]
 pub fn store_art(dir: &Path, data: &[u8], ext: &str) -> Option<String> {
     if data.len() < 16 {
         return None;
@@ -347,7 +347,7 @@ fn read_lofty(path: &Path, t: &mut Track) -> Option<Art> {
     Some(pic.map(|p| (p.data().to_vec(), image_ext(p.mime_type(), p.data()))))
 }
 
-/// DSF/DFF: format from the header, tags from the embedded ID3v2.
+/// DSF/DFF: format from the header, tags from the embedded `ID3v2`.
 fn read_dsd(path: &Path, t: &mut Track) -> Option<Art> {
     let mut f = fs::File::open(path).ok()?;
     let mut magic = [0u8; 4];
@@ -441,7 +441,7 @@ fn read_dsd(path: &Path, t: &mut Track) -> Option<Art> {
         .album_artist()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
-    t.genre = tag.genre_parsed().map(|g| g.into_owned());
+    t.genre = tag.genre_parsed().map(std::borrow::Cow::into_owned);
     t.track_no = tag.track();
     t.disc_no = tag.disc();
     t.year = tag.year();
@@ -615,7 +615,7 @@ pub unsafe extern "C" fn gko_entry(
             shutdown,
         })
     });
-    &table.0
+    &raw const table.0
 }
 
 #[cfg(test)]

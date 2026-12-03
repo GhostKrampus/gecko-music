@@ -410,7 +410,7 @@ fn i32_768k_plays_bit_exact_through_the_engine() {
         .all(|(&w, &f)| w as i32 == f));
 }
 
-/// DSD in auto mode: DoP on a bit-perfect integer route (bit-exact through
+/// DSD in auto mode: `DoP` on a bit-perfect integer route (bit-exact through
 /// the engine, markers intact), PCM without one.
 #[test]
 fn dsd_plays_as_dop_when_bit_perfect_else_pcm() {

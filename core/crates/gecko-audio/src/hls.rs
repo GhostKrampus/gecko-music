@@ -6,7 +6,7 @@
 //! * Media playlists: `EXTINF`, `EXT-X-BYTERANGE`, `EXT-X-MAP` (fMP4 init),
 //!   `EXT-X-KEY` with AES-128, `EXT-X-MEDIA-SEQUENCE`, live refresh until
 //!   `EXT-X-ENDLIST`.
-//! * `SAMPLE-AES` and key systems (FairPlay and the like) are DRM: Gecko
+//! * `SAMPLE-AES` and key systems (`FairPlay` and the like) are DRM: Gecko
 //!   doesn't implement them, and says so.
 
 use std::io;

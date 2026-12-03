@@ -1,4 +1,4 @@
-//! Scrobblers (`scrobble`): Last.fm, ListenBrainz, a Subsonic server…
+//! Scrobblers (`scrobble`): Last.fm, `ListenBrainz`, a Subsonic server…
 //!
 //! The host calls, with `settings` and a [`Play`]:
 //!
@@ -40,6 +40,7 @@ pub struct Play {
 }
 
 /// Has a play gone on long enough to count?
+#[must_use]
 pub fn counts(played_ms: u64, duration_ms: Option<u64>) -> bool {
     let d = duration_ms.unwrap_or(0);
     if d > 0 && d < 30_000 {

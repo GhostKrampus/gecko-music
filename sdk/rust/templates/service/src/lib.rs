@@ -2,7 +2,7 @@
 //! person's own account in the browser (OAuth with PKCE), and hand the
 //! player HLS, DASH or file streams. Full contract: docs/sdk.md.
 //!
-//! DRM-protected streams (Widevine, FairPlay) are not played by Gecko: for
+//! DRM-protected streams (Widevine, `FairPlay`) are not played by Gecko: for
 //! those, hand off to the service's own app instead of returning a stream.
 
 use gko_sdk::auth::{authorize_url, query_param, LoginDone, LoginStart, Pkce};

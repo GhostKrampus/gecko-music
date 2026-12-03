@@ -74,6 +74,7 @@ impl CallError {
             message: msg.into(),
         }
     }
+    #[must_use]
     pub fn unknown(method: &str) -> Self {
         CallError {
             code: status::UNKNOWN_METHOD,
@@ -137,15 +138,15 @@ pub fn log(level: u32, msg: &str) {
 }
 
 pub fn info(msg: &str) {
-    log(gko_abi::level::INFO, msg)
+    log(gko_abi::level::INFO, msg);
 }
 
 pub fn warn(msg: &str) {
-    log(gko_abi::level::WARN, msg)
+    log(gko_abi::level::WARN, msg);
 }
 
 pub fn debug(msg: &str) {
-    log(gko_abi::level::DEBUG, msg)
+    log(gko_abi::level::DEBUG, msg);
 }
 
 /// The host's clock, in ms since the Unix epoch (the system clock in tests).
@@ -156,8 +157,7 @@ pub fn now_ms() -> u64 {
     }
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 /// `Result` for package code.
@@ -275,6 +275,7 @@ macro_rules! gko_package {
 }
 
 /// Standard base64.
+#[must_use]
 pub fn http_base64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
@@ -304,12 +305,13 @@ pub fn opt_str<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
 }
 
 /// Percent-encode a URL query value or path segment.
+#[must_use]
 pub fn url_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(b as char)
+                out.push(b as char);
             }
             _ => out.push_str(&format!("%{b:02X}")),
         }

@@ -17,7 +17,7 @@
 //! Headers you return go on every request for that stream (manifest,
 //! segments and keys), so signed or token-protected CDNs work.
 //!
-//! DRM (Widevine, FairPlay, PlayReady, `SAMPLE-AES`) is not part of Gecko:
+//! DRM (Widevine, `FairPlay`, `PlayReady`, `SAMPLE-AES`) is not part of Gecko:
 //! for protected content, hand playback to the service's official app or
 //! SDK instead of returning a stream.
 
@@ -88,13 +88,16 @@ impl Resolved {
             ..Default::default()
         }
     }
+    #[must_use]
     pub fn header(mut self, name: &str, value: &str) -> Resolved {
         self.headers.push((name.into(), value.into()));
         self
     }
+    #[must_use]
     pub fn bearer(self, token: &str) -> Resolved {
         self.header("Authorization", &format!("Bearer {token}"))
     }
+    #[must_use]
     pub fn quality(mut self, codec: &str, sample_rate: u32, bits: u32) -> Resolved {
         self.codec = Some(codec.into());
         self.sample_rate = (sample_rate > 0).then_some(sample_rate);
@@ -107,18 +110,21 @@ impl Resolved {
 }
 
 /// `gko://<package>/<id>`; the id is URL-encoded.
+#[must_use]
 pub fn package_uri(package: &str, id: &str) -> String {
     format!("gko://{package}/{}", url_encode(id))
 }
 
 /// The id from a package URI (decoded), as `resolve` receives it in `uri`.
 /// The host also passes it decoded as `id`.
+#[must_use]
 pub fn id_from_uri(uri: &str) -> Option<String> {
     let rest = uri.strip_prefix("gko://")?;
     let (_, id) = rest.split_once('/')?;
     Some(url_decode(id))
 }
 
+#[must_use]
 pub fn url_decode(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());

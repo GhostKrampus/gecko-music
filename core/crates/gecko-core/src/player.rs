@@ -142,15 +142,16 @@ impl SplitMix64 {
 
 #[allow(clippy::should_implement_trait)] // `next` is a player command, not an iterator.
 impl Player {
+    #[must_use]
     pub fn new(events: EventBus) -> Self {
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos() as u64)
-            .unwrap_or(0x5EED);
+            .map_or(0x5EED, |d| d.as_nanos() as u64);
         Self::with_seed(events, seed)
     }
 
     /// Like [`Player::new`] with a fixed shuffle seed (tests, reproducible runs).
+    #[must_use]
     pub fn with_seed(events: EventBus, seed: u64) -> Self {
         Player {
             state: PlaybackState::Idle,
@@ -168,33 +169,42 @@ impl Player {
         }
     }
 
+    #[must_use]
     pub fn state(&self) -> PlaybackState {
         self.state
     }
+    #[must_use]
     pub fn queue(&self) -> &[TrackRef] {
         &self.queue
     }
+    #[must_use]
     pub fn index(&self) -> Option<usize> {
         self.index
     }
+    #[must_use]
     pub fn position_ms(&self) -> u64 {
         self.position_ms
     }
+    #[must_use]
     pub fn repeat(&self) -> RepeatMode {
         self.repeat
     }
+    #[must_use]
     pub fn shuffle(&self) -> bool {
         self.unshuffled.is_some()
     }
     /// Unique id of the queue entry at `index` (play order).
+    #[must_use]
     pub fn uid_at(&self, index: usize) -> Option<u64> {
         self.uids.get(index).copied()
     }
+    #[must_use]
     pub fn seek_gen(&self) -> u64 {
         self.seek_gen
     }
     /// The entry that plays when the current one ends on its own (the same
     /// one again with repeat-one), for gapless preloading.
+    #[must_use]
     pub fn peek_next_index(&self) -> Option<usize> {
         let i = self.index?;
         if self.repeat == RepeatMode::One {
@@ -211,6 +221,7 @@ impl Player {
     fn current_is_real(&self) -> bool {
         self.current().is_some_and(|t| t.uri.is_some())
     }
+    #[must_use]
     pub fn current(&self) -> Option<&TrackRef> {
         self.index.and_then(|i| self.queue.get(i))
     }
@@ -408,6 +419,7 @@ impl Player {
     }
 
     /// The queue to save, or `None` when there is nothing to resume.
+    #[must_use]
     pub fn saved(&self) -> Option<SavedQueue> {
         let index = self.index?;
         if self.queue.is_empty() {
@@ -903,7 +915,7 @@ mod tests {
         for (state, outcomes) in expect {
             for ((name, cmd), want) in cmds.iter().zip(outcomes) {
                 let mut p = make(state);
-                let got = cmd(&mut p).ok().map(|_| p.state());
+                let got = cmd(&mut p).ok().map(|()| p.state());
                 assert_eq!(got, want, "{name} from {state:?}");
             }
         }

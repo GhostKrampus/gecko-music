@@ -76,11 +76,13 @@ impl std::fmt::Debug for Plan {
 }
 
 impl Plan {
+    #[must_use]
     pub fn total_ms(&self) -> u64 {
         self.parts.iter().map(|p| p.duration_ms).sum()
     }
 
     /// The part holding `ms` and where it starts.
+    #[must_use]
     pub fn find(&self, ms: u64) -> (usize, u64) {
         let mut at = 0;
         for (i, p) in self.parts.iter().enumerate() {
@@ -164,7 +166,7 @@ impl SegmentSource {
                                 .collect();
                             if fresh.is_empty() {
                                 // A live stream that stopped growing has ended.
-                                if quiet_since.elapsed() > Duration::from_secs(60) {
+                                if quiet_since.elapsed() > Duration::from_mins(1) {
                                     return;
                                 }
                             } else {
@@ -216,19 +218,18 @@ impl Worker {
 
     fn decrypt(&mut self, p: &Part, data: Vec<u8>) -> io::Result<Vec<u8>> {
         let Some(key) = &p.key else { return Ok(data) };
-        let k = match self.keys.get(&key.uri) {
-            Some(k) => *k,
-            None => {
-                let raw = fetch(&self.agent, &key.uri, &self.headers, None)?;
-                let k: [u8; 16] = raw
-                    .get(..16)
-                    .and_then(|s| s.try_into().ok())
-                    .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "bad AES-128 key"))?;
-                self.keys.insert(key.uri.clone(), k);
-                k
-            }
+        let k = if let Some(k) = self.keys.get(&key.uri) {
+            *k
+        } else {
+            let raw = fetch(&self.agent, &key.uri, &self.headers, None)?;
+            let k: [u8; 16] = raw
+                .get(..16)
+                .and_then(|s| s.try_into().ok())
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "bad AES-128 key"))?;
+            self.keys.insert(key.uri.clone(), k);
+            k
         };
-        let iv = key.iv.unwrap_or_else(|| (p.seq as u128).to_be_bytes());
+        let iv = key.iv.unwrap_or_else(|| u128::from(p.seq).to_be_bytes());
         aes128_cbc_decrypt(&k, &iv, data)
     }
 
@@ -269,7 +270,7 @@ pub(crate) fn aes128_cbc_decrypt(
     Ok(data)
 }
 
-/// Skip a leading ID3v2 tag.
+/// Skip a leading `ID3v2` tag.
 pub(crate) fn strip_id3(data: &[u8]) -> &[u8] {
     let mut d = data;
     while d.len() >= 10 && &d[..3] == b"ID3" {

@@ -3,7 +3,7 @@
 //!
 //! Two ways out, chosen per track before it opens ([`DsdOutput`]):
 //!
-//! * **DoP** (DSD over PCM, v1.1): the 1-bit stream is packed 16 bits per
+//! * **`DoP`** (DSD over PCM, v1.1): the 1-bit stream is packed 16 bits per
 //!   channel per frame into 24-bit words marked 0x05/0xFA, at DSD rate / 16
 //!   (DSD64: 176.4 kHz). A DoP-capable DAC sees the markers and plays native
 //!   DSD. Only valid on a bit-perfect integer route: any volume, mixing or
@@ -25,7 +25,7 @@ use crate::decode::{DecodeError, SampleKind, StreamSpec};
 /// The DSD idle pattern: equal ones and zeros, i.e. silence.
 pub const DSD_SILENCE: u8 = 0x69;
 
-/// DoP marker bytes; consecutive frames alternate.
+/// `DoP` marker bytes; consecutive frames alternate.
 pub const DOP_MARKERS: [u8; 2] = [0x05, 0xFA];
 
 /// Bytes per channel read at a time from DFF (DSF reads whole blocks).
@@ -114,7 +114,7 @@ impl DsdDecoder {
         Ok(d)
     }
 
-    /// Choose DoP or PCM. Call before the first `next_chunk`.
+    /// Choose `DoP` or PCM. Call before the first `next_chunk`.
     pub fn set_output(&mut self, output: DsdOutput) {
         self.output = output;
         self.pcm = match output {
@@ -123,24 +123,28 @@ impl DsdDecoder {
         };
     }
 
+    #[must_use]
     pub fn output(&self) -> DsdOutput {
         self.output
     }
 
+    #[must_use]
     pub fn dsd_rate(&self) -> u32 {
         self.dsd_rate
     }
 
-    /// Continue the DoP marker sequence from the previous track, so a DAC
+    /// Continue the `DoP` marker sequence from the previous track, so a DAC
     /// never sees two equal markers in a row at a gapless boundary.
     pub fn set_dop_phase(&mut self, phase: usize) {
         self.dop_phase = phase % 2;
     }
 
+    #[must_use]
     pub fn dop_phase(&self) -> usize {
         self.dop_phase
     }
 
+    #[must_use]
     pub fn spec(&self) -> StreamSpec {
         match &self.pcm {
             None => StreamSpec {
@@ -160,6 +164,7 @@ impl DsdDecoder {
         }
     }
 
+    #[must_use]
     pub fn duration_ms(&self) -> Option<u64> {
         Some(self.total_bytes * 8 * 1000 / u64::from(self.dsd_rate))
     }
@@ -208,7 +213,7 @@ impl DsdDecoder {
         Ok(got)
     }
 
-    /// Append the next chunk of interleaved words to `out` (Int DoP words or
+    /// Append the next chunk of interleaved words to `out` (Int `DoP` words or
     /// Float PCM, see [`Self::spec`]). Returns `Ok(false)` at the end.
     pub fn next_chunk(&mut self, out: &mut Vec<u32>) -> Result<bool, DecodeError> {
         loop {
@@ -542,6 +547,7 @@ pub mod testfiles {
 
     /// MSB-first DSD bytes per channel: a 2nd-order sigma-delta sine at
     /// `amp` (of full modulation).
+    #[must_use]
     pub fn modulate(dsd_rate: u32, bytes: usize, freq: f64, amp: f64) -> Vec<u8> {
         let (mut i1, mut i2, mut y) = (0.0f64, 0.0f64, 0.0f64);
         let mut out = Vec::with_capacity(bytes);
@@ -655,7 +661,7 @@ mod tests {
         out
     }
 
-    /// Unpack DoP words back to the DSD bytes of channel 0 and check the
+    /// Unpack `DoP` words back to the DSD bytes of channel 0 and check the
     /// markers alternate.
     fn undop(words: &[u32], channels: usize) -> Vec<u8> {
         let mut bytes = Vec::new();

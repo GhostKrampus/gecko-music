@@ -29,6 +29,7 @@ fn bad(msg: impl Into<String>) -> io::Error {
 }
 
 /// ISO 8601 durations as DASH writes them (`PT4M3.5S`, `P1DT2H`).
+#[must_use]
 pub fn iso_duration_ms(s: &str) -> Option<u64> {
     let s = s.trim().strip_prefix('P')?;
     let (date, time) = s.split_once('T').unwrap_or((s, ""));
@@ -77,7 +78,7 @@ fn base_url(n: Node, base: &str) -> String {
     }
 }
 
-/// `SegmentTemplate` attributes, inherited Period → AdaptationSet →
+/// `SegmentTemplate` attributes, inherited Period → `AdaptationSet` →
 /// Representation.
 #[derive(Default, Clone)]
 struct Template {
@@ -87,7 +88,7 @@ struct Template {
     timescale: Option<u64>,
     duration: Option<u64>,
     pto: Option<u64>,
-    /// (t, d, r) from SegmentTimeline.
+    /// (t, d, r) from `SegmentTimeline`.
     timeline: Option<Vec<(Option<u64>, u64, i64)>>,
 }
 

@@ -66,6 +66,7 @@ pub struct Lyrics {
 }
 
 impl Lyrics {
+    #[must_use]
     pub fn new(lines: Vec<Line>) -> Lyrics {
         let synced = lines.iter().any(|l| l.start.is_some());
         let mut l = Lyrics {
@@ -80,6 +81,7 @@ impl Lyrics {
     }
 
     /// Unsynced lyrics from plain text.
+    #[must_use]
     pub fn plain(text: &str) -> Lyrics {
         Lyrics::new(
             text.trim()
@@ -98,6 +100,7 @@ impl Lyrics {
     }
 
     /// Word-level timing on at least one line.
+    #[must_use]
     pub fn word_synced(&self) -> bool {
         self.lines.iter().any(|l| !l.words.is_empty())
     }
@@ -144,6 +147,7 @@ impl Lyrics {
 }
 
 /// `mm:ss.xx`, `mm:ss:xx`, `h:mm:ss.xxx` → ms.
+#[must_use]
 pub fn parse_clock(s: &str) -> Option<u64> {
     let s = s.trim();
     let parts: Vec<&str> = s.split(':').collect();
@@ -191,6 +195,7 @@ const VOICE_MARKS: [(&str, &str); 8] = [
 /// * Duets: lines starting `v1:`/`v2:` (or `M:`/`F:`/`D:`).
 /// * Background vocals: `[bg: <…>words…]` after a line, or a whole line in
 ///   parentheses with word timing.
+#[must_use]
 pub fn parse_lrc(text: &str) -> Option<Lyrics> {
     let mut offset: i64 = 0;
     let mut lines: Vec<Line> = Vec::new();
@@ -246,7 +251,7 @@ pub fn parse_lrc(text: &str) -> Option<Lyrics> {
         }
         let background = !words.is_empty() && text.starts_with('(') && text.ends_with(')');
         // Repeated stamps reuse the words, moved to that start.
-        let base = words.first().map(|w| w.start).unwrap_or(stamps[0]);
+        let base = words.first().map_or(stamps[0], |w| w.start);
         for &s in &stamps {
             let delta = s as i64 - base as i64;
             let shift = |t: u64| (t as i64 - offset).max(0) as u64;
@@ -299,29 +304,26 @@ fn words_from(s: &str) -> (Vec<Word>, String) {
             rest = after;
             continue;
         };
-        match parse_clock(&after[..close]) {
-            Some(t) => {
-                if let Some(start) = pending {
-                    if !piece.is_empty() {
-                        words.push(Word {
-                            start,
-                            end: t.max(start),
-                            text: std::mem::take(&mut piece),
-                        });
-                    }
-                } else if !piece.trim().is_empty() {
-                    // Text before the first stamp: not timed.
-                    text.push_str(&piece);
-                    piece.clear();
-                } else {
-                    piece.clear();
+        if let Some(t) = parse_clock(&after[..close]) {
+            if let Some(start) = pending {
+                if !piece.is_empty() {
+                    words.push(Word {
+                        start,
+                        end: t.max(start),
+                        text: std::mem::take(&mut piece),
+                    });
                 }
-                pending = Some(t);
+            } else if !piece.trim().is_empty() {
+                // Text before the first stamp: not timed.
+                text.push_str(&piece);
+                piece.clear();
+            } else {
+                piece.clear();
             }
-            None => {
-                piece.push('<');
-                piece.push_str(&after[..=close]);
-            }
+            pending = Some(t);
+        } else {
+            piece.push('<');
+            piece.push_str(&after[..=close]);
         }
         rest = &after[close + 1..];
     }
@@ -351,6 +353,7 @@ fn words_from(s: &str) -> (Vec<Word>, String) {
 
 /// TTML time expressions: `12.3s`, `1500ms`, `1:02.345`, `00:01:02.345`,
 /// `12.345`.
+#[must_use]
 pub fn parse_ttml_time(s: &str) -> Option<u64> {
     let s = s.trim();
     if let Some(v) = s.strip_suffix("ms") {
@@ -381,6 +384,7 @@ pub fn parse_ttml_time(s: &str) -> Option<u64> {
 /// Apple-style TTML: `<p begin end ttm:agent>` lines of `<span begin end>`
 /// syllables, `ttm:role="x-bg"` spans for background vocals, agents of type
 /// person/group/other for duets.
+#[must_use]
 pub fn parse_ttml(text: &str) -> Option<Lyrics> {
     let doc = roxmltree::Document::parse(text).ok()?;
     let name = |n: &roxmltree::Node| n.tag_name().name().to_string();
@@ -522,7 +526,7 @@ fn collect_spans(
         if let (Some(b), Some(e), false) = (begin, end, has_child_spans) {
             let t: String = c
                 .descendants()
-                .filter(|d| d.is_text())
+                .filter(roxmltree::Node::is_text)
                 .map(|d| d.text().unwrap_or(""))
                 .collect();
             if !bg_now {
@@ -555,6 +559,7 @@ fn trim_words(mut w: Vec<Word>) -> Vec<Word> {
 }
 
 /// Any lyrics text: gkl/1 JSON, TTML, LRC or plain text.
+#[must_use]
 pub fn parse_any(text: &str) -> Option<Lyrics> {
     let t = text.trim_start_matches('\u{feff}').trim();
     if t.is_empty() {
@@ -572,6 +577,7 @@ pub fn parse_any(text: &str) -> Option<Lyrics> {
 }
 
 /// Line-synced LRC from gkl/1 (for saving next to a file, say).
+#[must_use]
 pub fn to_lrc(l: &Lyrics) -> String {
     let mut out = String::new();
     for line in l.lines.iter().filter(|l| !l.background) {

@@ -36,10 +36,12 @@ pub struct Client {
 
 impl Client {
     /// `base` is prefixed to relative paths ("" for absolute URLs only).
+    #[must_use]
     pub fn new(base: &str) -> Client {
         Client::with_timeouts(base, Duration::from_secs(10), Duration::from_secs(30))
     }
 
+    #[must_use]
     pub fn with_timeouts(base: &str, connect: Duration, read: Duration) -> Client {
         let agent = ureq::AgentBuilder::new()
             .timeout_connect(connect)
@@ -59,6 +61,7 @@ impl Client {
     }
 
     /// Send `name: value` on every request.
+    #[must_use]
     pub fn header(mut self, name: &str, value: &str) -> Client {
         self.headers.retain(|(k, _)| !k.eq_ignore_ascii_case(name));
         self.headers.push((name.to_string(), value.to_string()));
@@ -66,15 +69,18 @@ impl Client {
     }
 
     /// `Authorization: Bearer <token>` on every request.
+    #[must_use]
     pub fn bearer(self, token: &str) -> Client {
         self.header("Authorization", &format!("Bearer {token}"))
     }
 
+    #[must_use]
     pub fn base(&self) -> &str {
         &self.base
     }
 
     /// The full URL for `path` (absolute URLs pass through).
+    #[must_use]
     pub fn url(&self, path: &str) -> String {
         if path.starts_with("http://") || path.starts_with("https://") || self.base.is_empty() {
             path.to_string()
@@ -83,6 +89,7 @@ impl Client {
         }
     }
 
+    #[must_use]
     pub fn request(&self, method: &str, path: &str) -> Request {
         Request {
             client: self.clone(),
@@ -94,18 +101,23 @@ impl Client {
         }
     }
 
+    #[must_use]
     pub fn get(&self, path: &str) -> Request {
         self.request("GET", path)
     }
+    #[must_use]
     pub fn post(&self, path: &str) -> Request {
         self.request("POST", path)
     }
+    #[must_use]
     pub fn put(&self, path: &str) -> Request {
         self.request("PUT", path)
     }
+    #[must_use]
     pub fn patch(&self, path: &str) -> Request {
         self.request("PATCH", path)
     }
+    #[must_use]
     pub fn delete(&self, path: &str) -> Request {
         self.request("DELETE", path)
     }
@@ -144,17 +156,20 @@ impl Request {
         self
     }
 
+    #[must_use]
     pub fn header(mut self, name: &str, value: &str) -> Request {
         self.headers.retain(|(k, _)| !k.eq_ignore_ascii_case(name));
         self.headers.push((name.to_string(), value.to_string()));
         self
     }
 
+    #[must_use]
     pub fn bearer(self, token: &str) -> Request {
         self.header("Authorization", &format!("Bearer {token}"))
     }
 
     /// HTTP basic auth.
+    #[must_use]
     pub fn basic(self, user: &str, password: &str) -> Request {
         let v = base64(format!("{user}:{password}").as_bytes());
         self.header("Authorization", &format!("Basic {v}"))
@@ -167,6 +182,7 @@ impl Request {
     }
 
     /// An `application/x-www-form-urlencoded` body.
+    #[must_use]
     pub fn form(mut self, pairs: &[(&str, &str)]) -> Request {
         self.body = Body::Form(
             pairs
@@ -178,12 +194,14 @@ impl Request {
     }
 
     /// Raw bytes with a content type.
+    #[must_use]
     pub fn bytes(mut self, body: Vec<u8>, content_type: &str) -> Request {
         self.body = Body::Bytes(body, content_type.to_string());
         self
     }
 
     /// The URL with its query string.
+    #[must_use]
     pub fn full_url(&self) -> String {
         if self.query.is_empty() {
             return self.url.clone();
@@ -275,6 +293,7 @@ pub struct Response {
 }
 
 impl Response {
+    #[must_use]
     pub fn header(&self, name: &str) -> Option<&str> {
         let name = name.to_ascii_lowercase();
         self.headers
@@ -283,6 +302,7 @@ impl Response {
             .map(|(_, v)| v.as_str())
     }
 
+    #[must_use]
     pub fn text(&self) -> String {
         String::from_utf8_lossy(&self.body).into_owned()
     }
@@ -300,6 +320,7 @@ fn host(url: &str) -> &str {
 
 /// The error for an HTTP status, with the server's own message if it sent
 /// one in a common JSON shape.
+#[must_use]
 pub fn status_error(code: u16, body: &str) -> CallError {
     let detail = serde_json::from_str::<Value>(body).ok().and_then(|v| {
         let pick = |v: &Value| -> Option<String> {
@@ -330,6 +351,7 @@ pub fn status_error(code: u16, body: &str) -> CallError {
 }
 
 /// Standard base64 (for basic auth and the like).
+#[must_use]
 pub fn base64(data: &[u8]) -> String {
     crate::http_base64(data)
 }

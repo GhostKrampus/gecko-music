@@ -50,6 +50,7 @@ pub struct LoginDone {
 }
 
 impl LoginDone {
+    #[must_use]
     pub fn new(account: Option<String>) -> LoginDone {
         LoginDone {
             account,
@@ -71,10 +72,12 @@ pub struct Pkce {
 
 impl Pkce {
     /// A fresh random verifier (32 bytes from the OS).
+    #[must_use]
     pub fn new() -> Pkce {
         Pkce::from_verifier(base64url(&random_bytes::<32>()))
     }
 
+    #[must_use]
     pub fn from_verifier(verifier: String) -> Pkce {
         let challenge = base64url(&sha256(verifier.as_bytes()));
         Pkce {
@@ -92,6 +95,7 @@ impl Default for Pkce {
 
 /// Random bytes from the OS (`/dev/urandom` on Android and Linux), mixed
 /// with the clock through SHA-256 if that can't be read.
+#[must_use]
 pub fn random_bytes<const N: usize>() -> [u8; N] {
     use std::io::Read;
     let mut out = [0u8; N];
@@ -117,6 +121,7 @@ pub fn random_bytes<const N: usize>() -> [u8; N] {
 }
 
 /// Build an OAuth 2 authorization URL with PKCE.
+#[must_use]
 pub fn authorize_url(
     endpoint: &str,
     client_id: &str,
@@ -136,6 +141,7 @@ pub fn authorize_url(
 }
 
 /// A query parameter from a URL (the `code` in an OAuth callback).
+#[must_use]
 pub fn query_param(url: &str, name: &str) -> Option<String> {
     let q = url.split_once('?')?.1.split('#').next()?;
     q.split('&').find_map(|kv| {
@@ -150,6 +156,7 @@ fn base64url(b: &[u8]) -> String {
 }
 
 /// SHA-256 (for PKCE and request signing).
+#[must_use]
 pub fn sha256(data: &[u8]) -> [u8; 32] {
     const K: [u32; 64] = [
         0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,

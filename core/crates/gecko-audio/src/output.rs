@@ -1,7 +1,7 @@
 //! Output backends. The engine hands a backend a [`Renderer`] and the stream
 //! format; the backend calls `render` from its audio thread.
 //!
-//! * [`aaudio::AAudioOutput`] on Android: AAudio in the format the route
+//! * [`aaudio::AAudioOutput`] on Android: `AAudio` in the format the route
 //!   policy picked (float, 16-, 24- or 32-bit integer) at the source's rate.
 //! * [`NullOutput`] everywhere: a timer thread that consumes audio at real
 //!   time (or faster), for tests and CI.
@@ -28,6 +28,7 @@ pub enum SampleFormat {
 }
 
 impl SampleFormat {
+    #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             SampleFormat::F32 => "32-bit float",
@@ -38,6 +39,7 @@ impl SampleFormat {
     }
 
     /// Parse the shell's names: "float", "i16", "i24", "i32".
+    #[must_use]
     pub fn from_shell(name: &str) -> Self {
         match name {
             "i16" => SampleFormat::I16,
@@ -47,6 +49,7 @@ impl SampleFormat {
         }
     }
 
+    #[must_use]
     pub fn bytes_per_sample(self) -> usize {
         match self {
             SampleFormat::I16 => 2,
@@ -58,6 +61,7 @@ impl SampleFormat {
 
 /// Whether `format` takes the pipeline's words unchanged, so the device
 /// buffer can be filled directly with no conversion.
+#[must_use]
 pub fn is_native(format: SampleFormat, kind: SampleKind) -> bool {
     matches!(
         (format, kind),
@@ -79,7 +83,7 @@ pub fn encode_samples(format: SampleFormat, kind: SampleKind, src: &[u32], out: 
                 let v = w as i32;
                 match format {
                     SampleFormat::F32 => {
-                        o.copy_from_slice(&((v as f64 / 2_147_483_648.0) as f32).to_ne_bytes())
+                        o.copy_from_slice(&((f64::from(v) / 2_147_483_648.0) as f32).to_ne_bytes());
                     }
                     SampleFormat::I16 => o.copy_from_slice(&(narrow(v, 16) as i16).to_ne_bytes()),
                     SampleFormat::I24 => o.copy_from_slice(&narrow(v, 8).to_le_bytes()[..3]),
@@ -102,17 +106,19 @@ pub fn encode_samples(format: SampleFormat, kind: SampleKind, src: &[u32], out: 
 /// A left-justified `i32` shifted down by `shift` bits, rounded to nearest
 /// and clamped. Exact (no rounding needed) when the low bits are zero.
 fn narrow(v: i32, shift: u32) -> i32 {
-    let max = (i32::MAX >> shift) as i64;
-    ((v as i64 + (1 << (shift - 1))) >> shift).min(max) as i32
+    let max = i64::from(i32::MAX >> shift);
+    ((i64::from(v) + (1 << (shift - 1))) >> shift).min(max) as i32
 }
 
 /// Exact inverse of the decoder's 24-bit scaling (x / 2^23).
+#[must_use]
 pub fn f32_to_i24(s: f32) -> i32 {
     (s * 8_388_608.0).round().clamp(-8_388_608.0, 8_388_607.0) as i32
 }
 
 /// Exact inverse of the decoder's 32-bit scaling (x / 2^31) for every value
 /// an f32 can hold.
+#[must_use]
 pub fn f32_to_i32(s: f32) -> i32 {
     (f64::from(s) * 2_147_483_648.0)
         .round()
@@ -163,11 +169,13 @@ pub trait Output: Send {
 }
 
 /// Exact inverse of the decoder's i16 -> f32 scaling, for tests and hosts.
+#[must_use]
 pub fn f32_to_i16(s: f32) -> i16 {
     (s * 32768.0).round().clamp(-32768.0, 32767.0) as i16
 }
 
 /// The default output for this platform.
+#[must_use]
 pub fn platform_output() -> Box<dyn Output> {
     #[cfg(target_os = "android")]
     {
@@ -188,11 +196,13 @@ pub struct NullOutput {
 }
 
 impl NullOutput {
+    #[must_use]
     pub fn realtime() -> Self {
         Self::with_speed(1.0)
     }
 
     /// `speed` > 1 plays faster than real time (tests).
+    #[must_use]
     pub fn with_speed(speed: f64) -> Self {
         NullOutput {
             speed,
