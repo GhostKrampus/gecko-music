@@ -100,6 +100,33 @@ extern "C" fn host_now_ms(_ctx: *mut std::ffi::c_void) -> u64 {
         .unwrap_or(0)
 }
 
+/// Copy `src` to `dest` and make the copy read-only. Android refuses to load
+/// writable code files (dex since Android 14), and read-only copies cannot be
+/// swapped behind the loader's back.
+pub(crate) fn install_readonly(src: &Path, dest: &Path) -> std::io::Result<()> {
+    if dest.exists() {
+        // Replace a stale copy (it is read-only, so relax it first).
+        let mut perms = std::fs::metadata(dest)?.permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        perms.set_readonly(false);
+        std::fs::set_permissions(dest, perms)?;
+    }
+    std::fs::copy(src, dest)?;
+    let mut perms = std::fs::metadata(dest)?.permissions();
+    perms.set_readonly(true);
+    std::fs::set_permissions(dest, perms)
+}
+
+/// Reject package-relative paths that could point outside the package.
+pub(crate) fn safe_relative(rel: &str) -> bool {
+    !rel.is_empty()
+        && !rel.starts_with('/')
+        && !rel.contains('\\')
+        && rel
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
 impl NativePackage {
     /// Verify, install and load the package found in `package_dir` (an
     /// unpacked .gko). The library is copied to `install_root/<id>/<version>/`.
@@ -123,7 +150,7 @@ impl NativePackage {
             .native
             .get(&key)
             .ok_or_else(|| LoadError::NoLibraryForDevice(key.clone()))?;
-        if rel.contains("..") || rel.starts_with('/') {
+        if !safe_relative(rel) {
             return Err(LoadError::Manifest(format!(
                 "library path escapes the package: {rel}"
             )));
@@ -135,17 +162,7 @@ impl NativePackage {
             .file_name()
             .ok_or_else(|| LoadError::Manifest(format!("bad library path {rel}")))?;
         let dest = dest_dir.join(file_name);
-        if dest.exists() {
-            // Replace a stale copy (it is read-only, so relax it first).
-            let mut perms = std::fs::metadata(&dest)?.permissions();
-            #[allow(clippy::permissions_set_readonly_false)]
-            perms.set_readonly(false);
-            std::fs::set_permissions(&dest, perms)?;
-        }
-        std::fs::copy(package_dir.join(rel), &dest)?;
-        let mut perms = std::fs::metadata(&dest)?.permissions();
-        perms.set_readonly(true);
-        std::fs::set_permissions(&dest, perms)?;
+        install_readonly(&package_dir.join(rel), &dest)?;
 
         Self::open(&dest, &manifest.id, &manifest.version, crash)
     }

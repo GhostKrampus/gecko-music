@@ -49,6 +49,7 @@ android {
 
     buildTypes {
         release {
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (System.getenv("GECKO_KEYSTORE_PATH") != null) {
                 signingConfigs.getByName("release")
             } else {

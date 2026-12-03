@@ -122,6 +122,55 @@ pub fn shell_native_spike(
     )?)
 }
 
+/// Android code from a verified package, installed read-only.
+#[derive(uniffi::Record)]
+pub struct AndroidCodeInfo {
+    pub id: String,
+    pub version: String,
+    pub dex_paths: Vec<String>,
+    pub entry: String,
+}
+
+/// Verify a package's signature (official key only) and install its dex files
+/// read-only. Kotlin then loads them with `PackageClassLoader`.
+#[uniffi::export]
+pub fn shell_install_android_code(
+    package_dir: String,
+    official_key_hex: String,
+) -> Result<AndroidCodeInfo, GeckoError> {
+    let code = crate::spike::install_android(&package_dir, &official_key_hex)?;
+    Ok(AndroidCodeInfo {
+        id: code.id,
+        version: code.version,
+        dex_paths: code
+            .dex_paths
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect(),
+        entry: code.entry,
+    })
+}
+
+/// Mark the start of a call into package code, so a process death inside it
+/// is blamed on the package at the next start.
+#[uniffi::export]
+pub fn shell_package_call_begin(id: String) -> Result<(), GeckoError> {
+    Ok(crate::spike::call_begin(&id)?)
+}
+
+/// The call returned (`ok = true`) or threw. Returns whether the package is
+/// now disabled (two crashes in a row).
+#[uniffi::export]
+pub fn shell_package_call_end(id: String, ok: bool) -> Result<bool, GeckoError> {
+    Ok(crate::spike::call_end(&id, ok)?)
+}
+
+/// Re-enable a package the crash guard turned off.
+#[uniffi::export]
+pub fn shell_package_reenable(id: String) -> Result<(), GeckoError> {
+    Ok(crate::spike::reenable(&id)?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

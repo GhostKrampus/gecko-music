@@ -1,0 +1,10 @@
+{
+  "id": "hello-dex",
+  "version": "0.1.0",
+  "name": "Hello Dex (spike)",
+  "description": "Phase 0 test package: Android code loaded in its own class loader.",
+  "android": {
+    "dex": ["classes.dex"],
+    "entry": "app.gecko.pkg.hello.HelloDex"
+  }
+}

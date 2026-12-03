@@ -52,3 +52,5 @@ app.*.map.json
 # Spike package binaries and signature are produced by CI
 /assets/spike/hello-native/*.so
 /assets/spike/hello-native/SIGNATURE
+/assets/spike/hello-dex/SIGNATURE
+/assets/spike/hello-dex/*.dex
