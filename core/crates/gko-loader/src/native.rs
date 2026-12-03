@@ -47,6 +47,11 @@ pub enum CallError {
     BadInput(String),
     #[error("package error: {0}")]
     Failed(String),
+    /// The package needs the person to log in (again).
+    #[error("login needed: {0}")]
+    AuthRequired(String),
+    #[error("rate limited: {0}")]
+    RateLimited(String),
     #[error("package returned status {0}")]
     Status(i32),
     #[error("io: {0}")]
@@ -249,6 +254,8 @@ impl NativePackage {
             status::UNKNOWN_METHOD => Err(CallError::UnknownMethod(method.into())),
             status::BAD_INPUT => Err(CallError::BadInput(text)),
             status::FAILED => Err(CallError::Failed(text)),
+            status::AUTH_REQUIRED => Err(CallError::AuthRequired(text)),
+            status::RATE_LIMITED => Err(CallError::RateLimited(text)),
             other => Err(CallError::Status(other)),
         }
     }

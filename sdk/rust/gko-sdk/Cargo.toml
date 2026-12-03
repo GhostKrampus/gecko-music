@@ -1,0 +1,19 @@
+[package]
+name = "gko-sdk"
+description = "The Rust SDK for native .gko packages: the C ABI export, HTTP/HTTPS, settings and logins, and typed helpers for library sources, streaming services, lyrics and scrobblers."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+default = ["http"]
+# HTTP/HTTPS client (ureq with rustls).
+http = ["dep:ureq"]
+
+[dependencies]
+gko-abi.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+roxmltree = "0.20"
+ureq = { version = "2.12", default-features = false, features = ["tls", "json"], optional = true }

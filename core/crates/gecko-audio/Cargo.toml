@@ -15,6 +15,9 @@ symphonia = { version = "0.5.4", default-features = false, features = ["flac", "
 rtrb = "0.3"
 ureq = { version = "2.12", default-features = false, features = ["tls"] }
 assert_no_alloc = "1.1"
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+roxmltree = "0.20"
 
 [target.'cfg(target_os = "android")'.dependencies]
 ndk = { version = "0.9", default-features = false, features = ["audio", "api-level-26"] }

@@ -74,7 +74,12 @@ enum Buf {
 
 /// Opens any supported file: Symphonia for PCM codecs, [`crate::dsd`] for
 /// DSF/DFF.
-pub struct Decoder(Inner);
+pub struct Decoder(Inner, Option<Segmented>);
+
+/// HLS/DASH: seeks reopen the stream at the right segment.
+struct Segmented {
+    uri: String,
+}
 
 enum Inner {
     Sym(SymDecoder),
@@ -86,14 +91,32 @@ pub use crate::dsd::DsdOutput;
 
 impl Decoder {
     pub fn open(uri: &str) -> Result<Self, DecodeError> {
-        let (mut src, ext) = source::open(uri).map_err(|e| DecodeError::Open {
-            uri: uri.to_string(),
+        Self::open_at(uri, 0).map(|(d, _)| d)
+    }
+
+    /// Open `uri` ready to play from `ms`; returns where it really starts
+    /// (always `ms`, unless the stream can't seek there).
+    fn open_at(uri: &str, ms: u64) -> Result<(Self, u64), DecodeError> {
+        let opened = source::open_at(uri, ms).map_err(|e| DecodeError::Open {
+            uri: source::redact(uri).to_string(),
             source: e,
         })?;
-        if crate::dsd::sniff(&mut *src) {
-            return Ok(Decoder(Inner::Dsd(DsdDecoder::open(src)?)));
+        let mut src = opened.source;
+        if !opened.segmented && crate::dsd::sniff(&mut *src) {
+            return Ok((Decoder(Inner::Dsd(DsdDecoder::open(src)?), None), 0));
         }
-        Ok(Decoder(Inner::Sym(SymDecoder::open(src, ext)?)))
+        let mut sym = SymDecoder::open(src, opened.hint)?;
+        let seg = opened.segmented.then(|| Segmented {
+            uri: uri.to_string(),
+        });
+        let mut at = 0;
+        if seg.is_some() && ms > 0 {
+            // Decode from the segment start and drop up to the target.
+            let lead = ms.saturating_sub(opened.start_ms);
+            sym.skip_frames = lead * u64::from(sym.spec.sample_rate) / 1000;
+            at = ms;
+        }
+        Ok((Decoder(Inner::Sym(sym), seg), at))
     }
 
     pub fn spec(&self) -> StreamSpec {
@@ -121,6 +144,11 @@ impl Decoder {
 
     /// Seek to `ms`. Returns the position actually reached, in ms.
     pub fn seek(&mut self, ms: u64) -> Result<u64, DecodeError> {
+        if let Some(seg) = &self.1 {
+            let (d, at) = Self::open_at(&seg.uri.clone(), ms)?;
+            *self = d;
+            return Ok(at);
+        }
         match &mut self.0 {
             Inner::Sym(d) => d.seek(ms),
             Inner::Dsd(d) => d.seek(ms),

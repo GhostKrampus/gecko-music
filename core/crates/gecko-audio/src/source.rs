@@ -1,10 +1,18 @@
-//! Byte sources for the decoder: local files and ranged HTTP.
+//! Byte sources for the decoder: local files, ranged HTTP/HTTPS, HLS and
+//! MPEG-DASH, and package-resolved streams.
 //!
-//! HTTP streams are read in chunks with `Range` requests, so seeking a long
-//! stream fetches only what is needed instead of downloading from the start.
+//! * HTTP streams are read in chunks with `Range` requests, so seeking a
+//!   long stream fetches only what is needed instead of downloading it.
+//! * HLS (`.m3u8`) and DASH (`.mpd`) are played as a sequence of segments
+//!   (see [`crate::hls`], [`crate::dash`], [`crate::segments`]). Seeking
+//!   reopens at the segment holding the target.
+//! * Any other scheme (`gko://package/id`) goes to the [resolver](set_resolver)
+//!   the host installs: it asks the package that owns the track for the real
+//!   stream, with any headers it needs.
 
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use symphonia::core::io::MediaSource;
@@ -12,28 +20,322 @@ use symphonia::core::io::MediaSource;
 /// Bytes fetched per HTTP request.
 const CHUNK: u64 = 256 * 1024;
 
-/// Open `uri` for decoding. Accepts `http://`, `https://`, `file://` and
-/// plain paths. Returns the source and a file-extension hint, if any.
-pub fn open(uri: &str) -> io::Result<(Box<dyn MediaSource>, Option<String>)> {
-    let hint = extension(uri);
-    if uri.starts_with("http://") || uri.starts_with("https://") {
-        return Ok((Box::new(HttpSource::open(uri)?), hint));
-    }
-    let path = uri.strip_prefix("file://").unwrap_or(uri);
-    Ok((Box::new(File::open(path)?), hint))
+/// How a stream is delivered.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum StreamKind {
+    /// Work it out from the address and the server's answer.
+    #[default]
+    Auto,
+    /// One file (progressive download, seekable with ranges).
+    File,
+    /// HTTP Live Streaming playlist.
+    Hls,
+    /// MPEG-DASH manifest.
+    Dash,
 }
 
-fn extension(uri: &str) -> Option<String> {
+impl StreamKind {
+    pub fn parse(s: &str) -> StreamKind {
+        match s.to_ascii_lowercase().as_str() {
+            "file" | "progressive" | "http" => StreamKind::File,
+            "hls" | "m3u8" => StreamKind::Hls,
+            "dash" | "mpd" => StreamKind::Dash,
+            _ => StreamKind::Auto,
+        }
+    }
+}
+
+/// A playable stream: where it is, how it's delivered and the request
+/// headers it needs (a package's `resolve` answer).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Stream {
+    pub url: String,
+    pub kind: StreamKind,
+    pub headers: Vec<(String, String)>,
+}
+
+impl Stream {
+    pub fn new(url: impl Into<String>) -> Stream {
+        Stream {
+            url: url.into(),
+            ..Default::default()
+        }
+    }
+}
+
+/// Turns a URI the engine can't open itself (`gko://…`) into a stream.
+pub type Resolver = dyn Fn(&str) -> io::Result<Stream> + Send + Sync;
+
+static RESOLVER: RwLock<Option<Arc<Resolver>>> = RwLock::new(None);
+
+/// Install the host's resolver for package URIs (one for the process).
+pub fn set_resolver(f: impl Fn(&str) -> io::Result<Stream> + Send + Sync + 'static) {
+    *RESOLVER.write().unwrap() = Some(Arc::new(f));
+}
+
+/// An opened source.
+pub struct Opened {
+    pub source: Box<dyn MediaSource>,
+    /// File-extension hint for the format probe.
+    pub hint: Option<String>,
+    /// Segmented (HLS/DASH): seek by reopening with [`open_at`].
+    pub segmented: bool,
+    /// Where the source actually starts, in ms (a segment boundary at or
+    /// before the asked position; 0 for files).
+    pub start_ms: u64,
+}
+
+/// Open `uri` for decoding. Accepts `http://`, `https://`, `file://`,
+/// plain paths, and package URIs. Returns the source and a file-extension
+/// hint, if any.
+pub fn open(uri: &str) -> io::Result<(Box<dyn MediaSource>, Option<String>)> {
+    let o = open_at(uri, 0)?;
+    Ok((o.source, o.hint))
+}
+
+/// Open `uri`; segmented streams start at the segment holding `start_ms`.
+pub fn open_at(uri: &str, start_ms: u64) -> io::Result<Opened> {
+    if is_http(uri) {
+        return open_stream(&Stream::new(uri), start_ms);
+    }
+    if let Some(path) = local_path(uri) {
+        return Ok(Opened {
+            source: Box::new(File::open(path)?),
+            hint: extension(uri),
+            segmented: false,
+            start_ms: 0,
+        });
+    }
+    let resolver = RESOLVER.read().unwrap().clone().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!("no package can open {uri}"),
+        )
+    })?;
+    let stream = resolver(uri)?;
+    if !is_http(&stream.url) {
+        if let Some(path) = local_path(&stream.url) {
+            return Ok(Opened {
+                source: Box::new(File::open(path)?),
+                hint: extension(&stream.url),
+                segmented: false,
+                start_ms: 0,
+            });
+        }
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!("cannot play {}", stream.url),
+        ));
+    }
+    open_stream(&stream, start_ms)
+}
+
+fn is_http(uri: &str) -> bool {
+    uri.starts_with("http://") || uri.starts_with("https://")
+}
+
+/// A local file path, or None for a URI with another scheme.
+fn local_path(uri: &str) -> Option<&str> {
+    if let Some(p) = uri.strip_prefix("file://") {
+        return Some(p);
+    }
+    match uri.find("://") {
+        Some(_) => None,
+        None => Some(uri),
+    }
+}
+
+/// Open an HTTP(S) stream of any kind.
+pub fn open_stream(stream: &Stream, start_ms: u64) -> io::Result<Opened> {
+    let kind = match stream.kind {
+        StreamKind::Auto => match extension(&stream.url).as_deref() {
+            Some("m3u8") | Some("m3u") => StreamKind::Hls,
+            Some("mpd") => StreamKind::Dash,
+            _ => StreamKind::Auto,
+        },
+        k => k,
+    };
+    let segmented = |plan: crate::segments::Plan| -> io::Result<Opened> {
+        let (source, start) =
+            crate::segments::SegmentSource::start(plan, stream.headers.clone(), start_ms)?;
+        Ok(Opened {
+            source: Box::new(source),
+            hint: None,
+            segmented: true,
+            start_ms: start,
+        })
+    };
+    match kind {
+        StreamKind::Hls => segmented(crate::hls::plan(&stream.url, &stream.headers)?),
+        StreamKind::Dash => match crate::dash::plan(&stream.url, &stream.headers)? {
+            crate::dash::Plan::Segments(p) => segmented(p),
+            crate::dash::Plan::Single(url) => open_stream(
+                &Stream {
+                    url,
+                    kind: StreamKind::File,
+                    headers: stream.headers.clone(),
+                },
+                0,
+            ),
+        },
+        StreamKind::File | StreamKind::Auto => {
+            let src = HttpSource::open_with(&stream.url, stream.headers.clone())?;
+            if kind == StreamKind::Auto {
+                // Playlists served without a telling extension.
+                let ct = src
+                    .content_type
+                    .clone()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                let head = &src.buf[..src.buf.len().min(1024)];
+                let text = String::from_utf8_lossy(head);
+                if ct.contains("mpegurl") || text.trim_start().starts_with("#EXTM3U") {
+                    return open_stream(
+                        &Stream {
+                            kind: StreamKind::Hls,
+                            ..stream.clone()
+                        },
+                        start_ms,
+                    );
+                }
+                if ct.contains("dash+xml") || text.contains("<MPD") {
+                    return open_stream(
+                        &Stream {
+                            kind: StreamKind::Dash,
+                            ..stream.clone()
+                        },
+                        start_ms,
+                    );
+                }
+            }
+            let hint = extension(&stream.url)
+                .or_else(|| src.content_type.as_deref().and_then(mime_extension));
+            Ok(Opened {
+                source: Box::new(src),
+                hint,
+                segmented: false,
+                start_ms: 0,
+            })
+        }
+    }
+}
+
+fn mime_extension(ct: &str) -> Option<String> {
+    let ct = ct.split(';').next()?.trim().to_ascii_lowercase();
+    Some(
+        match ct.as_str() {
+            "audio/flac" | "audio/x-flac" => "flac",
+            "audio/mpeg" | "audio/mp3" => "mp3",
+            "audio/mp4" | "audio/m4a" | "audio/x-m4a" => "m4a",
+            "audio/aac" | "audio/aacp" => "aac",
+            "audio/ogg" | "application/ogg" => "ogg",
+            "audio/wav" | "audio/x-wav" | "audio/wave" => "wav",
+            "audio/webm" => "webm",
+            _ => return None,
+        }
+        .to_string(),
+    )
+}
+
+pub(crate) fn extension(uri: &str) -> Option<String> {
     let path = uri.split(['?', '#']).next().unwrap_or(uri);
     let name = path.rsplit('/').next()?;
     let (_, ext) = name.rsplit_once('.')?;
     (!ext.is_empty() && ext.len() <= 5).then(|| ext.to_ascii_lowercase())
 }
 
+/// The HTTP agent every stream request uses.
+pub(crate) fn agent() -> ureq::Agent {
+    ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(10))
+        .timeout_read(Duration::from_secs(20))
+        .user_agent(concat!("gecko/", env!("CARGO_PKG_VERSION")))
+        .build()
+}
+
+/// GET `url` (a byte range of it, inclusive, if given) with `headers`.
+pub(crate) fn fetch(
+    agent: &ureq::Agent,
+    url: &str,
+    headers: &[(String, String)],
+    range: Option<(u64, u64)>,
+) -> io::Result<Vec<u8>> {
+    let mut req = agent.get(url);
+    for (k, v) in headers {
+        req = req.set(k, v);
+    }
+    if let Some((a, b)) = range {
+        req = req.set("Range", &format!("bytes={a}-{b}"));
+    }
+    let resp = req
+        .call()
+        .map_err(|e| io::Error::other(format!("{}: {e}", redact(url))))?;
+    let mut body = Vec::new();
+    let limit = range.map(|(a, b)| b - a + 1).unwrap_or(512 << 20);
+    resp.into_reader().take(limit).read_to_end(&mut body)?;
+    Ok(body)
+}
+
+/// A URL without its query (which may hold tokens), for errors and logs.
+pub(crate) fn redact(url: &str) -> &str {
+    url.split('?').next().unwrap_or(url)
+}
+
+/// Resolve `href` against `base` (absolute, root-relative or relative).
+pub(crate) fn join_url(base: &str, href: &str) -> String {
+    let href = href.trim();
+    if href.contains("://") {
+        return href.to_string();
+    }
+    let base_no_query = base.split(['?', '#']).next().unwrap_or(base);
+    let origin_end = base_no_query
+        .find("://")
+        .map(|i| {
+            base_no_query[i + 3..]
+                .find('/')
+                .map(|j| i + 3 + j)
+                .unwrap_or(base_no_query.len())
+        })
+        .unwrap_or(0);
+    if let Some(rest) = href.strip_prefix("//") {
+        let scheme = base_no_query.split("://").next().unwrap_or("https");
+        return format!("{scheme}://{rest}");
+    }
+    if href.starts_with('/') {
+        return format!("{}{href}", &base_no_query[..origin_end]);
+    }
+    let dir_end = base_no_query
+        .rfind('/')
+        .filter(|&i| i >= origin_end)
+        .map(|i| i + 1);
+    let dir = match dir_end {
+        Some(i) => base_no_query[..i].to_string(),
+        None => format!("{base_no_query}/"),
+    };
+    // Fold "../" and "./".
+    let mut parts: Vec<&str> = dir[origin_end..].split('/').collect();
+    parts.pop();
+    for seg in href.split('/') {
+        match seg {
+            "." => {}
+            ".." => {
+                if parts.len() > 1 {
+                    parts.pop();
+                }
+            }
+            s => parts.push(s),
+        }
+    }
+    format!("{}{}", &dir[..origin_end], parts.join("/"))
+}
+
 /// A seekable HTTP resource read with `Range` requests.
 pub struct HttpSource {
     agent: ureq::Agent,
     url: String,
+    headers: Vec<(String, String)>,
+    /// The server's Content-Type, if it sent one.
+    pub content_type: Option<String>,
     len: Option<u64>,
     seekable: bool,
     pos: u64,
@@ -44,14 +346,16 @@ pub struct HttpSource {
 
 impl HttpSource {
     pub fn open(url: &str) -> io::Result<Self> {
-        let agent = ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(10))
-            .timeout_read(Duration::from_secs(20))
-            .user_agent(concat!("gecko/", env!("CARGO_PKG_VERSION")))
-            .build();
+        Self::open_with(url, Vec::new())
+    }
+
+    /// Open with extra request headers (a package's auth, say).
+    pub fn open_with(url: &str, headers: Vec<(String, String)>) -> io::Result<Self> {
         let mut src = HttpSource {
-            agent,
+            agent: agent(),
             url: url.to_string(),
+            headers,
+            content_type: None,
             len: None,
             seekable: false,
             pos: 0,
@@ -65,13 +369,18 @@ impl HttpSource {
 
     fn fill(&mut self, at: u64) -> io::Result<()> {
         let end = at + CHUNK - 1;
-        let resp = self
-            .agent
-            .get(&self.url)
+        let mut req = self.agent.get(&self.url);
+        for (k, v) in &self.headers {
+            req = req.set(k, v);
+        }
+        let resp = req
             .set("Range", &format!("bytes={at}-{end}"))
             .call()
-            .map_err(|e| io::Error::other(format!("{}: {e}", self.url)))?;
+            .map_err(|e| io::Error::other(format!("{}: {e}", redact(&self.url))))?;
         let status = resp.status();
+        if self.content_type.is_none() {
+            self.content_type = resp.header("Content-Type").map(str::to_string);
+        }
         if status == 206 {
             self.seekable = true;
             // Content-Range: bytes 0-262143/12345678
@@ -103,7 +412,10 @@ impl HttpSource {
             self.buf = body;
             self.buf_start = 0;
         } else {
-            return Err(io::Error::other(format!("{}: HTTP {status}", self.url)));
+            return Err(io::Error::other(format!(
+                "{}: HTTP {status}",
+                redact(&self.url)
+            )));
         }
         Ok(())
     }
@@ -210,6 +522,31 @@ mod tests {
             }
         });
         format!("http://{addr}/track.bin")
+    }
+
+    #[test]
+    fn urls_join() {
+        let b = "https://cdn.example.com/a/b/master.m3u8?tok=1";
+        assert_eq!(
+            join_url(b, "v1/index.m3u8"),
+            "https://cdn.example.com/a/b/v1/index.m3u8"
+        );
+        assert_eq!(join_url(b, "../c/x.ts"), "https://cdn.example.com/a/c/x.ts");
+        assert_eq!(join_url(b, "/root.ts"), "https://cdn.example.com/root.ts");
+        assert_eq!(join_url(b, "//other.net/x.ts"), "https://other.net/x.ts");
+        assert_eq!(join_url(b, "http://h/x"), "http://h/x");
+        assert_eq!(join_url("https://h", "x.mp4"), "https://h/x.mp4");
+        assert_eq!(redact(b), "https://cdn.example.com/a/b/master.m3u8");
+        assert_eq!(StreamKind::parse("HLS"), StreamKind::Hls);
+    }
+
+    #[test]
+    fn package_uris_need_a_resolver() {
+        // Before any resolver is set this fails cleanly; tests that set one
+        // live in the segments tests (the resolver is process-wide).
+        assert!(local_path("gko://app.x/1").is_none());
+        assert_eq!(local_path("/sdcard/a.flac"), Some("/sdcard/a.flac"));
+        assert_eq!(local_path("file:///sdcard/a.flac"), Some("/sdcard/a.flac"));
     }
 
     #[test]

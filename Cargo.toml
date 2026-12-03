@@ -8,6 +8,8 @@ members = [
     "core/crates/gecko-audio",
     "packages/hello-native",
     "packages/local-library",
+    "packages/navidrome",
+    "sdk/rust/gko-sdk",
     "tools/gko",
     "tools/uniffi-bindgen",
 ]
@@ -23,6 +25,7 @@ gecko-core = { path = "core/crates/gecko-core" }
 gko-abi = { path = "core/crates/gko-abi" }
 gko-loader = { path = "core/crates/gko-loader" }
 gecko-audio = { path = "core/crates/gecko-audio" }
+gko-sdk = { path = "sdk/rust/gko-sdk" }
 anyhow = "1"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
