@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Streams over HTTP(S) and the plugin store. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="Gecko"
         android:name=".shell.GeckoApp"

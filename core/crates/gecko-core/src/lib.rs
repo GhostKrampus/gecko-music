@@ -7,6 +7,7 @@
 
 pub mod events;
 pub mod library;
+pub mod playback;
 pub mod player;
 
 use std::path::PathBuf;
@@ -15,8 +16,12 @@ use std::sync::{Arc, OnceLock};
 use parking_lot::Mutex;
 
 pub use events::{CoreEvent, EventBus, Subscription};
+pub use gecko_audio::OutputStatus;
 pub use library::Library;
 pub use player::{PlaybackState, Player, PlayerError, RepeatMode, TrackRef};
+
+use gecko_audio::AudioEngine;
+use playback::Link;
 
 /// Version of the core, reported to clients and packages.
 pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -41,6 +46,8 @@ pub struct CoreStatus {
     pub queue_len: usize,
     pub index: Option<usize>,
     pub position_ms: u64,
+    /// Duration of the current track, once known.
+    pub duration_ms: Option<u64>,
     pub shuffle: bool,
     pub repeat: RepeatMode,
 }
@@ -48,7 +55,9 @@ pub struct CoreStatus {
 pub struct Core {
     config: CoreConfig,
     library: Mutex<Library>,
-    player: Mutex<Player>,
+    player: Arc<Mutex<Player>>,
+    link: Arc<Mutex<Link>>,
+    engine: Arc<AudioEngine>,
     events: EventBus,
 }
 
@@ -91,11 +100,31 @@ impl Core {
 
     /// Open a core that is not the global one (tests, tools).
     pub fn open(config: CoreConfig) -> Result<Core, CoreError> {
+        Self::open_with_output(config, gecko_audio::platform_output())
+    }
+
+    /// Like [`Core::open`] with a chosen audio output (tests use a fast
+    /// null output).
+    pub fn open_with_output(
+        config: CoreConfig,
+        output: Box<dyn gecko_audio::Output>,
+    ) -> Result<Core, CoreError> {
         std::fs::create_dir_all(&config.data_dir)?;
         let library = Library::open(&config.data_dir.join("library.db"))?;
         let events = EventBus::default();
+        let player = Arc::new(Mutex::new(Player::new(events.clone())));
+        let link = Arc::new(Mutex::new(Link::default()));
+        let engine = Arc::new(AudioEngine::new(output));
+        playback::spawn_event_loop(
+            player.clone(),
+            link.clone(),
+            Arc::downgrade(&engine),
+            events.clone(),
+        );
         Ok(Core {
-            player: Mutex::new(Player::new(events.clone())),
+            player,
+            link,
+            engine,
             library: Mutex::new(library),
             events,
             config,
@@ -114,13 +143,33 @@ impl Core {
             queue_len: player.queue().len(),
             index: player.index(),
             position_ms: player.position_ms(),
+            duration_ms: player.current().and_then(|t| t.duration_ms),
             shuffle: player.shuffle(),
             repeat: player.repeat(),
         })
     }
 
+    /// Read-only access to the player. Use [`Core::command`] to change it,
+    /// so the audio engine follows.
     pub fn player(&self) -> parking_lot::MutexGuard<'_, Player> {
         self.player.lock()
+    }
+
+    /// Run a player command, then bring the audio engine in line with it.
+    pub fn command<T>(
+        &self,
+        f: impl FnOnce(&mut Player) -> Result<T, PlayerError>,
+    ) -> Result<T, PlayerError> {
+        let mut p = self.player.lock();
+        let out = f(&mut p);
+        let mut link = self.link.lock();
+        playback::sync(&mut p, &mut link, &self.engine);
+        out
+    }
+
+    /// What the audio output is doing (for the output panel).
+    pub fn output_status(&self) -> OutputStatus {
+        self.engine.status()
     }
 
     pub fn library(&self) -> parking_lot::MutexGuard<'_, Library> {
@@ -169,5 +218,88 @@ mod tests {
         .unwrap();
         assert!(Arc::ptr_eq(&a, &b));
         assert_eq!(b.status().unwrap().started_by, "kotlin-headless");
+    }
+
+    #[test]
+    fn plays_a_gapless_album_through_the_engine() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = gecko_audio::testalbum::write_test_album(&dir.path().join("album"), 1).unwrap();
+        let core = Core::open_with_output(
+            CoreConfig {
+                data_dir: dir.path().into(),
+                started_by: "test".into(),
+            },
+            Box::new(gecko_audio::NullOutput::with_speed(10.0)),
+        )
+        .unwrap();
+        let sub = core.subscribe();
+        let tracks = files
+            .iter()
+            .enumerate()
+            .map(|(i, f)| TrackRef::new(format!("t{i}"), None).with_uri(f.to_str().unwrap()))
+            .collect();
+        core.command(|p| p.set_queue(tracks, 0)).unwrap();
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let mut changes = Vec::new();
+        let mut states = Vec::new();
+        while std::time::Instant::now() < deadline {
+            match sub.recv_timeout(std::time::Duration::from_millis(100)) {
+                Some(CoreEvent::TrackChanged { index, .. }) => changes.push(index),
+                Some(CoreEvent::State { state }) => {
+                    states.push(state);
+                    if state == PlaybackState::Ended {
+                        break;
+                    }
+                }
+                Some(CoreEvent::Error { message }) => panic!("{message}"),
+                _ => {}
+            }
+        }
+        assert_eq!(changes, vec![Some(0), Some(1), Some(2)]);
+        assert_eq!(states.last(), Some(&PlaybackState::Ended));
+        let s = core.status().unwrap();
+        assert_eq!(s.duration_ms, Some(1000));
+        assert_eq!(s.position_ms, 1000);
+    }
+
+    #[test]
+    fn seek_and_pause_follow_the_player() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = gecko_audio::testalbum::write_test_album(&dir.path().join("album"), 4).unwrap();
+        let core = Core::open_with_output(
+            CoreConfig {
+                data_dir: dir.path().into(),
+                started_by: "test".into(),
+            },
+            Box::new(gecko_audio::NullOutput::realtime()),
+        )
+        .unwrap();
+        let t = TrackRef::new("a", None).with_uri(files[0].to_str().unwrap());
+        core.command(|p| p.set_queue(vec![t], 0)).unwrap();
+        let wait_for = |cond: &dyn Fn(&CoreStatus) -> bool| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while std::time::Instant::now() < deadline {
+                let s = core.status().unwrap();
+                if cond(&s) {
+                    return s;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            panic!("timed out: {:?}", core.status().unwrap());
+        };
+        wait_for(&|s| s.state == PlaybackState::Playing && s.position_ms > 100);
+        core.command(|p| p.seek(3_000)).unwrap();
+        let s = wait_for(&|s| s.position_ms >= 3_100);
+        assert!(s.position_ms < 3_600, "{s:?}");
+        core.command(|p| p.pause()).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let a = core.status().unwrap().position_ms;
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert_eq!(
+            core.status().unwrap().position_ms,
+            a,
+            "paused clock must not move"
+        );
     }
 }

@@ -39,6 +39,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
+  BigInt dco_decode_box_autoadd_u_64(dynamic raw);
+
+  @protected
   CoreStatus dco_decode_core_status(dynamic raw);
 
   @protected
@@ -46,6 +49,12 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  OutputInfo dco_decode_output_info(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -77,6 +86,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
   CoreStatus sse_decode_core_status(SseDeserializer deserializer);
 
   @protected
@@ -84,6 +96,12 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  OutputInfo sse_decode_output_info(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -122,6 +140,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
   void sse_encode_core_status(CoreStatus self, SseSerializer serializer);
 
   @protected
@@ -132,6 +153,12 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_output_info(OutputInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

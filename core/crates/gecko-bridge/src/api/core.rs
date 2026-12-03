@@ -18,6 +18,7 @@ pub struct CoreStatus {
     /// Index of the current track in play order, if any.
     pub index: Option<u32>,
     pub position_ms: u64,
+    pub duration_ms: Option<u64>,
     pub shuffle: bool,
     /// "off", "one" or "all".
     pub repeat: String,
@@ -37,6 +38,7 @@ fn status_of(core: &Core) -> anyhow::Result<CoreStatus> {
         queue_len: s.queue_len as u32,
         index: s.index.map(|i| i as u32),
         position_ms: s.position_ms,
+        duration_ms: s.duration_ms,
         shuffle: s.shuffle,
         repeat: serde_json::to_value(s.repeat)?
             .as_str()
@@ -68,55 +70,79 @@ pub fn ping() -> String {
     format!("gecko-core {}", gecko_core::CORE_VERSION)
 }
 
-/// Debug helper: queue `n` silent test tracks of 30 s each.
+/// Debug helper: queue `n` simulated (silent) test tracks of 30 s each.
 pub fn queue_test_tracks(n: u32) -> anyhow::Result<()> {
-    let core = Core::get()?;
     let tracks = (0..n.max(1))
         .map(|i| TrackRef::new(format!("test:{i}"), Some(30_000)))
         .collect();
-    let mut p = core.player();
-    p.set_queue(tracks, 0)?;
-    p.on_ready()?;
-    Ok(())
+    Ok(Core::get()?.command(|p| p.set_queue(tracks, 0))?)
+}
+
+/// Write the gapless test album (three 8 s tracks of one continuous tone)
+/// into app storage and play it. A click between tracks means a gap.
+pub fn play_test_album() -> anyhow::Result<()> {
+    let core = Core::get()?;
+    let files = gecko_audio::testalbum::write_test_album(&core.data_dir().join("test-album"), 8)?;
+    let tracks = files
+        .iter()
+        .enumerate()
+        .map(|(i, f)| {
+            TrackRef::new(format!("test-album:{}", i + 1), None).with_uri(f.to_string_lossy())
+        })
+        .collect();
+    Ok(core.command(|p| p.set_queue(tracks, 0))?)
+}
+
+/// Play one URI: a file path, `file://` or `http(s)://` URL.
+pub fn play_uri(uri: String) -> anyhow::Result<()> {
+    let track = TrackRef::new(uri.clone(), None).with_uri(uri);
+    Ok(Core::get()?.command(|p| p.set_queue(vec![track], 0))?)
 }
 
 pub fn toggle() -> anyhow::Result<()> {
-    Ok(Core::get()?.player().toggle()?)
+    Ok(Core::get()?.command(|p| p.toggle())?)
 }
 
 pub fn next() -> anyhow::Result<()> {
-    let core = Core::get()?;
-    let mut p = core.player();
-    p.next()?;
-    if p.state() == gecko_core::PlaybackState::Loading {
-        p.on_ready()?;
-    }
-    Ok(())
+    Ok(Core::get()?.command(|p| p.next())?)
 }
 
 pub fn previous() -> anyhow::Result<()> {
-    let core = Core::get()?;
-    let mut p = core.player();
-    p.previous()?;
-    if p.state() == gecko_core::PlaybackState::Loading {
-        p.on_ready()?;
-    }
-    Ok(())
+    Ok(Core::get()?.command(|p| p.previous())?)
 }
 
 pub fn seek(position_ms: u64) -> anyhow::Result<()> {
-    Ok(Core::get()?.player().seek(position_ms)?)
+    Ok(Core::get()?.command(|p| p.seek(position_ms))?)
 }
 
-/// Debug clock until the phase 1 output clock exists.
+/// Clock for simulated test tracks; real tracks follow the audio output.
 pub fn tick(elapsed_ms: u64) -> anyhow::Result<()> {
-    let core = Core::get()?;
-    let mut p = core.player();
-    p.tick(elapsed_ms);
-    if p.state() == gecko_core::PlaybackState::Loading {
-        p.on_ready()?;
-    }
-    Ok(())
+    Ok(Core::get()?.command(|p| {
+        p.tick(elapsed_ms);
+        Ok(())
+    })?)
+}
+
+/// What the audio output is doing.
+pub struct OutputInfo {
+    pub backend: String,
+    pub sample_rate: u32,
+    pub channels: u32,
+    pub burst_frames: Option<u32>,
+    pub underruns: u64,
+    pub buffered_ms: u64,
+}
+
+pub fn output_info() -> anyhow::Result<OutputInfo> {
+    let s = Core::get()?.output_status();
+    Ok(OutputInfo {
+        backend: s.backend,
+        sample_rate: s.sample_rate,
+        channels: u32::from(s.channels),
+        burst_frames: s.burst_frames,
+        underruns: s.underruns,
+        buffered_ms: s.buffered_ms,
+    })
 }
 
 /// Every core event, as JSON, for as long as Dart listens.
@@ -146,8 +172,10 @@ pub fn native_spike(
 }
 
 pub fn set_shuffle(enabled: bool) -> anyhow::Result<()> {
-    Core::get()?.player().set_shuffle(enabled);
-    Ok(())
+    Ok(Core::get()?.command(|p| {
+        p.set_shuffle(enabled);
+        Ok(())
+    })?)
 }
 
 /// `mode` is "off", "one" or "all".
@@ -158,6 +186,8 @@ pub fn set_repeat(mode: String) -> anyhow::Result<()> {
         "all" => RepeatMode::All,
         other => anyhow::bail!("unknown repeat mode {other:?}"),
     };
-    Core::get()?.player().set_repeat(mode);
-    Ok(())
+    Ok(Core::get()?.command(|p| {
+        p.set_repeat(mode);
+        Ok(())
+    })?)
 }

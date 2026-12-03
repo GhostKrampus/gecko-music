@@ -756,6 +756,10 @@ internal open class UniffiVTableCallbackInterfaceCoreListener(
 
 
 
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -783,7 +787,11 @@ fun uniffi_gecko_bridge_checksum_func_shell_package_call_end(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_package_reenable(
 ): Short
+fun uniffi_gecko_bridge_checksum_func_shell_pause(
+): Short
 fun uniffi_gecko_bridge_checksum_func_shell_ping(
+): Short
+fun uniffi_gecko_bridge_checksum_func_shell_play(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_start_core(
 ): Short
@@ -863,8 +871,12 @@ fun uniffi_gecko_bridge_fn_func_shell_package_call_end(`id`: RustBuffer.ByValue,
 ): Byte
 fun uniffi_gecko_bridge_fn_func_shell_package_reenable(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_gecko_bridge_fn_func_shell_pause(uniffi_out_err: UniffiRustCallStatus, 
+): Unit
 fun uniffi_gecko_bridge_fn_func_shell_ping(uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_gecko_bridge_fn_func_shell_play(uniffi_out_err: UniffiRustCallStatus, 
+): Unit
 fun uniffi_gecko_bridge_fn_func_shell_start_core(`dataDir`: RustBuffer.ByValue,`startedBy`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_status_now(uniffi_out_err: UniffiRustCallStatus, 
@@ -1015,7 +1027,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_gecko_bridge_checksum_func_shell_package_reenable() != 44860.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_pause() != 37344.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_ping() != 23837.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_play() != 3226.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_start_core() != 24677.toShort()) {
@@ -1854,6 +1872,18 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
 }
     
     
+
+        /**
+         * Pause, for audio focus loss, headphones unplugged, calls.
+         */
+    @Throws(GeckoException::class) fun `shellPause`()
+        = 
+    uniffiRustCallWithError(GeckoException) { _status ->
+    UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_pause(
+        _status)
+}
+    
+    
  fun `shellPing`(): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCall() { _status ->
@@ -1862,6 +1892,18 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
 }
     )
     }
+    
+
+        /**
+         * Resume after a transient focus loss.
+         */
+    @Throws(GeckoException::class) fun `shellPlay`()
+        = 
+    uniffiRustCallWithError(GeckoException) { _status ->
+    UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_play(
+        _status)
+}
+    
     
 
         /**

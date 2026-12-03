@@ -30,6 +30,10 @@ pub enum CoreEvent {
         shuffle: bool,
         repeat: RepeatMode,
     },
+    /// Something could not play (the player skips it).
+    Error {
+        message: String,
+    },
 }
 
 /// Fan-out bus: every subscriber gets every event. Dropped subscribers are

@@ -7,6 +7,9 @@
 
 use crate::events::{CoreEvent, EventBus};
 
+/// Position events are sent when playback crosses a multiple of this.
+const POSITION_EVENT_MS: u64 = 250;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PlaybackState {
@@ -33,6 +36,9 @@ pub enum RepeatMode {
 pub struct TrackRef {
     pub id: String,
     pub duration_ms: Option<u64>,
+    /// Where the audio is (`file://`, a path, or `http(s)://`). Tracks
+    /// without one are simulated (debug), timed by [`Player::tick`].
+    pub uri: Option<String>,
 }
 
 impl TrackRef {
@@ -40,7 +46,13 @@ impl TrackRef {
         TrackRef {
             id: id.into(),
             duration_ms,
+            uri: None,
         }
+    }
+
+    pub fn with_uri(mut self, uri: impl Into<String>) -> Self {
+        self.uri = Some(uri.into());
+        self
     }
 }
 
@@ -75,6 +87,8 @@ pub struct Player {
     frame_remainder: u64,
     repeat: RepeatMode,
     rng: SplitMix64,
+    /// Bumped by every seek, so the audio engine knows to reposition.
+    seek_gen: u64,
     events: EventBus,
 }
 
@@ -134,6 +148,7 @@ impl Player {
             frame_remainder: 0,
             repeat: RepeatMode::Off,
             rng: SplitMix64(seed),
+            seek_gen: 0,
             events,
         }
     }
@@ -155,6 +170,31 @@ impl Player {
     }
     pub fn shuffle(&self) -> bool {
         self.unshuffled.is_some()
+    }
+    /// Unique id of the queue entry at `index` (play order).
+    pub fn uid_at(&self, index: usize) -> Option<u64> {
+        self.uids.get(index).copied()
+    }
+    pub fn seek_gen(&self) -> u64 {
+        self.seek_gen
+    }
+    /// The entry that plays when the current one ends on its own (the same
+    /// one again with repeat-one), for gapless preloading.
+    pub fn peek_next_index(&self) -> Option<usize> {
+        let i = self.index?;
+        if self.repeat == RepeatMode::One {
+            return Some(i);
+        }
+        self.next_index(i, false)
+    }
+    /// The audio engine learned the real duration of the current track.
+    pub fn set_current_duration(&mut self, duration_ms: Option<u64>) {
+        if let (Some(i), Some(d)) = (self.index, duration_ms) {
+            self.queue[i].duration_ms = Some(d);
+        }
+    }
+    fn current_is_real(&self) -> bool {
+        self.current().is_some_and(|t| t.uri.is_some())
     }
     pub fn current(&self) -> Option<&TrackRef> {
         self.index.and_then(|i| self.queue.get(i))
@@ -434,6 +474,7 @@ impl Player {
         };
         self.position_ms = clamped;
         self.frame_remainder = 0;
+        self.seek_gen += 1;
         self.events.emit(CoreEvent::Position {
             position_ms: clamped,
         });
@@ -443,7 +484,15 @@ impl Player {
     /// Advance the clock by wall time. Debug and tests only: real playback
     /// drives position from the output with [`Player::on_frames_played`].
     pub fn tick(&mut self, elapsed_ms: u64) {
-        self.advance(elapsed_ms);
+        if !self.current_is_real() {
+            self.advance(elapsed_ms);
+        }
+    }
+
+    /// The audio engine finished the current track (a gapless boundary or
+    /// the end of the stream). Moves on like a natural track end.
+    pub fn on_track_finished(&mut self) {
+        self.on_track_end();
     }
 
     /// The output clock: the audio device reports how many frames it has
@@ -464,16 +513,26 @@ impl Player {
             return;
         }
         let duration = self.current().and_then(|t| t.duration_ms);
+        let before = self.position_ms;
         self.position_ms += elapsed_ms;
         if let Some(d) = duration {
             if self.position_ms >= d {
-                self.on_track_end();
-                return;
+                if self.current_is_real() {
+                    // The engine says when a real track ends; durations
+                    // from containers can be a few ms off.
+                    self.position_ms = d;
+                } else {
+                    self.on_track_end();
+                    return;
+                }
             }
         }
-        self.events.emit(CoreEvent::Position {
-            position_ms: self.position_ms,
-        });
+        // The output clock ticks every few ms; clients only need ~4 a second.
+        if before / POSITION_EVENT_MS != self.position_ms / POSITION_EVENT_MS {
+            self.events.emit(CoreEvent::Position {
+                position_ms: self.position_ms,
+            });
+        }
     }
 
     pub fn next(&mut self) -> Result<(), PlayerError> {
