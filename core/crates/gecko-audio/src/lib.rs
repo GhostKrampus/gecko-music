@@ -1,6 +1,7 @@
 //! Gecko's audio engine.
 //!
 //! * [`decode`]: Symphonia decoding with gapless trimming and accurate seeks.
+//! * [`dsd`]: DSF/DFF playback as DoP or converted to PCM.
 //! * [`source`]: local files and ranged HTTP streams.
 //! * [`render`]: the lock-free ring buffer and the real-time render function.
 //! * [`output`]: output backends (AAudio on Android, a null output for tests).
@@ -9,14 +10,15 @@
 //! * [`testalbum`]: a generated gapless test album.
 
 pub mod decode;
+pub mod dsd;
 pub mod engine;
 pub mod output;
 pub mod render;
 pub mod source;
 pub mod testalbum;
 
-pub use decode::{DecodeError, Decoder, SampleKind, StreamSpec};
-pub use engine::{AudioEngine, EngineEvent, OutputStatus};
+pub use decode::{DecodeError, Decoder, DsdOutput, SampleKind, StreamSpec};
+pub use engine::{dsd_name, AudioEngine, DsdMode, EngineEvent, OutputStatus};
 pub use output::{
     platform_output, NullOutput, Output, OutputInfo, RouteDecision, RoutePolicy, SampleFormat,
 };

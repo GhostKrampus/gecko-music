@@ -56,6 +56,15 @@ pub struct StreamSpec {
     /// Bits per sample of the source (16, 24, 32), 0 if not known (lossy).
     pub bits_per_sample: u16,
     pub kind: SampleKind,
+    /// DSD bit rate of the source (2822400 for DSD64), 0 for PCM sources.
+    pub dsd_rate: u32,
+}
+
+impl StreamSpec {
+    /// DSD carried as DoP (bit-exact, needs a bit-perfect integer route).
+    pub fn is_dop(&self) -> bool {
+        self.dsd_rate > 0 && self.kind == SampleKind::Int
+    }
 }
 
 enum Buf {
@@ -63,7 +72,88 @@ enum Buf {
     Int(SampleBuffer<i32>),
 }
 
-pub struct Decoder {
+/// Opens any supported file: Symphonia for PCM codecs, [`crate::dsd`] for
+/// DSF/DFF.
+pub struct Decoder(Inner);
+
+enum Inner {
+    Sym(SymDecoder),
+    Dsd(DsdDecoder),
+}
+
+pub use crate::dsd::DsdOutput;
+use crate::dsd::DsdDecoder;
+
+impl Decoder {
+    pub fn open(uri: &str) -> Result<Self, DecodeError> {
+        let (mut src, ext) = source::open(uri).map_err(|e| DecodeError::Open {
+            uri: uri.to_string(),
+            source: e,
+        })?;
+        if crate::dsd::sniff(&mut *src) {
+            return Ok(Decoder(Inner::Dsd(DsdDecoder::open(src)?)));
+        }
+        Ok(Decoder(Inner::Sym(SymDecoder::open(src, ext)?)))
+    }
+
+    pub fn spec(&self) -> StreamSpec {
+        match &self.0 {
+            Inner::Sym(d) => d.spec,
+            Inner::Dsd(d) => d.spec(),
+        }
+    }
+
+    pub fn duration_ms(&self) -> Option<u64> {
+        match &self.0 {
+            Inner::Sym(d) => d.duration_ms(),
+            Inner::Dsd(d) => d.duration_ms(),
+        }
+    }
+
+    /// Append the next chunk of interleaved 32-bit words (see
+    /// [`SampleKind`]) to `out`. Returns `Ok(false)` at the end of the stream.
+    pub fn next_chunk(&mut self, out: &mut Vec<u32>) -> Result<bool, DecodeError> {
+        match &mut self.0 {
+            Inner::Sym(d) => d.next_chunk(out),
+            Inner::Dsd(d) => d.next_chunk(out),
+        }
+    }
+
+    /// Seek to `ms`. Returns the position actually reached, in ms.
+    pub fn seek(&mut self, ms: u64) -> Result<u64, DecodeError> {
+        match &mut self.0 {
+            Inner::Sym(d) => d.seek(ms),
+            Inner::Dsd(d) => d.seek(ms),
+        }
+    }
+
+    pub fn is_dsd(&self) -> bool {
+        matches!(self.0, Inner::Dsd(_))
+    }
+
+    /// DSD only: play as DoP or convert to PCM (before the first chunk).
+    pub fn set_dsd_output(&mut self, output: DsdOutput) {
+        if let Inner::Dsd(d) = &mut self.0 {
+            d.set_output(output);
+        }
+    }
+
+    /// DoP marker phase, carried across gapless DoP tracks.
+    pub fn dop_phase(&self) -> Option<usize> {
+        match &self.0 {
+            Inner::Dsd(d) if d.output() == DsdOutput::Dop => Some(d.dop_phase()),
+            _ => None,
+        }
+    }
+
+    pub fn set_dop_phase(&mut self, phase: usize) {
+        if let Inner::Dsd(d) = &mut self.0 {
+            d.set_dop_phase(phase);
+        }
+    }
+}
+
+struct SymDecoder {
     format: Box<dyn FormatReader>,
     decoder: Box<dyn symphonia::core::codecs::Decoder>,
     track_id: u32,
@@ -75,12 +165,11 @@ pub struct Decoder {
     skip_frames: u64,
 }
 
-impl Decoder {
-    pub fn open(uri: &str) -> Result<Self, DecodeError> {
-        let (src, ext) = source::open(uri).map_err(|e| DecodeError::Open {
-            uri: uri.to_string(),
-            source: e,
-        })?;
+impl SymDecoder {
+    fn open(
+        src: Box<dyn symphonia::core::io::MediaSource>,
+        ext: Option<String>,
+    ) -> Result<Self, DecodeError> {
         let mss = MediaSourceStream::new(src, Default::default());
         let mut hint = Hint::new();
         if let Some(ext) = &ext {
@@ -128,7 +217,7 @@ impl Decoder {
             n.saturating_sub(u64::from(params.delay.unwrap_or(0)))
                 .saturating_sub(u64::from(params.padding.unwrap_or(0)))
         });
-        Ok(Decoder {
+        Ok(SymDecoder {
             format,
             decoder,
             track_id,
@@ -137,6 +226,7 @@ impl Decoder {
                 channels,
                 bits_per_sample: params.bits_per_sample.unwrap_or(0) as u16,
                 kind,
+                dsd_rate: 0,
             },
             total_frames,
             buf: None,
@@ -144,18 +234,12 @@ impl Decoder {
         })
     }
 
-    pub fn spec(&self) -> StreamSpec {
-        self.spec
-    }
-
-    pub fn duration_ms(&self) -> Option<u64> {
+    fn duration_ms(&self) -> Option<u64> {
         self.total_frames
             .map(|f| f * 1000 / u64::from(self.spec.sample_rate.max(1)))
     }
 
-    /// Append the next chunk of interleaved 32-bit words (see
-    /// [`SampleKind`]) to `out`. Returns `Ok(false)` at the end of the stream.
-    pub fn next_chunk(&mut self, out: &mut Vec<u32>) -> Result<bool, DecodeError> {
+    fn next_chunk(&mut self, out: &mut Vec<u32>) -> Result<bool, DecodeError> {
         loop {
             let packet = match self.format.next_packet() {
                 Ok(p) => p,
@@ -243,8 +327,7 @@ impl Decoder {
         }
     }
 
-    /// Seek to `ms`. Returns the position actually reached, in ms.
-    pub fn seek(&mut self, ms: u64) -> Result<u64, DecodeError> {
+    fn seek(&mut self, ms: u64) -> Result<u64, DecodeError> {
         let seeked = self
             .format
             .seek(
@@ -284,6 +367,7 @@ pub(crate) mod tests {
                 channels: 2,
                 bits_per_sample: 16,
                 kind: SampleKind::Int,
+                dsd_rate: 0,
             }
         );
         assert_eq!(d.duration_ms(), Some(1000));

@@ -14,7 +14,7 @@ use std::time::Duration;
 use crossbeam_channel::{unbounded, Receiver, RecvTimeoutError, Sender};
 use parking_lot::Mutex;
 
-use crate::decode::{Decoder, StreamSpec};
+use crate::decode::{Decoder, DsdOutput, StreamSpec};
 use crate::output::{Output, OutputInfo, RouteDecision, RoutePolicy, SampleFormat};
 use crate::render::{self, Marker, RingWriter, Shared};
 
@@ -55,6 +55,35 @@ pub enum EngineEvent {
     },
 }
 
+/// How DSD files play.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DsdMode {
+    /// DoP when the route is bit-perfect with an integer format (a
+    /// DoP-capable DAC then plays native DSD), PCM otherwise.
+    #[default]
+    Auto,
+    /// Always DoP, even when the route policy cannot promise bit-perfect.
+    Dop,
+    /// Always convert to PCM.
+    Pcm,
+}
+
+impl DsdMode {
+    pub fn from_name(name: &str) -> Self {
+        match name {
+            "dop" => DsdMode::Dop,
+            "pcm" => DsdMode::Pcm,
+            _ => DsdMode::Auto,
+        }
+    }
+}
+
+/// "DSD64", "DSD128", ... for a DSD bit rate.
+pub fn dsd_name(rate: u32) -> String {
+    let base = if rate % 44_100 == 0 { 44_100 } else { 48_000 };
+    format!("DSD{}", rate / base)
+}
+
 /// Snapshot for the output panel.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct OutputStatus {
@@ -71,6 +100,9 @@ pub struct OutputStatus {
     /// The source's own format, for comparison.
     pub source_rate: u32,
     pub source_bits: u16,
+    /// For DSD sources: "DSD64 as DoP" or "DSD64 converted to PCM"; empty
+    /// for PCM.
+    pub dsd: String,
     pub sample_rate: u32,
     pub channels: u16,
     pub burst_frames: Option<u32>,
@@ -99,6 +131,7 @@ type SharedPolicy = Arc<Mutex<Option<Arc<dyn RoutePolicy>>>>;
 
 pub struct AudioEngine {
     policy: SharedPolicy,
+    dsd_mode: Arc<Mutex<DsdMode>>,
     tx: Sender<Cmd>,
     events: Receiver<EngineEvent>,
     status: Arc<Mutex<OutputStatus>>,
@@ -111,14 +144,17 @@ impl AudioEngine {
         let (etx, events) = unbounded();
         let status = Arc::new(Mutex::new(OutputStatus::default()));
         let policy: SharedPolicy = Arc::new(Mutex::new(None));
+        let dsd_mode = Arc::new(Mutex::new(DsdMode::default()));
         let st = status.clone();
         let pol = policy.clone();
+        let dm = dsd_mode.clone();
         let thread = std::thread::Builder::new()
             .name("gecko-audio-engine".into())
-            .spawn(move || EngineThread::new(output, rx, etx, st, pol).run())
+            .spawn(move || EngineThread::new(output, rx, etx, st, pol, dm).run())
             .expect("spawn audio engine thread");
         AudioEngine {
             policy,
+            dsd_mode,
             tx,
             events,
             status,
@@ -171,6 +207,15 @@ impl AudioEngine {
     pub fn set_route_policy(&self, policy: Option<Arc<dyn RoutePolicy>>) {
         *self.policy.lock() = policy;
     }
+
+    /// How DSD files play. Applies from the next track that opens.
+    pub fn set_dsd_mode(&self, mode: DsdMode) {
+        *self.dsd_mode.lock() = mode;
+    }
+
+    pub fn dsd_mode(&self) -> DsdMode {
+        *self.dsd_mode.lock()
+    }
 }
 
 impl Drop for AudioEngine {
@@ -193,6 +238,7 @@ struct EngineThread {
     events: Sender<EngineEvent>,
     status: Arc<Mutex<OutputStatus>>,
     policy: SharedPolicy,
+    dsd_mode: Arc<Mutex<DsdMode>>,
     shared: Arc<Shared>,
     writer: Option<RingWriter>,
     out_spec: Option<StreamSpec>,
@@ -203,6 +249,8 @@ struct EngineThread {
     after_drain: Option<Track>,
     /// Samples written since the last flush.
     pushed: u64,
+    /// DoP marker phase where the last DoP track ended.
+    dop_phase: Option<usize>,
     /// Decoded samples not yet in the ring.
     pending: Vec<u32>,
     pending_pos: usize,
@@ -221,6 +269,7 @@ impl EngineThread {
         events: Sender<EngineEvent>,
         status: Arc<Mutex<OutputStatus>>,
         policy: SharedPolicy,
+        dsd_mode: Arc<Mutex<DsdMode>>,
     ) -> Self {
         EngineThread {
             output,
@@ -228,12 +277,14 @@ impl EngineThread {
             events,
             status,
             policy,
+            dsd_mode,
             shared: Arc::new(Shared::default()),
             writer: None,
             out_spec: None,
             current: None,
             next: None,
             after_drain: None,
+            dop_phase: None,
             pushed: 0,
             pending: Vec::with_capacity(16 * 1024),
             pending_pos: 0,
@@ -347,6 +398,7 @@ impl EngineThread {
                 return;
             }
         };
+        self.choose_dsd(&mut decoder);
         if start_ms > 0 {
             if let Err(e) = decoder.seek(start_ms) {
                 log::warn!("seek to {start_ms} ms failed, playing from the start: {e}");
@@ -382,6 +434,37 @@ impl EngineThread {
         }
         self.finished_reported = false;
         self.current = Some(track);
+    }
+
+    /// DSD: DoP or PCM, per [`DsdMode`]. In auto mode DoP is used only when
+    /// the route policy offers a bit-perfect integer path at the DoP rate.
+    fn choose_dsd(&mut self, decoder: &mut Decoder) {
+        if !decoder.is_dsd() {
+            return;
+        }
+        let mode = *self.dsd_mode.lock();
+        let dop = match mode {
+            DsdMode::Pcm => false,
+            DsdMode::Dop => true,
+            DsdMode::Auto => {
+                decoder.set_dsd_output(DsdOutput::Dop);
+                let spec = decoder.spec();
+                if self.out_spec == Some(spec) {
+                    // Already playing DoP at this rate (gapless): keep it.
+                    true
+                } else {
+                    match self.policy.lock().clone() {
+                        Some(p) => {
+                            let r = p.prepare(spec);
+                            r.bit_perfect
+                                && matches!(r.format, SampleFormat::I24 | SampleFormat::I32)
+                        }
+                        None => false,
+                    }
+                }
+            }
+        };
+        decoder.set_dsd_output(if dop { DsdOutput::Dop } else { DsdOutput::Pcm });
     }
 
     fn reopen(&mut self, spec: StreamSpec, token: u64) -> anyhow::Result<()> {
@@ -434,6 +517,11 @@ impl EngineThread {
             st.device = decision.device;
             st.source_rate = spec.sample_rate;
             st.source_bits = spec.bits_per_sample;
+            st.dsd = match spec.dsd_rate {
+                0 => String::new(),
+                r if spec.is_dop() => format!("{} as DoP", dsd_name(r)),
+                r => format!("{} converted to PCM", dsd_name(r)),
+            };
             st.sample_rate = info.sample_rate;
             st.channels = info.channels;
             st.burst_frames = info.burst_frames;
@@ -502,6 +590,7 @@ impl EngineThread {
         match track.decoder.next_chunk(&mut self.pending) {
             Ok(true) => true,
             Ok(false) => {
+                self.dop_phase = track.decoder.dop_phase();
                 self.current = None;
                 self.advance_to_next();
                 !self.pending.is_empty()
@@ -524,7 +613,7 @@ impl EngineThread {
             self.shared.input_done.store(true, Ordering::Release);
             return;
         };
-        let decoder = match Decoder::open(&uri) {
+        let mut decoder = match Decoder::open(&uri) {
             Ok(d) => d,
             Err(e) => {
                 self.shared.input_done.store(true, Ordering::Release);
@@ -535,6 +624,10 @@ impl EngineThread {
                 return;
             }
         };
+        self.choose_dsd(&mut decoder);
+        if let Some(phase) = self.dop_phase.take() {
+            decoder.set_dop_phase(phase);
+        }
         let spec = decoder.spec();
         let track = Track { token, decoder };
         if Some(spec) == self.out_spec {
