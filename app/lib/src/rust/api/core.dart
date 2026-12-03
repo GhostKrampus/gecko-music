@@ -56,6 +56,8 @@ Future<void> playTestTone({required int sampleRate, required int bits}) =>
 Future<OutputInfo> outputInfo() =>
     GeckoCore.instance.api.crateApiCoreOutputInfo();
 
+AudioLevels audioLevels() => GeckoCore.instance.api.crateApiCoreAudioLevels();
+
 /// How DSD files play: "auto" (native DSD via DoP when the route is
 /// bit-perfect, else PCM), "dop" (always) or "pcm" (always convert).
 Future<void> setDsdMode({required String mode}) =>
@@ -83,6 +85,57 @@ Future<void> setShuffle({required bool enabled}) =>
 /// `mode` is "off", "one" or "all".
 Future<void> setRepeat({required String mode}) =>
     GeckoCore.instance.api.crateApiCoreSetRepeat(mode: mode);
+
+/// Live levels of what is audible, linear 0..1 full scale. Zero while
+/// paused and for DSD sent as DoP.
+class AudioLevels {
+  final double peakLeft;
+  final double peakRight;
+  final double rmsLeft;
+  final double rmsRight;
+  final double bass;
+  final double mid;
+  final double treble;
+
+  /// Changes on every new reading.
+  final BigInt seq;
+
+  const AudioLevels({
+    required this.peakLeft,
+    required this.peakRight,
+    required this.rmsLeft,
+    required this.rmsRight,
+    required this.bass,
+    required this.mid,
+    required this.treble,
+    required this.seq,
+  });
+
+  @override
+  int get hashCode =>
+      peakLeft.hashCode ^
+      peakRight.hashCode ^
+      rmsLeft.hashCode ^
+      rmsRight.hashCode ^
+      bass.hashCode ^
+      mid.hashCode ^
+      treble.hashCode ^
+      seq.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AudioLevels &&
+          runtimeType == other.runtimeType &&
+          peakLeft == other.peakLeft &&
+          peakRight == other.peakRight &&
+          rmsLeft == other.rmsLeft &&
+          rmsRight == other.rmsRight &&
+          bass == other.bass &&
+          mid == other.mid &&
+          treble == other.treble &&
+          seq == other.seq;
+}
 
 /// Mirror of `gecko_core::CoreStatus` for Dart.
 class CoreStatus {

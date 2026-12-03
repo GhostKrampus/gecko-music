@@ -7,12 +7,13 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `artwork_dir_path`, `local_library`
+// These functions are ignored because they are not marked as `pub`: `artwork_dir_path`, `local_library`, `song_info`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
 
 /// Scan `roots` with the Local Library package (an unpacked, signed .gko
 /// in `package_dir`). Tracks land in the library batch by batch, with a
 /// library-changed event after each, so screens fill in while it runs.
+/// `official_key_hex`: trusted keys, hex, comma separated.
 Future<ScanSummary> libraryScan({
   required String packageDir,
   required String officialKeyHex,
@@ -48,6 +49,9 @@ Future<void> libraryPlay({required String nodeId, required int start}) =>
       nodeId: nodeId,
       start: start,
     );
+
+Future<NowPlaying> libraryNowPlaying({required int ahead}) =>
+    GeckoCore.instance.api.crateApiLibraryLibraryNowPlaying(ahead: ahead);
 
 class LibraryNode {
   final String id;
@@ -120,6 +124,27 @@ class LibraryPage {
           total == other.total;
 }
 
+/// The song playing, the one before it and the next `ahead` in play order.
+class NowPlaying {
+  final SongInfo? current;
+  final SongInfo? previous;
+  final List<SongInfo> upcoming;
+
+  const NowPlaying({this.current, this.previous, required this.upcoming});
+
+  @override
+  int get hashCode => current.hashCode ^ previous.hashCode ^ upcoming.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is NowPlaying &&
+          runtimeType == other.runtimeType &&
+          current == other.current &&
+          previous == other.previous &&
+          upcoming == other.upcoming;
+}
+
 class ScanSummary {
   final BigInt added;
   final BigInt updated;
@@ -161,4 +186,69 @@ class ScanSummary {
           files == other.files &&
           errors == other.errors &&
           tracks == other.tracks;
+}
+
+/// One song as the player screens show it.
+class SongInfo {
+  /// The queue entry's id (`lib:<id>` for library tracks).
+  final String id;
+  final String title;
+  final String? artist;
+  final String? album;
+
+  /// Absolute path of the cover, if any.
+  final String? artwork;
+
+  /// "FLAC 24/96", "DSD128", or empty when unknown.
+  final String quality;
+  final String? codec;
+  final int? sampleRate;
+  final int? bitsPerSample;
+  final int? dsdRate;
+  final BigInt? durationMs;
+
+  const SongInfo({
+    required this.id,
+    required this.title,
+    this.artist,
+    this.album,
+    this.artwork,
+    required this.quality,
+    this.codec,
+    this.sampleRate,
+    this.bitsPerSample,
+    this.dsdRate,
+    this.durationMs,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      title.hashCode ^
+      artist.hashCode ^
+      album.hashCode ^
+      artwork.hashCode ^
+      quality.hashCode ^
+      codec.hashCode ^
+      sampleRate.hashCode ^
+      bitsPerSample.hashCode ^
+      dsdRate.hashCode ^
+      durationMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SongInfo &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          artist == other.artist &&
+          album == other.album &&
+          artwork == other.artwork &&
+          quality == other.quality &&
+          codec == other.codec &&
+          sampleRate == other.sampleRate &&
+          bitsPerSample == other.bitsPerSample &&
+          dsdRate == other.dsdRate &&
+          durationMs == other.durationMs;
 }

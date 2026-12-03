@@ -6,16 +6,17 @@ import 'package:material_ui/material_ui.dart';
 
 import 'src/rust/api/core.dart' as core;
 import 'src/rust/api/library.dart' as lib;
+import 'store/store.dart';
+import 'store/store_screen.dart';
+
+/// The official Local Library package.
+const localLibraryId = 'app.gecko.local-library';
 
 /// Temporary library browser for testing the store, the Local Library
 /// package and playback. The real screens arrive as the official Screens
 /// .gko, drawn by the view engine.
 class LibraryScreen extends StatefulWidget {
-  const LibraryScreen({super.key, required this.stagePackage, required this.officialKey});
-
-  /// Copies a bundled package (by asset folder) into app storage.
-  final Future<String> Function(String assetFolder) stagePackage;
-  final String officialKey;
+  const LibraryScreen({super.key});
 
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
@@ -57,8 +58,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
       }
       final roots = (await _shell.invokeListMethod<String>('storageRoots')) ?? const [];
       setState(() => _scanState = 'Scanning ${roots.join(', ')}…');
-      final dir = await widget.stagePackage('assets/packages/local-library/');
-      final s = await lib.libraryScan(packageDir: dir, officialKeyHex: widget.officialKey, roots: roots);
+      final pkg = await GkoStore.find(localLibraryId);
+      if (pkg == null) {
+        setState(() => _scanState = 'Install Local Library from the Store to scan this phone.');
+        if (mounted) _offerStore();
+        return;
+      }
+      final s = await lib.libraryScan(packageDir: pkg.dir, officialKeyHex: trustedKeys, roots: roots);
       setState(() => _scanState = '${s.tracks} tracks · ${s.added} new, ${s.updated} changed, '
           '${s.removed} removed · ${s.files} files looked at'
           '${s.errors > BigInt.zero ? ' · ${s.errors} unreadable' : ''}');
@@ -67,6 +73,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
     } finally {
       if (mounted) setState(() => _scanning = false);
     }
+  }
+
+  void _offerStore() {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: const Text('Local Library is a separate package.'),
+      action: SnackBarAction(
+        label: 'Get it',
+        onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StoreScreen(kind: 'Library'))),
+      ),
+    ));
   }
 
   @override

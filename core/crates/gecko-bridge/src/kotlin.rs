@@ -27,6 +27,14 @@ impl From<gecko_core::CoreError> for GeckoError {
     }
 }
 
+impl From<gecko_core::library::LibraryError> for GeckoError {
+    fn from(e: gecko_core::library::LibraryError) -> Self {
+        GeckoError::Failed {
+            reason: e.to_string(),
+        }
+    }
+}
+
 impl From<gecko_core::PlayerError> for GeckoError {
     fn from(e: gecko_core::PlayerError) -> Self {
         GeckoError::Failed {
@@ -134,6 +142,175 @@ pub fn shell_queue_ids() -> Result<Vec<String>, GeckoError> {
         .iter()
         .map(|t| t.id.clone())
         .collect())
+}
+
+/// A browse node for Android Auto and other media browsers.
+#[derive(uniffi::Record)]
+pub struct ShellNode {
+    pub id: String,
+    pub title: String,
+    pub subtitle: Option<String>,
+    /// File name in [`shell_artwork_dir`].
+    pub artwork: Option<String>,
+    pub browsable: bool,
+    pub playable: bool,
+    pub quality: Option<String>,
+    pub duration_ms: Option<u64>,
+}
+
+impl From<gecko_core::library::BrowseNode> for ShellNode {
+    fn from(n: gecko_core::library::BrowseNode) -> Self {
+        ShellNode {
+            id: n.id,
+            title: n.title,
+            subtitle: n.subtitle,
+            artwork: n.artwork,
+            browsable: n.browsable,
+            playable: n.playable,
+            quality: n.quality,
+            duration_ms: n.duration_ms,
+        }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct ShellPage {
+    pub node: ShellNode,
+    pub children: Vec<ShellNode>,
+    pub total: u64,
+}
+
+/// Browse the library: `root`, `recent`, `albums`, `artists`, `tracks`,
+/// `album:<id>`, `artist:<id>`, `track:<id>`.
+#[uniffi::export]
+pub fn shell_browse(node_id: String, offset: u64, limit: u64) -> Result<ShellPage, GeckoError> {
+    let page = Core::get()?.library().browse(&node_id, offset, limit)?;
+    Ok(ShellPage {
+        node: page.node.into(),
+        children: page.children.into_iter().map(Into::into).collect(),
+        total: page.total,
+    })
+}
+
+/// Artists, albums and tracks matching `query`.
+#[uniffi::export]
+pub fn shell_search(query: String, limit: u32) -> Result<Vec<ShellNode>, GeckoError> {
+    let found = Core::get()?.library().search(&query, limit as u64)?;
+    Ok(found.into_iter().map(Into::into).collect())
+}
+
+/// Play an album, artist, track or `tracks` node from its `start`-th track.
+/// `shuffle` turns shuffle on first (for "shuffle all" and voice requests).
+#[uniffi::export]
+pub fn shell_play_node(node_id: String, start: u32, shuffle: bool) -> Result<(), GeckoError> {
+    let core = Core::get()?;
+    if shuffle {
+        core.command(|p| {
+            p.set_shuffle(true);
+            Ok(())
+        })?;
+    }
+    let start = if shuffle {
+        // A random first track, so "shuffle all" doesn't always open the same way.
+        let n = core.library().tracks_for(&node_id)?.len().max(1);
+        (std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos() as usize)
+            .unwrap_or(0))
+            % n
+    } else {
+        start as usize
+    };
+    Ok(core.play_node(&node_id, start)?)
+}
+
+/// One queue entry as the media session shows it.
+#[derive(uniffi::Record)]
+pub struct ShellSong {
+    pub id: String,
+    pub title: String,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    /// File name in [`shell_artwork_dir`].
+    pub artwork: Option<String>,
+    /// "FLAC 24/96", "DSD128", or empty.
+    pub quality: String,
+    pub duration_ms: Option<u64>,
+}
+
+/// The queue in play order, with titles and covers from the library.
+#[uniffi::export]
+pub fn shell_queue_songs() -> Result<Vec<ShellSong>, GeckoError> {
+    let core = Core::get()?;
+    let queue: Vec<gecko_core::TrackRef> = core.player().queue().to_vec();
+    let lib = core.library();
+    Ok(queue
+        .into_iter()
+        .map(|t| {
+            let row =
+                t.id.strip_prefix("lib:")
+                    .and_then(|id| id.parse::<i64>().ok())
+                    .and_then(|id| lib.track(id).ok().flatten());
+            match row {
+                Some(r) => ShellSong {
+                    id: t.id.clone(),
+                    quality: r.quality(),
+                    title: r.title,
+                    artist: r.artist,
+                    album: r.album,
+                    artwork: r.artwork,
+                    duration_ms: t.duration_ms.or(r.duration_ms),
+                },
+                None => ShellSong {
+                    title: t.id.rsplit(['/', ':']).next().unwrap_or(&t.id).to_string(),
+                    id: t.id,
+                    artist: None,
+                    album: None,
+                    artwork: None,
+                    quality: String::new(),
+                    duration_ms: t.duration_ms,
+                },
+            }
+        })
+        .collect())
+}
+
+/// Folder holding cover images.
+#[uniffi::export]
+pub fn shell_artwork_dir() -> Result<String, GeckoError> {
+    Ok(Core::get()?
+        .data_dir()
+        .join("artwork")
+        .to_string_lossy()
+        .into_owned())
+}
+
+#[uniffi::export]
+pub fn shell_set_shuffle(on: bool) -> Result<(), GeckoError> {
+    Ok(Core::get()?.command(|p| {
+        p.set_shuffle(on);
+        Ok(())
+    })?)
+}
+
+/// "off", "one" or "all".
+#[uniffi::export]
+pub fn shell_set_repeat(mode: String) -> Result<(), GeckoError> {
+    let mode = match mode.as_str() {
+        "one" => gecko_core::RepeatMode::One,
+        "all" => gecko_core::RepeatMode::All,
+        _ => gecko_core::RepeatMode::Off,
+    };
+    Ok(Core::get()?.command(|p| {
+        p.set_repeat(mode);
+        Ok(())
+    })?)
+}
+
+/// Bring back the last run's queue, paused, if nothing is queued now.
+#[uniffi::export]
+pub fn shell_restore_session() -> Result<bool, GeckoError> {
+    Ok(Core::get()?.restore_session())
 }
 
 /// How the shell wants the next stream routed.
@@ -299,13 +476,120 @@ pub fn shell_package_reenable(id: String) -> Result<(), GeckoError> {
 mod tests {
     use super::*;
 
+    /// Tests share the process-wide core; opening it from two threads at
+    /// once races on the database file.
+    fn start_test_core() -> ShellStatus {
+        static START: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _g = START.lock().unwrap();
+        let dir = std::env::temp_dir().join(format!("gecko-bridge-test-{}", std::process::id()));
+        shell_start_core(dir.to_string_lossy().into(), "kotlin-headless".into()).unwrap()
+    }
+
     #[test]
     fn kotlin_and_dart_share_one_core() {
-        let dir = std::env::temp_dir().join(format!("gecko-bridge-test-{}", std::process::id()));
-        let k = shell_start_core(dir.to_string_lossy().into(), "kotlin-headless".into()).unwrap();
+        let k = start_test_core();
         assert_eq!(k.started_by, "kotlin-headless");
+        let dir = std::env::temp_dir().join(format!("gecko-bridge-test-{}", std::process::id()));
         let d = crate::api::core::start_core(dir.to_string_lossy().into()).unwrap();
         assert_eq!(d.started_by, "kotlin-headless");
         assert_eq!(shell_ping(), crate::api::core::ping());
+    }
+
+    /// Shell contract (P4.3): after any command, the last event of each kind
+    /// the shell received agrees with what the shell reads back, so the
+    /// media session never shows a stale state for more than one event.
+    #[test]
+    fn shell_reflects_core_state_within_one_event() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+
+        struct Tap(std::sync::Mutex<mpsc::Sender<String>>);
+        impl CoreListener for Tap {
+            fn on_event(&self, json: String) {
+                let _ = self.0.lock().unwrap().send(json);
+            }
+        }
+
+        start_test_core();
+        let (tx, rx) = mpsc::channel();
+        shell_listen(Arc::new(Tap(std::sync::Mutex::new(tx)))).unwrap();
+
+        let check = |what: &str| {
+            let mut last: std::collections::HashMap<String, serde_json::Value> = Default::default();
+            while let Ok(json) = rx.recv_timeout(Duration::from_millis(150)) {
+                let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+                last.insert(v["type"].as_str().unwrap().to_string(), v);
+            }
+            let s = shell_status_now().unwrap();
+            let songs = shell_queue_songs().unwrap();
+            assert_eq!(songs.len() as u32, s.queue_len, "{what}: queue length");
+            if let Some(e) = last.get("state") {
+                assert_eq!(e["state"], s.state.as_str(), "{what}: state");
+            }
+            if let Some(e) = last.get("track-changed") {
+                assert_eq!(
+                    e["index"].as_u64().map(|i| i as u32),
+                    s.index,
+                    "{what}: index"
+                );
+                assert_eq!(
+                    e["track_id"].as_str(),
+                    s.track_id.as_deref(),
+                    "{what}: track"
+                );
+                if let Some(i) = s.index {
+                    assert_eq!(
+                        Some(songs[i as usize].id.as_str()),
+                        s.track_id.as_deref(),
+                        "{what}: song"
+                    );
+                }
+            }
+            if let Some(e) = last.get("queue-changed") {
+                assert_eq!(
+                    e["len"].as_u64(),
+                    Some(s.queue_len as u64),
+                    "{what}: queue event"
+                );
+            }
+            if let Some(e) = last.get("modes-changed") {
+                assert_eq!(e["shuffle"].as_bool(), Some(s.shuffle), "{what}: shuffle");
+                assert_eq!(e["repeat"], s.repeat.as_str(), "{what}: repeat");
+            }
+            s
+        };
+
+        let core = Core::get().unwrap();
+        let tracks = (0..5)
+            .map(|i| gecko_core::TrackRef::new(format!("contract-{i}"), Some(120_000)))
+            .collect();
+        core.command(|p| p.set_queue(tracks, 1)).unwrap();
+        let s = check("set queue");
+        assert_eq!(s.state, "playing");
+        assert_eq!(s.index, Some(1));
+
+        shell_pause().unwrap();
+        assert_eq!(check("pause").state, "paused");
+        shell_play().unwrap();
+        assert_eq!(check("play").state, "playing");
+        shell_next().unwrap();
+        assert_eq!(check("next").index, Some(2));
+        shell_play_index(4).unwrap();
+        assert_eq!(check("play index").index, Some(4));
+        shell_set_shuffle(true).unwrap();
+        let s = check("shuffle on");
+        assert!(s.shuffle);
+        assert_eq!(s.track_id.as_deref(), Some("contract-4"));
+        shell_set_repeat("one".into()).unwrap();
+        assert_eq!(check("repeat one").repeat, "one");
+        shell_set_shuffle(false).unwrap();
+        let s = check("shuffle off");
+        assert_eq!(s.index, Some(4));
+        shell_seek(30_000).unwrap();
+        assert!(check("seek").position_ms >= 30_000);
+        shell_previous().unwrap();
+        check("previous");
+        shell_set_repeat("off".into()).unwrap();
+        check("repeat off");
     }
 }

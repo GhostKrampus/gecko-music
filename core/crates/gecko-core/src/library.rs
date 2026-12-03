@@ -273,14 +273,16 @@ impl Library {
     }
 
     /// `(mtime, file_size)` of every track `package` has, by source id, so
-    /// a scanner can skip files that have not changed.
+    /// a scanner can skip files that have not changed. Tracks without cover
+    /// art are left out, so each scan looks for a cover again (one may have
+    /// been added, or become readable).
     pub fn known_files(
         &self,
         package: &str,
     ) -> rusqlite::Result<std::collections::HashMap<String, (i64, u64)>> {
         let mut stmt = self.conn.prepare(
             "SELECT source_id, COALESCE(mtime, 0), COALESCE(file_size, 0)
-             FROM tracks WHERE source_package = ?1",
+             FROM tracks WHERE source_package = ?1 AND artwork IS NOT NULL",
         )?;
         let rows = stmt.query_map([package], |r| {
             Ok((
@@ -513,6 +515,21 @@ impl Library {
                     children,
                 })
             }
+            Node::Recent => {
+                // Albums newest first: rows are inserted as files are found.
+                let limit = limit.min(RECENT_MAX as i64);
+                let mut stmt = self.conn.prepare(&format!(
+                    "{ALBUM_SELECT} ORDER BY al.id DESC LIMIT ?1 OFFSET ?2"
+                ))?;
+                let children = stmt
+                    .query_map(params![limit, offset], album_node)?
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(BrowsePage {
+                    node: folder("recent", "Recently added", 0),
+                    children,
+                    total: self.album_count()?.min(RECENT_MAX),
+                })
+            }
             Node::Albums => {
                 let mut stmt = self.conn.prepare(&format!(
                     "{ALBUM_SELECT} ORDER BY al.title COLLATE NOCASE LIMIT ?1 OFFSET ?2"
@@ -682,6 +699,9 @@ impl Library {
     }
 }
 
+/// How many albums "Recently added" lists.
+pub const RECENT_MAX: u64 = 50;
+
 const TRACK_SELECT: &str = "SELECT t.id, t.source_package, t.source_id, t.uri, t.title,
         ar.name, al.title, t.album_id, t.track_no, t.disc_no, t.duration_ms, t.codec,
         t.sample_rate, t.bits_per_sample, t.dsd_rate, COALESCE(t.artwork, al.artwork)
@@ -703,6 +723,7 @@ const ALBUM_SELECT: &str = "SELECT al.id, al.title, ar.name, al.year, al.artwork
 
 enum Node {
     Root,
+    Recent,
     Albums,
     Artists,
     Tracks,
@@ -715,6 +736,7 @@ fn parse_node(id: &str) -> Result<Node, LibraryError> {
     let bad = || LibraryError::NoNode(id.into());
     Ok(match id {
         "root" | "" => Node::Root,
+        "recent" => Node::Recent,
         "albums" => Node::Albums,
         "artists" => Node::Artists,
         "tracks" => Node::Tracks,
@@ -902,6 +924,7 @@ mod tests {
             bits_per_sample: Some(24),
             mtime: Some(1),
             file_size: Some(100),
+            artwork: Some("c.jpg".into()),
             ..Default::default()
         }
     }
@@ -942,6 +965,15 @@ mod tests {
         let titles: Vec<_> = album.children.iter().map(|c| c.title.as_str()).collect();
         assert_eq!(titles, ["One", "Two"]);
         assert_eq!(lib.tracks_for(&albums.children[0].id).unwrap().len(), 2);
+        // Recently added: newest album first.
+        let recent = lib.browse("recent", 0, 50).unwrap();
+        assert_eq!(recent.total, 2);
+        let newest = albums
+            .children
+            .iter()
+            .map(|a| a.id.clone())
+            .max_by_key(|id| id.trim_start_matches("album:").parse::<i64>().unwrap());
+        assert_eq!(Some(recent.children[0].id.clone()), newest);
 
         let artists = lib.browse("artists", 0, 50).unwrap();
         let band = artists.children.iter().find(|a| a.title == "Band").unwrap();

@@ -1,0 +1,15 @@
+// Liquid cover: the album art, rippling gently, harder on the beat.
+uniform shader cover;
+uniform float2 size;
+uniform float2 coverSize;
+uniform float time;
+uniform float bass;
+uniform float ripple;
+
+half4 main(float2 p) {
+    float2 uv = p / size;
+    float amt = (0.004 + bass * 0.018) * ripple;
+    float2 d = float2(sin(uv.y * 9.0 + time * 1.3), cos(uv.x * 9.0 + time * 1.1)) * amt;
+    float2 q = clamp(uv + d, 0.0, 1.0) * coverSize;
+    return cover.eval(q);
+}

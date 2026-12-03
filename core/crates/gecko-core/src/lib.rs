@@ -9,6 +9,7 @@ pub mod events;
 pub mod library;
 pub mod playback;
 pub mod player;
+mod session;
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -18,7 +19,7 @@ use parking_lot::Mutex;
 pub use events::{CoreEvent, EventBus, Subscription};
 pub use gecko_audio::OutputStatus;
 pub use library::Library;
-pub use player::{PlaybackState, Player, PlayerError, RepeatMode, TrackRef};
+pub use player::{PlaybackState, Player, PlayerError, RepeatMode, SavedQueue, TrackRef};
 
 use gecko_audio::AudioEngine;
 use playback::Link;
@@ -86,9 +87,24 @@ impl Core {
         if let Some(core) = CORE.get() {
             return Ok(core.clone());
         }
+        // One opener at a time: two threads opening the database together
+        // race on the file.
+        static OPENING: Mutex<()> = parking_lot::const_mutex(());
+        let _opening = OPENING.lock();
+        if let Some(core) = CORE.get() {
+            return Ok(core.clone());
+        }
         let core = Arc::new(Self::open(config)?);
         // Another thread may have won the race; use whichever got stored.
-        let stored = CORE.get_or_init(|| core);
+        let mut first = false;
+        let stored = CORE.get_or_init(|| {
+            first = true;
+            core
+        });
+        if first {
+            stored.restore_session();
+            session::spawn_saver(stored);
+        }
         stored.events.emit(CoreEvent::Started {
             started_by: stored.config.started_by.clone(),
         });
@@ -191,6 +207,11 @@ impl Core {
         self.engine.status()
     }
 
+    /// Live levels of what is audible (for meters and visualizers).
+    pub fn levels(&self) -> gecko_audio::LevelSnapshot {
+        self.engine.levels()
+    }
+
     pub fn library(&self) -> parking_lot::MutexGuard<'_, Library> {
         self.library.lock()
     }
@@ -222,6 +243,22 @@ impl Core {
             .set_dsd_mode(gecko_audio::DsdMode::from_name(mode));
     }
 
+    /// Bring back the queue saved by the last run, paused where it was.
+    /// Nothing is opened until play is pressed. Returns whether a queue
+    /// came back.
+    pub fn restore_session(&self) -> bool {
+        match session::load(&self.config.data_dir) {
+            Some(saved) => self.player.lock().restore(saved),
+            None => false,
+        }
+    }
+
+    /// Save the queue now (tests, and before the process may die).
+    pub fn save_session(&self) -> std::io::Result<()> {
+        let saved = self.player.lock().saved();
+        session::save(&self.config.data_dir, saved.as_ref())
+    }
+
     pub fn subscribe(&self) -> Subscription {
         self.events.subscribe()
     }
@@ -247,6 +284,50 @@ mod tests {
         assert_eq!(status.state, PlaybackState::Idle);
         assert_eq!(status.track_count, 0);
         assert_eq!(status.library_schema, library::SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn queue_survives_a_restart_paused() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = CoreConfig {
+            data_dir: dir.path().into(),
+            started_by: "test".into(),
+        };
+        {
+            let core = Core::open(config.clone()).unwrap();
+            let tracks = (0..4)
+                .map(|i| TrackRef::new(format!("t{i}"), Some(60_000)))
+                .collect();
+            core.command(|p| {
+                p.set_queue(tracks, 2)?;
+                p.set_shuffle(true);
+                p.set_repeat(RepeatMode::All);
+                p.seek(12_345)
+            })
+            .unwrap();
+            core.save_session().unwrap();
+        }
+        let core = Core::open(config).unwrap();
+        assert!(core.restore_session());
+        let s = core.status().unwrap();
+        assert_eq!(s.state, PlaybackState::Paused);
+        assert_eq!(s.queue_len, 4);
+        assert_eq!(s.index, Some(0));
+        assert_eq!(s.position_ms, 12_345);
+        assert!(s.shuffle);
+        assert_eq!(s.repeat, RepeatMode::All);
+        assert_eq!(core.player().current().unwrap().id, "t2");
+        // Unshuffling brings back the user's order around the same track.
+        core.command(|p| {
+            p.set_shuffle(false);
+            Ok(())
+        })
+        .unwrap();
+        let ids: Vec<_> = core.player().queue().iter().map(|t| t.id.clone()).collect();
+        assert_eq!(ids, ["t0", "t1", "t2", "t3"]);
+        assert_eq!(core.player().index(), Some(2));
+        // A queue that is already playing is never replaced.
+        assert!(!core.restore_session());
     }
 
     #[test]

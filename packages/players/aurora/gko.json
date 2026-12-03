@@ -1,0 +1,13 @@
+{
+  "gko": 1,
+  "id": "app.gecko.player-aurora",
+  "name": "Aurora",
+  "version": "1.0.0",
+  "api": "gko:host@0.1",
+  "description": "A live shader sky that breathes with the bass, under a glass control panel.",
+  "capabilities": [
+    "ui.player"
+  ],
+  "player": "player.json",
+  "author": "Gecko"
+}

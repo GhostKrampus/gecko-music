@@ -2,6 +2,9 @@ package app.gecko.shell
 
 import android.Manifest
 import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
@@ -17,6 +20,7 @@ class MainActivity : FlutterActivity() {
     private val packageThread = Executors.newSingleThreadExecutor()
     private var controller: ListenableFuture<MediaController>? = null
     private var pendingPermission: MethodChannel.Result? = null
+    private var shaders: PlayerShaders? = null
 
     override fun onStart() {
         super.onStart()
@@ -24,6 +28,12 @@ class MainActivity : FlutterActivity() {
         // and its notification alive after the app leaves the screen.
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         controller = MediaController.Builder(this, token).buildAsync()
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        shaders?.disposeAll()
+        shaders = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun onStop() {
@@ -34,11 +44,16 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        shaders = PlayerShaders(flutterEngine.renderer).also {
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.gecko/shaders").setMethodCallHandler(it)
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.gecko/shell")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "requestAudioPermission" -> requestAudioPermission(result)
                     "storageRoots" -> result.success(storageRoots())
+                    "androidAutoInstalled" -> result.success(androidAutoInstalled())
+                    "openAndroidAuto" -> result.success(openAndroidAuto())
                     else -> result.notImplemented()
                 }
             }
@@ -85,20 +100,35 @@ class MainActivity : FlutterActivity() {
             Manifest.permission.READ_EXTERNAL_STORAGE
         }
 
+    /**
+     * Music files, plus (Android 13+) images so folder covers such as
+     * folder.jpg can be read. Only music access is required to scan.
+     */
+    private val libraryPermissions: List<String>
+        get() = if (Build.VERSION.SDK_INT >= 33) {
+            listOf(audioPermission, Manifest.permission.READ_MEDIA_IMAGES)
+        } else {
+            listOf(audioPermission)
+        }
+
     private fun requestAudioPermission(result: MethodChannel.Result) {
-        if (checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED) {
+        val missing = libraryPermissions.filter {
+            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) {
             result.success(true)
             return
         }
         pendingPermission?.success(false)
         pendingPermission = result
-        requestPermissions(arrayOf(audioPermission), AUDIO_PERMISSION_REQUEST)
+        requestPermissions(missing.toTypedArray(), AUDIO_PERMISSION_REQUEST)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == AUDIO_PERMISSION_REQUEST) {
-            pendingPermission?.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+            val audioGranted = checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED
+            pendingPermission?.success(audioGranted)
             pendingPermission = null
         }
     }
@@ -117,6 +147,33 @@ class MainActivity : FlutterActivity() {
         return roots.toList()
     }
 
+    private fun androidAutoInstalled(): Boolean = runCatching {
+        packageManager.getPackageInfo(ANDROID_AUTO, 0)
+        true
+    }.getOrDefault(false)
+
+    /**
+     * Open Android Auto's settings, where Unknown sources lives. It has no
+     * launcher icon on recent Android, so try its settings screen, then its
+     * app info page.
+     */
+    private fun openAndroidAuto(): Boolean {
+        val tries = listOf(
+            Intent().setClassName(ANDROID_AUTO, "com.google.android.apps.auto.carservice.settings.SettingsActivity"),
+            packageManager.getLaunchIntentForPackage(ANDROID_AUTO),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$ANDROID_AUTO")),
+        )
+        for (intent in tries) {
+            if (intent == null) continue
+            try {
+                startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        return false
+    }
+
     /** Stable codes for Dart; class names are shortened in release builds. */
     private fun errorCode(e: Throwable): String = when (e) {
         is PackageDisabledException -> "package_disabled"
@@ -132,5 +189,6 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val AUDIO_PERMISSION_REQUEST = 7301
+        const val ANDROID_AUTO = "com.google.android.projection.gearhead"
     }
 }

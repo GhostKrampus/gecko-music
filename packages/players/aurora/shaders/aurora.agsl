@@ -1,0 +1,36 @@
+// Aurora: soft bands of light drifting across the screen. The bands swell
+// with the bass and brighten with the overall level. Colours come from the
+// cover (cover, coverDark) and the player's accent.
+uniform float2 size;
+uniform float time;
+uniform float bass;
+uniform float level;
+uniform float playing;
+uniform float intensity;
+uniform half4 accent;
+uniform half4 cover;
+uniform half4 coverDark;
+
+half4 main(float2 p) {
+    float2 uv = p / size;
+    float t = time * 0.07;
+    float light = 0.0;
+    for (int i = 0; i < 4; i++) {
+        float fi = float(i);
+        float y = 0.22 + 0.13 * fi
+            + 0.07 * sin(uv.x * 2.6 + t * (1.0 + 0.4 * fi) + fi * 1.9)
+            + 0.04 * sin(uv.x * 6.5 - t * 1.7 + fi);
+        float d = (uv.y - y) * (7.0 - 3.0 * bass);
+        float band = exp(-d * d);
+        float shimmer = 0.55 + 0.45 * sin(uv.x * 14.0 + t * 6.0 + fi * 2.3);
+        light += band * shimmer * (0.6 - 0.1 * fi);
+    }
+    light *= intensity * (0.55 + 0.45 * playing) * (0.75 + 0.7 * level);
+    half3 sky = mix(coverDark.rgb * 0.6, coverDark.rgb, uv.y);
+    half3 glow = mix(cover.rgb, accent.rgb, smoothstep(0.1, 0.9, uv.x));
+    half3 col = sky + glow * clamp(light, 0.0, 1.4);
+    // A little film grain so the gradients don't band.
+    float g = fract(sin(dot(p, float2(12.9898, 78.233)) + time * 7.0) * 43758.5453);
+    col += (g - 0.5) * 0.025;
+    return half4(col, 1.0);
+}

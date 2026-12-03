@@ -23,7 +23,7 @@ pub enum PlaybackState {
     Ended,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum RepeatMode {
     #[default]
@@ -32,7 +32,7 @@ pub enum RepeatMode {
     All,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TrackRef {
     pub id: String,
     pub duration_ms: Option<u64>,
@@ -54,6 +54,21 @@ impl TrackRef {
         self.uri = Some(uri.into());
         self
     }
+}
+
+/// The queue as saved between runs, so the lockscreen, a Bluetooth play
+/// button or Android Auto can resume after the process was killed.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SavedQueue {
+    /// Tracks in play order.
+    pub tracks: Vec<TrackRef>,
+    /// While shuffle is on: the user's own order, as indices into `tracks`.
+    #[serde(default)]
+    pub unshuffled: Option<Vec<usize>>,
+    pub index: usize,
+    pub position_ms: u64,
+    #[serde(default)]
+    pub repeat: RepeatMode,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -390,6 +405,54 @@ impl Player {
         }
         self.emit_queue();
         self.emit_modes();
+    }
+
+    /// The queue to save, or `None` when there is nothing to resume.
+    pub fn saved(&self) -> Option<SavedQueue> {
+        let index = self.index?;
+        if self.queue.is_empty() {
+            return None;
+        }
+        let unshuffled = self.unshuffled.as_ref().map(|order| {
+            order
+                .iter()
+                .filter_map(|u| self.uids.iter().position(|x| x == u))
+                .collect()
+        });
+        Some(SavedQueue {
+            tracks: self.queue.clone(),
+            unshuffled,
+            index,
+            position_ms: self.position_ms,
+            repeat: self.repeat,
+        })
+    }
+
+    /// Bring back a saved queue, paused where it was. Only into an empty
+    /// player: a queue the user already started always wins.
+    pub fn restore(&mut self, saved: SavedQueue) -> bool {
+        if !self.queue.is_empty() || saved.tracks.is_empty() || saved.index >= saved.tracks.len() {
+            return false;
+        }
+        let n = saved.tracks.len();
+        let first = self.next_uid + 1;
+        self.next_uid += n as u64;
+        self.uids = (first..=self.next_uid).collect();
+        self.unshuffled = saved.unshuffled.and_then(|order| {
+            let ok = order.len() == n && order.iter().all(|&i| i < n);
+            ok.then(|| order.iter().map(|&i| self.uids[i]).collect())
+        });
+        self.queue = saved.tracks;
+        self.repeat = saved.repeat;
+        self.emit_queue();
+        self.set_index(Some(saved.index));
+        let duration = self.current().and_then(|t| t.duration_ms);
+        self.position_ms = duration.map_or(saved.position_ms, |d| saved.position_ms.min(d));
+        // A fresh seek generation makes the engine open the track here.
+        self.seek_gen += 1;
+        self.set_state(PlaybackState::Paused);
+        self.emit_modes();
+        true
     }
 
     /// Put `start` first and shuffle everything else after it.

@@ -1,0 +1,1576 @@
+// Gecko player format: the blocks. Every block type a player can use is
+// drawn here. Layout follows the parent (column, row or stack); every block
+// can have a background, border, shadow, glass, padding, margin, a tap
+// action and motion (see motion.dart).
+
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:material_ui/material_ui.dart';
+
+import 'expr.dart';
+import 'live.dart';
+import 'model.dart';
+import 'motion.dart';
+import 'shader.dart';
+import 'svg_path.dart';
+
+/// Colours taken from the cover: the average, a darker and lighter
+/// version, and the most vivid colour.
+class CoverPalette {
+  final Color base, dark, light, vibrant;
+  const CoverPalette(this.base, this.dark, this.light, this.vibrant);
+  static const empty = CoverPalette(Color(0xFF1C201D), Color(0xFF0B0D0C), Color(0xFF3A403B), Color(0xFFC8F25A));
+}
+
+/// Files inside the player's package folder. Paths can't leave it.
+class PlayerFiles {
+  final String dir;
+  final Map<String, String> _text = {};
+  PlayerFiles(this.dir);
+
+  String? path(String rel) {
+    final clean = rel.replaceAll('\\', '/');
+    if (clean.startsWith('/') || clean.split('/').contains('..') || clean.contains('://')) return null;
+    final f = File('$dir/$clean');
+    return f.existsSync() ? f.path : null;
+  }
+
+  String? text(String rel, int maxBytes) {
+    final hit = _text[rel];
+    if (hit != null) return hit;
+    final p = path(rel);
+    if (p == null) return null;
+    final f = File(p);
+    if (f.lengthSync() > maxBytes) return null;
+    return _text[rel] = f.readAsStringSync();
+  }
+}
+
+/// Everything a block needs to draw.
+class PScope {
+  final PlayerLive live;
+  final ResolvedPlayer player;
+  final PlayerFiles files;
+  final CoverPalette palette;
+  final bool dev;
+  final Map<String, String> fonts;
+
+  PScope({required this.live, required this.player, required this.files, required this.palette, this.dev = false, this.fonts = const {}});
+
+  Lookup get look => live.lookup;
+  Map<String, Object?> get keyframes => player.keyframes;
+
+  Color? token(String name) => _token(name, 0);
+
+  Color? _token(String name, int depth) {
+    final own = player.colors[name];
+    if (own != null && depth < 6) {
+      final c = parseColor(own, (t) => _token(t, depth + 1));
+      if (c != null) return c;
+    }
+    switch (name) {
+      case 'ink':
+        return const Color(0xFFF2F4F0);
+      case 'inkSoft':
+        return const Color(0xB3F2F4F0);
+      case 'inkFaint':
+        return const Color(0x59F2F4F0);
+      case 'accent':
+        return palette.vibrant;
+      case 'cover':
+        return palette.base;
+      case 'coverDark':
+        return palette.dark;
+      case 'coverLight':
+        return palette.light;
+      case 'coverVibrant':
+        return palette.vibrant;
+      case 'surface':
+        return const Color(0x1FFFFFFF);
+      case 'background':
+        return palette.dark;
+      case 'good':
+        return const Color(0xFF8BE28B);
+      case 'warn':
+        return const Color(0xFFFFB454);
+    }
+    return null;
+  }
+
+  Color? color(Object? v) => parseColor(v, token);
+  Color ink() => token('ink')!;
+  Color inkSoft() => token('inkSoft')!;
+  String? font(String? name) => name == null ? null : (fonts[name] ?? name);
+}
+
+/// The axis a block sits in, which decides how it sizes.
+enum PAxis { column, row, stack }
+
+// ---------------------------------------------------------------- sizes
+
+/// `120`, `"50%"`, `"40vw"`, `"30vh"` or `"fill"`.
+double? sizeOf(Object? v, BuildContext context) {
+  if (v is num) return v.toDouble();
+  if (v is! String) return null;
+  final s = v.trim();
+  if (s == 'fill') return double.infinity;
+  final screen = MediaQuery.sizeOf(context);
+  if (s.endsWith('vw')) return (double.tryParse(s.substring(0, s.length - 2)) ?? 0) * screen.width / 100;
+  if (s.endsWith('vh')) return (double.tryParse(s.substring(0, s.length - 2)) ?? 0) * screen.height / 100;
+  if (s.endsWith('%')) return null; // handled with FractionallySizedBox
+  return double.tryParse(s);
+}
+
+double? _fraction(Object? v) {
+  if (v is String && v.trim().endsWith('%')) {
+    final d = double.tryParse(v.trim().replaceAll('%', ''));
+    if (d != null) return (d / 100).clamp(0.0, 1.0);
+  }
+  return null;
+}
+
+EdgeInsets? insetsOf(Object? v) {
+  if (v is num) return EdgeInsets.all(v.toDouble().clamp(0, 400));
+  if (v is List) {
+    final n = [for (final x in v) (toNumber(x) ?? 0).clamp(0, 400).toDouble()];
+    if (n.length == 2) return EdgeInsets.symmetric(vertical: n[0], horizontal: n[1]);
+    if (n.length == 4) return EdgeInsets.fromLTRB(n[3], n[0], n[1], n[2]);
+    if (n.length == 1) return EdgeInsets.all(n[0]);
+  }
+  if (v is Map) {
+    double g(String k) => (toNumber(v[k]) ?? 0).clamp(0, 400).toDouble();
+    final h = toNumber(v['x']) ?? toNumber(v['horizontal']);
+    final vv = toNumber(v['y']) ?? toNumber(v['vertical']);
+    return EdgeInsets.fromLTRB(
+      v.containsKey('left') ? g('left') : (h ?? 0),
+      v.containsKey('top') ? g('top') : (vv ?? 0),
+      v.containsKey('right') ? g('right') : (h ?? 0),
+      v.containsKey('bottom') ? g('bottom') : (vv ?? 0),
+    );
+  }
+  return null;
+}
+
+Alignment? alignOf(String? a) {
+  switch (a?.trim()) {
+    case 'center':
+      return Alignment.center;
+    case 'top':
+      return Alignment.topCenter;
+    case 'bottom':
+      return Alignment.bottomCenter;
+    case 'start' || 'left':
+      return Alignment.centerLeft;
+    case 'end' || 'right':
+      return Alignment.centerRight;
+    case 'top start' || 'top left' || 'topStart':
+      return Alignment.topLeft;
+    case 'top end' || 'top right' || 'topEnd':
+      return Alignment.topRight;
+    case 'bottom start' || 'bottom left' || 'bottomStart':
+      return Alignment.bottomLeft;
+    case 'bottom end' || 'bottom right' || 'bottomEnd':
+      return Alignment.bottomRight;
+  }
+  return null;
+}
+
+CrossAxisAlignment _cross(String? a, CrossAxisAlignment d) => switch (a) {
+      'start' || 'left' || 'top' => CrossAxisAlignment.start,
+      'end' || 'right' || 'bottom' => CrossAxisAlignment.end,
+      'center' => CrossAxisAlignment.center,
+      'stretch' => CrossAxisAlignment.stretch,
+      _ => d,
+    };
+
+MainAxisAlignment _main(String? j) => switch (j) {
+      'center' => MainAxisAlignment.center,
+      'end' => MainAxisAlignment.end,
+      'between' || 'spaceBetween' => MainAxisAlignment.spaceBetween,
+      'around' || 'spaceAround' => MainAxisAlignment.spaceAround,
+      'evenly' || 'spaceEvenly' => MainAxisAlignment.spaceEvenly,
+      _ => MainAxisAlignment.start,
+    };
+
+FontWeight _weight(Object? w, FontWeight d) {
+  final n = toNumber(w);
+  if (n != null) return FontWeight.values[((n / 100).round() - 1).clamp(0, 8)];
+  return switch (w) {
+    'thin' => FontWeight.w100,
+    'light' => FontWeight.w300,
+    'normal' || 'regular' => FontWeight.w400,
+    'medium' => FontWeight.w500,
+    'semibold' => FontWeight.w600,
+    'bold' => FontWeight.w700,
+    'heavy' || 'black' => FontWeight.w900,
+    _ => d,
+  };
+}
+
+TextAlign _textAlign(String? a) => switch (a) {
+      'start' || 'left' => TextAlign.left,
+      'end' || 'right' => TextAlign.right,
+      'center' => TextAlign.center,
+      _ => TextAlign.start,
+    };
+
+// ---------------------------------------------------------------- the tree
+
+/// Draw [n] for a parent laid out along [axis]. [bounded]: the parent has a
+/// fixed size along its axis, so blocks may grow into it.
+Widget buildBlock(PNode n, PScope s, PAxis axis, {bool bounded = true}) {
+  if (n.has('when') && !_holds(n.str('when'), s)) return const SizedBox.shrink();
+  if (!blockTypes.contains(n.type) || n.type == 'use') return const SizedBox.shrink();
+  return Builder(builder: (context) => _Block(n: n, s: s, axis: axis, bounded: bounded));
+}
+
+bool _holds(String? cond, PScope s) {
+  try {
+    return Expr.holds(cond, s.look);
+  } on FormatException {
+    return false;
+  }
+}
+
+/// Lay out a parent's children, giving `flex`/`grow` blocks a share of the
+/// room when there is room to share.
+List<Widget> _kids(List<PNode> kids, PScope s, PAxis axis, bool bounded, double gap) {
+  final out = <Widget>[];
+  for (final c in kids) {
+    if (c.has('when') && !_holds(c.str('when'), s)) continue;
+    if (out.isNotEmpty && gap > 0 && axis != PAxis.stack) {
+      out.add(SizedBox(width: axis == PAxis.row ? gap : null, height: axis == PAxis.column ? gap : null));
+    }
+    out.add(_placed(c, s, axis, bounded));
+  }
+  return out;
+}
+
+Widget _placed(PNode c, PScope s, PAxis axis, bool bounded) {
+  final flex = c.num('flex', 0, 100) ?? (c.flag('grow') ? 1 : null);
+  if (axis == PAxis.stack) {
+    final child = buildBlock(c, s, axis);
+    final l = toNumber(c['left']), t = toNumber(c['top']), r = toNumber(c['right']), b = toNumber(c['bottom']);
+    if (c.flag('inset') || c['inset'] == 0) return Positioned.fill(child: child);
+    if (l != null || t != null || r != null || b != null) {
+      return Positioned(left: l, top: t, right: r, bottom: b, child: child);
+    }
+    final a = alignOf(c.str('align'));
+    return a == null ? child : Align(alignment: a, child: child);
+  }
+  if (bounded && flex != null && flex > 0) {
+    return Expanded(flex: flex.round().clamp(1, 100), child: buildBlock(c, s, axis, bounded: true));
+  }
+  final child = buildBlock(c, s, axis, bounded: false);
+  // Words in a row shrink (with an ellipsis) instead of overflowing.
+  if (axis == PAxis.row && !c.has('width') && _shrinks(c)) return Flexible(child: child);
+  return child;
+}
+
+bool _shrinks(PNode c) => const {'text', 'title', 'artist', 'album', 'quality', 'column', 'progress', 'spectrum', 'queue', 'box'}.contains(c.type);
+
+class _Block extends StatelessWidget {
+  final PNode n;
+  final PScope s;
+  final PAxis axis;
+  final bool bounded;
+  const _Block({required this.n, required this.s, required this.axis, required this.bounded});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget w = switch (n.type) {
+      'column' || 'box' => _flex(context, Axis.vertical),
+      'row' => _flex(context, Axis.horizontal),
+      'stack' => _stack(context),
+      'scroll' => _scroll(context),
+      'space' => _space(),
+      'text' => _text(context, n.str('text') ?? '', 15, FontWeight.w500, s.inkSoft()),
+      'title' => _text(context, n.str('text') ?? '{title}', 24, FontWeight.w700, s.ink(), lines: 2),
+      'artist' => _text(context, n.str('text') ?? '{artist}', 16, FontWeight.w500, s.inkSoft()),
+      'album' => _text(context, n.str('text') ?? '{album}', 14, FontWeight.w500, s.inkSoft()),
+      'time' => _TimeText(n: n, s: s, style: _style(context, 13, FontWeight.w500, s.inkSoft())),
+      'quality' => _quality(context),
+      'cover' => _cover(context),
+      'image' => _image(context),
+      'shape' => _shape(context),
+      'path' => _path(context),
+      'icon' => _icon(context),
+      'button' => _button(context),
+      'controls' => _controls(context),
+      'progress' => _ProgressBar(n: n, s: s),
+      'meter' => _meter(context),
+      'spectrum' => _spectrum(context),
+      'queue' => _queue(context),
+      'shader' => _shader(context),
+      'blur' => _blur(context),
+      _ => const SizedBox.shrink(),
+    };
+    w = _decorate(context, w);
+    w = _sized(context, w);
+    final tap = n.str('tap');
+    final long = n.str('longPress');
+    if ((tap != null || long != null) && n.type != 'button') {
+      w = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: tap == null ? null : () => s.live.run(tap),
+        onLongPress: long == null ? null : () => s.live.run(long),
+        child: w,
+      );
+    }
+    final margin = insetsOf(n['margin']);
+    if (margin != null) w = Padding(padding: margin, child: w);
+    return Motion(node: n, live: s.live, keyframes: s.keyframes, child: w);
+  }
+
+  // ------------------------------------------------ decoration and size
+
+  Widget _sized(BuildContext context, Widget w) {
+    if (n.type == 'cover' || n.type == 'space' || n.type == 'icon' || n.type == 'button' || n.type == 'path') return w;
+    final aspect = _aspect(n['aspect']);
+    // Centred so a block with a fixed area (a `flex` block) keeps its shape.
+    if (aspect != null) w = Center(child: AspectRatio(aspectRatio: aspect, child: w));
+    final width = sizeOf(n['width'], context), height = sizeOf(n['height'], context);
+    final fw = _fraction(n['width']), fh = _fraction(n['height']);
+    if (fw != null || fh != null) w = FractionallySizedBox(widthFactor: fw, heightFactor: fh, child: w);
+    if (width != null || height != null) {
+      w = SizedBox(
+        width: width == double.infinity && axis == PAxis.row ? null : width,
+        height: height == double.infinity && axis == PAxis.column && !bounded ? null : height,
+        child: w,
+      );
+    }
+    final minW = n.num('minWidth', 0), maxW = n.num('maxWidth', 0), minH = n.num('minHeight', 0), maxH = n.num('maxHeight', 0);
+    if (minW != null || maxW != null || minH != null || maxH != null) {
+      w = ConstrainedBox(
+        constraints: BoxConstraints(minWidth: minW ?? 0, maxWidth: maxW ?? double.infinity, minHeight: minH ?? 0, maxHeight: maxH ?? double.infinity),
+        child: w,
+      );
+    }
+    return w;
+  }
+
+  BorderRadius? _radius() {
+    final c = n['corner'];
+    if (c is num) return BorderRadius.circular(c.toDouble().clamp(0, 1000));
+    if (c is List && c.length == 4) {
+      Radius r(int i) => Radius.circular((toNumber(c[i]) ?? 0).clamp(0, 1000).toDouble());
+      return BorderRadius.only(topLeft: r(0), topRight: r(1), bottomRight: r(2), bottomLeft: r(3));
+    }
+    return null;
+  }
+
+  /// background / gradient / cover-art / picture, border, shadow, glass, padding.
+  Widget _decorate(BuildContext context, Widget w) {
+    final padding = insetsOf(n['padding']);
+    final glassV = n['glass'];
+    // Buttons paint their own background (with the tap ripple), unless glass.
+    final bg = n.type == 'button' && (glassV == null || glassV == false) ? null : n['background'];
+    final border = n.num('border', 0, 40);
+    final shadow = n['shadow'];
+    final glass = n['glass'];
+    final radius = _radius() ??
+        ((n.str('shape') == 'circle' && n.type != 'cover') || n.type == 'button' ? BorderRadius.circular(9999) : null);
+    if (padding == null && bg == null && border == null && (shadow == null || shadow == false) && glass == null && !n.flag('clip')) return w;
+
+    if (padding != null) w = Padding(padding: padding, child: w);
+    Gradient? gradient;
+    Color? fill;
+    Widget? under;
+    if (bg is Map) {
+      final m = bg.cast<String, Object?>();
+      if (m['colors'] is List) {
+        gradient = _gradient(m);
+      } else if (m['cover'] != null || m['image'] != null) {
+        under = _pictureLayer(context, m);
+      }
+      fill ??= s.color(m['color']);
+    } else {
+      fill = s.color(bg);
+    }
+    final shadows = _shadows(shadow);
+    final deco = BoxDecoration(
+      color: glass == null ? fill : null,
+      gradient: glass == null ? gradient : null,
+      borderRadius: radius,
+      border: border == null ? null : Border.all(width: border, color: s.color(n['borderColor']) ?? const Color(0x2EFFFFFF)),
+      boxShadow: shadows,
+    );
+    if (glass != null && glass != false) {
+      final blur = glass is num ? glass.toDouble() : (glass is Map ? (toNumber(glass['blur']) ?? 24) : 24.0);
+      final tint = fill ?? (glass is Map ? s.color(glass['tint']) : null) ?? const Color(0x1AFFFFFF);
+      w = ClipRRect(
+        borderRadius: radius ?? BorderRadius.zero,
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: blur.clamp(0, 80) / 2, sigmaY: blur.clamp(0, 80) / 2),
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: tint, gradient: gradient, borderRadius: radius),
+            child: w,
+          ),
+        ),
+      );
+      if (border != null) {
+        w = DecoratedBox(
+          decoration: BoxDecoration(borderRadius: radius, border: Border.all(width: border, color: s.color(n['borderColor']) ?? const Color(0x2EFFFFFF))),
+          position: DecorationPosition.foreground,
+          child: w,
+        );
+      }
+      if (shadows != null) w = DecoratedBox(decoration: BoxDecoration(borderRadius: radius, boxShadow: shadows), child: w);
+      return w;
+    }
+    if (under != null) {
+      w = Stack(fit: StackFit.passthrough, children: [Positioned.fill(child: under), w]);
+    }
+    if (radius != null && (under != null || n.flag('clip') || _clipsKids())) {
+      w = ClipRRect(borderRadius: radius, child: w);
+    }
+    return DecoratedBox(decoration: deco, child: w);
+  }
+
+  bool _clipsKids() => const {'stack', 'column', 'row', 'box', 'scroll', 'shader', 'image'}.contains(n.type);
+
+  List<BoxShadow>? _shadows(Object? v) {
+    if (v == null || v == false) return null;
+    if (v == true) return const [BoxShadow(color: Color(0x66000000), blurRadius: 30, offset: Offset(0, 14))];
+    if (v is Map) {
+      return [
+        BoxShadow(
+          color: s.color(v['color']) ?? const Color(0x66000000),
+          blurRadius: (toNumber(v['blur']) ?? 30).clamp(0, 200).toDouble(),
+          spreadRadius: (toNumber(v['spread']) ?? 0).clamp(-100, 100).toDouble(),
+          offset: Offset((toNumber(v['x']) ?? 0).toDouble(), (toNumber(v['y']) ?? 14).toDouble()),
+        )
+      ];
+    }
+    return null;
+  }
+
+  Gradient _gradient(Map<String, Object?> m) {
+    final colors = [for (final c in m['colors'] as List) s.color(c) ?? const Color(0x00000000)];
+    if (colors.length < 2) colors.add(colors.isEmpty ? const Color(0x00000000) : colors.first);
+    final stopsRaw = m['stops'];
+    final stops = stopsRaw is List && stopsRaw.length == colors.length ? [for (final x in stopsRaw) (toNumber(x) ?? 0).clamp(0.0, 1.0).toDouble()] : null;
+    switch (m['type'] ?? m['gradient']) {
+      case 'radial':
+        return RadialGradient(colors: colors, stops: stops, radius: (toNumber(m['radius']) ?? 0.8).toDouble(), center: alignOf(m['center']?.toString()) ?? Alignment.center);
+      case 'sweep':
+        return SweepGradient(colors: colors, stops: stops);
+    }
+    final angle = (toNumber(m['angle']) ?? 180) * math.pi / 180;
+    // CSS-style angle: 0 points up, 90 right, 180 down.
+    final dx = math.sin(angle), dy = -math.cos(angle);
+    return LinearGradient(colors: colors, stops: stops, begin: Alignment(-dx, -dy), end: Alignment(dx, dy));
+  }
+
+  /// A full-bleed picture behind a block: the cover (blurred, dimmed) or a
+  /// picture from the package.
+  Widget _pictureLayer(BuildContext context, Map<String, Object?> m) {
+    final blur = (toNumber(m['blur']) ?? 0).clamp(0, 120).toDouble();
+    final dim = (toNumber(m['dim']) ?? 0).clamp(0.0, 1.0).toDouble();
+    final scale = (toNumber(m['scale']) ?? (blur > 0 ? 1.3 : 1)).clamp(1, 4).toDouble();
+    final path = m['cover'] != null ? _songFor(m['cover'])?.artwork : s.files.path(m['image'].toString());
+    Widget pic = path == null
+        ? DecoratedBox(decoration: BoxDecoration(color: s.palette.dark))
+        : Image.file(File(path), fit: BoxFit.cover, cacheWidth: blur > 20 ? 200 : 900, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox());
+    if (scale != 1) pic = Transform.scale(scale: scale, child: pic);
+    if (blur > 0) pic = ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: blur / 2, sigmaY: blur / 2, tileMode: TileMode.clamp), child: pic);
+    return Stack(fit: StackFit.expand, children: [
+      ClipRect(child: pic),
+      if (dim > 0) ColoredBox(color: Color.fromRGBO(0, 0, 0, dim)),
+    ]);
+  }
+
+  PSong? _songFor(Object? which) {
+    final snap = s.live.snap;
+    return switch (which) {
+      'next' => snap.upcoming.firstOrNull,
+      'prev' || 'previous' => snap.previous,
+      _ => snap.song,
+    };
+  }
+
+  double? _aspect(Object? v) {
+    if (v is num) return v.toDouble().clamp(0.1, 10);
+    if (v is String) {
+      final p = v.split(RegExp('[:/x]'));
+      if (p.length == 2) {
+        final a = double.tryParse(p[0]), b = double.tryParse(p[1]);
+        if (a != null && b != null && b > 0) return (a / b).clamp(0.1, 10);
+      }
+      return double.tryParse(v)?.clamp(0.1, 10);
+    }
+    return null;
+  }
+
+  // ------------------------------------------------ groups
+
+  Widget _flex(BuildContext context, Axis dir) {
+    final isRow = dir == Axis.horizontal;
+    final gap = n.num('gap', 0, 400) ?? (isRow ? 12 : 12);
+    // A block with a height (or that grows) gives its column room to share.
+    final hasMain = isRow ? n.has('width') || axis == PAxis.column || bounded : n.has('height') || bounded;
+    final kids = _kids(n.children, s, isRow ? PAxis.row : PAxis.column, hasMain, gap);
+    final justify = _main(n.str('justify'));
+    final cross = _cross(n.str('align'), isRow ? CrossAxisAlignment.center : CrossAxisAlignment.center);
+    return Flex(
+      direction: dir,
+      mainAxisAlignment: justify,
+      crossAxisAlignment: cross,
+      mainAxisSize: hasMain && (justify != MainAxisAlignment.start || kids.any((k) => k is Expanded)) ? MainAxisSize.max : MainAxisSize.min,
+      children: kids,
+    );
+  }
+
+  Widget _stack(BuildContext context) {
+    return Stack(
+      alignment: alignOf(n.str('align')) ?? Alignment.center,
+      fit: n.flag('expand') ? StackFit.expand : StackFit.loose,
+      clipBehavior: n.flag('clip') ? Clip.hardEdge : Clip.none,
+      children: _kids(n.children, s, PAxis.stack, true, 0),
+    );
+  }
+
+  Widget _scroll(BuildContext context) {
+    final row = n.str('direction') == 'row';
+    final gap = n.num('gap', 0, 400) ?? 12;
+    final kids = _kids(n.children, s, row ? PAxis.row : PAxis.column, false, gap);
+    return SingleChildScrollView(
+      scrollDirection: row ? Axis.horizontal : Axis.vertical,
+      physics: const BouncingScrollPhysics(),
+      child: Flex(
+        direction: row ? Axis.horizontal : Axis.vertical,
+        crossAxisAlignment: _cross(n.str('align'), row ? CrossAxisAlignment.center : CrossAxisAlignment.stretch),
+        mainAxisSize: MainAxisSize.min,
+        children: kids,
+      ),
+    );
+  }
+
+  Widget _space() {
+    final size = n.num('size', 0, 2000) ?? 16;
+    if (n.flag('grow') || n.has('flex')) return const SizedBox.shrink();
+    return switch (axis) {
+      PAxis.row => SizedBox(width: size),
+      PAxis.column => SizedBox(height: size),
+      PAxis.stack => SizedBox.square(dimension: size),
+    };
+  }
+
+  // ------------------------------------------------ words
+
+  TextStyle _style(BuildContext context, double size, FontWeight weight, Color color) {
+    final sz = n.num('size', 4, 200) ?? size;
+    final sh = n['textShadow'];
+    return TextStyle(
+      fontSize: sz,
+      fontWeight: _weight(n['weight'], weight),
+      color: s.color(n['color']) ?? color,
+      letterSpacing: n.num('spacing', -10, 40),
+      height: n.num('lineHeight', 0.5, 4),
+      fontStyle: n.flag('italic') ? FontStyle.italic : FontStyle.normal,
+      fontFamily: s.font(n.str('font')),
+      fontFeatures: n.flag('tabular') ? const [ui.FontFeature.tabularFigures()] : null,
+      shadows: sh == null || sh == false
+          ? null
+          : [Shadow(color: s.color(sh is Map ? sh['color'] : null) ?? const Color(0x99000000), blurRadius: (sh is Map ? toNumber(sh['blur']) : null)?.toDouble() ?? 12)],
+    );
+  }
+
+  Widget _text(BuildContext context, String template, double size, FontWeight weight, Color color, {int lines = 1}) {
+    var value = fillTemplate(template, s.look);
+    if (n.flag('upper')) value = value.toUpperCase();
+    final style = _style(context, size, weight, color);
+    final maxLines = n.num('lines', 1, 40)?.round() ?? lines;
+    if (n.flag('marquee')) return _Marquee(text: value, style: style, live: s.live);
+    if (MotionSpec.clocky(template) || template.contains('{elapsed}') || template.contains('{remaining}')) {
+      // Words that follow the clocks (levels, time) redraw every frame.
+      final live = s.live;
+      return AnimatedBuilder(
+        animation: live.frame,
+        builder: (_, _) {
+          var v = fillTemplate(template, s.look);
+          if (n.flag('upper')) v = v.toUpperCase();
+          return Text(v, style: style, maxLines: maxLines, textAlign: _textAlign(n.str('textAlign') ?? n.str('align')), overflow: TextOverflow.ellipsis);
+        },
+      );
+    }
+    return Text(
+      value,
+      style: style,
+      maxLines: maxLines,
+      textAlign: _textAlign(n.str('textAlign') ?? n.str('align')),
+      overflow: TextOverflow.ellipsis,
+      softWrap: maxLines > 1,
+    );
+  }
+
+  Widget _quality(BuildContext context) {
+    final snap = s.live.snap;
+    final song = snap.song;
+    final hires = song?.hires ?? false;
+    final template = n.str('text') ?? (n.str('show') == 'signal' ? '{signal}' : '{quality}');
+    final value = fillTemplate(template, s.look);
+    if (value.trim().isEmpty) return const SizedBox.shrink();
+    final color = (hires ? s.color(n['hiresColor']) : null) ?? s.color(n['color']) ?? (hires ? s.token('accent')! : s.inkSoft());
+    final style = _style(context, 11, FontWeight.w500, color).copyWith(fontFamily: s.font(n.str('font')) ?? 'monospace', letterSpacing: n.num('spacing', -10, 40) ?? 0.6);
+    final dot = n.flag('dot', true) && snap.output.bitPerfect;
+    final chip = n.str('style') != 'text';
+    final row = Row(mainAxisSize: MainAxisSize.min, children: [
+      if (dot) ...[
+        Container(width: 6, height: 6, decoration: BoxDecoration(color: s.color(n['dotColor']) ?? s.token('good'), shape: BoxShape.circle)),
+        const SizedBox(width: 6),
+      ],
+      Flexible(child: Text(n.flag('upper', true) ? value.toUpperCase() : value, style: style, maxLines: 1, overflow: TextOverflow.ellipsis)),
+    ]);
+    if (!chip || n.has('background') || n.has('border')) return row;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(border: Border.all(color: color.withValues(alpha: 0.6)), borderRadius: BorderRadius.circular(6)),
+      child: row,
+    );
+  }
+
+  // ------------------------------------------------ pictures
+
+  Widget _cover(BuildContext context) {
+    final song = _songFor(n['source']);
+    final circle = n.str('shape') == 'circle';
+    final radius = circle ? null : (_radius() ?? BorderRadius.circular(n.has('corner') ? 0 : 16));
+    final fit = n.str('fit') == 'contain' ? BoxFit.contain : BoxFit.cover;
+    Widget img = _CoverImage(path: song?.artwork, fit: fit, palette: s.palette, ink: s.inkSoft());
+    final spin = n['spin'];
+    if (spin != null && spin != false) {
+      final speed = (spin is num ? spin.toDouble() : 1.0).clamp(0.05, 20.0);
+      final live = s.live;
+      img = AnimatedBuilder(
+        animation: live.frame,
+        child: img,
+        builder: (_, child) => Transform.rotate(angle: (live.clocks.playTime * speed * math.pi / 4) % (2 * math.pi), child: child),
+      );
+    }
+    img = circle ? ClipOval(child: img) : ClipRRect(borderRadius: radius!, child: img);
+    final shadows = _shadows(n['shadow'] ?? true);
+    if (shadows != null && n['shadow'] != false) {
+      img = DecoratedBox(
+        decoration: BoxDecoration(boxShadow: shadows, shape: circle ? BoxShape.circle : BoxShape.rectangle, borderRadius: circle ? null : radius),
+        child: img,
+      );
+    }
+    final frame = n.str('frame');
+    if (frame != null) {
+      final p = s.files.path(frame);
+      if (p != null) img = Stack(fit: StackFit.passthrough, children: [img, Positioned.fill(child: Image.file(File(p), fit: BoxFit.fill))]);
+    }
+    final aspect = _aspect(n['aspect']) ?? 1;
+    final w = sizeOf(n['width'], context), h = sizeOf(n['height'], context);
+    if (w != null && h != null) return SizedBox(width: w, height: h, child: img);
+    if (w != null) return SizedBox(width: w, child: AspectRatio(aspectRatio: aspect, child: img));
+    if (h != null) return SizedBox(height: h, child: AspectRatio(aspectRatio: aspect, child: img));
+    final frac = n.num('size', 0.05, 1) ?? 0.82;
+    return LayoutBuilder(builder: (context, c) {
+      var side = (c.maxWidth.isFinite ? c.maxWidth : MediaQuery.sizeOf(context).width) * frac;
+      if (c.maxHeight.isFinite) side = math.min(side, c.maxHeight * aspect);
+      final box = SizedBox(width: side, height: side / aspect, child: img);
+      // Given a fixed area (a `flex` cover), sit in its middle.
+      return c.hasBoundedHeight && c.hasBoundedWidth ? Center(child: box) : box;
+    });
+  }
+
+  Widget _image(BuildContext context) {
+    final src = n.str('src') ?? n.str('image');
+    if (src == null) return const SizedBox.shrink();
+    String? path;
+    if (src.startsWith('{') && src.endsWith('}')) {
+      final k = src.substring(1, src.length - 1);
+      path = _songFor(k == 'nextCover' ? 'next' : k == 'prevCover' ? 'prev' : 'current')?.artwork;
+    } else {
+      path = s.files.path(src);
+    }
+    final fallback = n.str('fallback');
+    path ??= fallback == null ? null : s.files.path(fallback);
+    if (path == null) return const SizedBox.shrink();
+    final fit = switch (n.str('fit')) { 'contain' => BoxFit.contain, 'fill' => BoxFit.fill, 'none' => BoxFit.none, _ => BoxFit.cover };
+    final tint = s.color(n['tint']);
+    Widget img = Image.file(File(path), fit: fit, color: tint, colorBlendMode: tint == null ? null : BlendMode.srcIn, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox());
+    final r = _radius();
+    if (r != null) img = ClipRRect(borderRadius: r, child: img);
+    return img;
+  }
+
+  Widget _shape(BuildContext context) {
+    final kind = n.str('shape') ?? 'rect';
+    final fill = n['fill'] ?? n['color'];
+    Gradient? gradient;
+    Color? color;
+    if (fill is Map && fill['colors'] is List) {
+      gradient = _gradient(fill.cast());
+    } else {
+      color = s.color(fill) ?? (n.has('stroke') ? null : s.ink());
+    }
+    final stroke = n.num('stroke', 0.1, 100);
+    final strokeColor = s.color(n['strokeColor']) ?? color ?? s.ink();
+    final size = n.num('size', 0, 4000);
+    final defaultH = kind == 'line' ? 2.0 : (size ?? 24);
+    final shape = switch (kind) {
+      'circle' || 'ring' => BoxShape.circle,
+      _ => BoxShape.rectangle,
+    };
+    final radius = shape == BoxShape.circle ? null : (kind == 'pill' || kind == 'line' ? BorderRadius.circular(999) : _radius());
+    final box = DecoratedBox(
+      decoration: BoxDecoration(
+        shape: shape,
+        borderRadius: radius,
+        color: kind == 'ring' ? null : color,
+        gradient: kind == 'ring' ? null : gradient,
+        border: stroke == null && kind != 'ring' ? null : Border.all(width: stroke ?? 2, color: strokeColor),
+      ),
+    );
+    final w = sizeOf(n['width'], context), h = sizeOf(n['height'], context);
+    if (w == null && h == null) {
+      if (shape == BoxShape.circle || size != null) return SizedBox.square(dimension: size ?? 24, child: box);
+      return SizedBox(height: defaultH, width: axis == PAxis.row ? 24 : double.infinity, child: box);
+    }
+    return SizedBox(width: w ?? (shape == BoxShape.circle ? h : null), height: h ?? (shape == BoxShape.circle ? w : defaultH), child: box);
+  }
+
+  Widget _path(BuildContext context) {
+    final d = n.str('d');
+    if (d == null || d.length > 20000) return const SizedBox.shrink();
+    final path = parseSvgPath(d);
+    if (path == null) return const SizedBox.shrink();
+    final vb = (n.str('viewBox') ?? '0 0 24 24').split(RegExp(r'[\s,]+')).map(double.tryParse).whereType<double>().toList();
+    final box = vb.length == 4 ? Rect.fromLTWH(vb[0], vb[1], math.max(vb[2], 0.01), math.max(vb[3], 0.01)) : const Rect.fromLTWH(0, 0, 24, 24);
+    final h = sizeOf(n['height'], context) ?? n.num('size', 1, 4000) ?? 24;
+    final w = sizeOf(n['width'], context) ?? h * box.width / box.height;
+    final stroke = n.num('stroke', 0.1, 100);
+    final fillV = n['fill'];
+    final fill = fillV == 'none' ? null : (s.color(fillV) ?? (stroke == null ? (s.color(n['color']) ?? s.ink()) : null));
+    return SizedBox(
+      width: w,
+      height: h,
+      child: CustomPaint(painter: _PathPainter(path, box, fill, stroke, s.color(n['strokeColor']) ?? s.color(n['color']) ?? s.ink())),
+    );
+  }
+
+  Widget _icon(BuildContext context) {
+    final size = n.num('size', 4, 400) ?? 24;
+    final color = s.color(n['color']) ?? s.ink();
+    final img = n.str('image');
+    if (img != null) {
+      final p = s.files.path(img);
+      if (p != null) return SizedBox.square(dimension: size, child: Image.file(File(p), color: s.color(n['tint']), fit: BoxFit.contain));
+    }
+    return Icon(iconNamed(n.str('icon') ?? n.str('name')) ?? Icons.circle_outlined, size: size, color: color);
+  }
+
+  // ------------------------------------------------ controls
+
+  bool _active(String? action) {
+    final snap = s.live.snap;
+    if (action == null) return false;
+    if (n.has('active')) return _holds(n.str('active'), s);
+    return switch (action) {
+      'playPause' || 'play' || 'pause' => snap.playing,
+      'shuffle' => snap.shuffle,
+      'repeat' => snap.repeat != 'off',
+      _ => action.startsWith('toggle:') ? truthy(s.live.settings[action.substring(7)]) : false,
+    };
+  }
+
+  IconData _autoIcon(String? action) {
+    final snap = s.live.snap;
+    final a = action ?? '';
+    return switch (a.split(':').first) {
+      'playPause' => snap.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+      'play' => Icons.play_arrow_rounded,
+      'pause' => Icons.pause_rounded,
+      'next' => Icons.skip_next_rounded,
+      'previous' => Icons.skip_previous_rounded,
+      'shuffle' => Icons.shuffle_rounded,
+      'repeat' => snap.repeat == 'one' ? Icons.repeat_one_rounded : Icons.repeat_rounded,
+      'forward' => Icons.forward_10_rounded,
+      'back' || 'rewind' => Icons.replay_10_rounded,
+      'close' => Icons.keyboard_arrow_down_rounded,
+      'customise' || 'customize' => Icons.tune_rounded,
+      'open' => Icons.open_in_new_rounded,
+      _ => Icons.circle_outlined,
+    };
+  }
+
+  String _label(String? action) {
+    final a = (action ?? '').split(':').first;
+    return n.str('label') ??
+        switch (a) {
+          'playPause' => s.live.snap.playing ? 'Pause' : 'Play',
+          'next' => 'Next',
+          'previous' => 'Previous',
+          'shuffle' => 'Shuffle',
+          'repeat' => 'Repeat',
+          'close' => 'Close',
+          'customise' || 'customize' => 'Customise player',
+          _ => a,
+        };
+  }
+
+  Widget _button(BuildContext context) {
+    final action = n.str('action') ?? n.str('tap');
+    final on = _active(action);
+    final size = n.num('size', 16, 400) ?? 48;
+    final color = (on ? s.color(n['activeColor']) : null) ?? s.color(n['color']) ?? s.ink();
+    final dim = (action == 'shuffle' || action == 'repeat') && !on && !n.has('activeColor');
+    Widget content;
+    if (n.children.isNotEmpty) {
+      content = Flex(
+        direction: n.str('direction') == 'column' ? Axis.vertical : Axis.horizontal,
+        mainAxisSize: MainAxisSize.min,
+        children: _kids(n.children, s, n.str('direction') == 'column' ? PAxis.column : PAxis.row, false, n.num('gap', 0, 200) ?? 8),
+      );
+    } else {
+      final img = (on ? n.str('imageOn') : null) ?? n.str('image');
+      final p = img == null ? null : s.files.path(img);
+      final named = iconNamed((on ? n.str('iconOn') : null) ?? n.str('icon'));
+      final iconSize = n.num('iconSize', 4, 400) ?? size * 0.5;
+      content = p != null
+          ? Image.file(File(p), width: iconSize, height: iconSize, fit: BoxFit.contain)
+          : Icon(named ?? _autoIcon(action), size: iconSize, color: dim ? color.withValues(alpha: color.a * 0.45) : color);
+      if (n.has('text')) {
+        content = Row(mainAxisSize: MainAxisSize.min, children: [
+          content,
+          SizedBox(width: n.num('gap', 0, 100) ?? 8),
+          Text(fillTemplate(n.str('text')!, s.look), style: _style(context, 14, FontWeight.w600, color)),
+        ]);
+      }
+    }
+    final hasBox = n.children.isNotEmpty || n.has('text') || n.has('width') || n.has('height');
+    final w = sizeOf(n['width'], context), h = sizeOf(n['height'], context);
+    final circle = !n.has('corner');
+    final bg = on ? (s.color(n['activeBackground']) ?? s.color(n['background'])) : s.color(n['background']);
+    final radius = circle ? BorderRadius.circular(9999) : _radius();
+    return Semantics(
+      button: true,
+      label: _label(action),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          customBorder: RoundedRectangleBorder(borderRadius: radius ?? BorderRadius.zero),
+          onTap: action == null ? null : () => s.live.run(action),
+          onLongPress: n.has('longPress') ? () => s.live.run(n.str('longPress')!) : null,
+          child: Ink(
+            decoration: BoxDecoration(color: n.has('background') && !n.has('glass') ? bg : null, borderRadius: radius),
+            child: SizedBox(
+              width: hasBox ? w : size,
+              height: hasBox ? h : size,
+              child: Center(widthFactor: hasBox ? 1 : null, heightFactor: hasBox ? 1 : null, child: content),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _controls(BuildContext context) {
+    final size = n.num('size', 24, 200) ?? 64;
+    final color = s.color(n['color']) ?? s.ink();
+    final playBg = s.color(n['playBackground']) ?? s.ink();
+    final playColor = s.color(n['playColor']) ?? s.palette.dark;
+    final gap = n.num('gap', 0, 200) ?? 24;
+    final extras = n.flag('extras');
+    Widget btn(String action, double sz, {Color? bg, Color? fg}) => _MiniButton(
+          icon: _autoIcon(action),
+          size: sz,
+          color: fg ?? color,
+          background: bg,
+          dim: (action == 'shuffle' && !s.live.snap.shuffle) || (action == 'repeat' && s.live.snap.repeat == 'off'),
+          label: _label(action),
+          onTap: () => s.live.run(action),
+        );
+    return Row(
+      mainAxisAlignment: extras ? MainAxisAlignment.spaceBetween : MainAxisAlignment.center,
+      mainAxisSize: extras ? MainAxisSize.max : MainAxisSize.min,
+      children: [
+        if (extras) btn('shuffle', size * 0.6),
+        btn('previous', size * 0.75),
+        if (!extras) SizedBox(width: gap),
+        btn('playPause', size, bg: n.str('style') == 'plain' ? null : playBg, fg: n.str('style') == 'plain' ? color : playColor),
+        if (!extras) SizedBox(width: gap),
+        btn('next', size * 0.75),
+        if (extras) btn('repeat', size * 0.6),
+      ],
+    );
+  }
+
+  // ------------------------------------------------ meters
+
+  Widget _meter(BuildContext context) {
+    final style = n.str('style') ?? 'bar';
+    final h = sizeOf(n['height'], context) ?? (style == 'vu' ? 150.0 : style == 'bar' ? 10.0 : 40.0);
+    final p = _MeterPainter(
+      live: s.live,
+      style: style,
+      channel: n.str('channel') ?? 'both',
+      color: s.color(n['color']) ?? s.token('accent')!,
+      hot: s.color(n['hotColor']) ?? const Color(0xFFE5484D),
+      track: s.color(n['track']) ?? const Color(0x22FFFFFF),
+      ink: s.color(n['labelColor']) ?? s.inkSoft(),
+      floorDb: n.num('floor', -90, -6) ?? -48,
+      useRms: n.str('measure') == 'rms',
+      showScale: n.flag('scale', style == 'vu'),
+    );
+    return SizedBox(height: h, width: style == 'vu' ? (sizeOf(n['width'], context) ?? double.infinity) : null, child: CustomPaint(painter: p));
+  }
+
+  Widget _spectrum(BuildContext context) {
+    final h = sizeOf(n['height'], context) ?? 64;
+    final style = n.str('style') ?? 'bars';
+    return SizedBox(
+      height: style == 'ring' ? (sizeOf(n['width'], context) ?? h) : h,
+      width: style == 'ring' ? (sizeOf(n['width'], context) ?? h) : null,
+      child: CustomPaint(
+        painter: _SpectrumPainter(
+          live: s.live,
+          style: style,
+          count: (n.num('count', 3, 96) ?? 32).round(),
+          color: s.color(n['color']) ?? s.ink(),
+          color2: s.color(n['color2']),
+          fill: n.num('fill', 0.05, 1) ?? 0.6,
+          round: n.flag('round', true),
+          gain: n.num('gain', 0.1, 5) ?? 1,
+        ),
+      ),
+    );
+  }
+
+  Widget _queue(BuildContext context) {
+    final limit = (n.num('limit', 1, 50) ?? 4).round();
+    final list = s.live.snap.upcoming.take(limit).toList();
+    final title = _style(context, 14, FontWeight.w600, s.ink());
+    final sub = title.copyWith(color: s.color(n['subColor']) ?? s.inkSoft(), fontSize: (title.fontSize ?? 14) * 0.86, fontWeight: FontWeight.w400);
+    if (list.isEmpty) {
+      final empty = n.str('empty');
+      return empty == null ? const SizedBox.shrink() : Text(empty, style: sub);
+    }
+    final coverSize = n.num('coverSize', 0, 200) ?? 40;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, song) in list.indexed)
+          Padding(
+            padding: EdgeInsets.only(top: i == 0 ? 0 : (n.num('gap', 0, 100) ?? 10)),
+            child: Row(children: [
+              if (n.flag('numbers')) SizedBox(width: 24, child: Text('${i + 1}', style: sub)),
+              if (coverSize > 0)
+                SizedBox.square(
+                  dimension: coverSize,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(n.num('coverCorner', 0, 100) ?? 8),
+                    child: _CoverImage(path: song.artwork, fit: BoxFit.cover, palette: s.palette, ink: s.inkSoft()),
+                  ),
+                ),
+              if (coverSize > 0) const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(song.title, style: title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  if ((song.artist ?? '').isNotEmpty) Text(song.artist!, style: sub, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ]),
+              ),
+              if (n.flag('quality') && song.quality.isNotEmpty) Text(song.quality, style: sub.copyWith(fontFamily: 'monospace', fontSize: 11)),
+            ]),
+          ),
+      ],
+    );
+  }
+
+  // ------------------------------------------------ shaders and glass
+
+  Widget _shader(BuildContext context) {
+    final name = n.str('shader') ?? n.str('src');
+    final fallbackColor = s.color(n['fallback']) ?? s.palette.dark;
+    final fallback = ColoredBox(color: fallbackColor);
+    final source = name == null ? null : s.files.text(name, PlayerLimits.maxShaderBytes);
+    if (source == null) return fallback;
+    final own = n['uniforms'];
+    final images = <String, String?>{'cover': s.live.snap.song?.artwork};
+    final rawImages = n['images'];
+    if (rawImages is Map) {
+      rawImages.forEach((k, v) {
+        final str = v?.toString() ?? '';
+        images[k.toString()] = str == '{cover}' ? s.live.snap.song?.artwork : str == '{nextCover}' ? s.live.snap.upcoming.firstOrNull?.artwork : s.files.path(str);
+      });
+    }
+    final live = s.live;
+    return ShaderView(
+      source: source,
+      live: live,
+      images: images,
+      fallback: fallback,
+      showErrors: s.dev,
+      uniforms: (declared) {
+        final out = builtinUniforms(live, s.token);
+        if (own is Map) {
+          own.forEach((k, v) {
+            if (!declared.contains(k)) return;
+            try {
+              final val = uniformValue(v, live.lookup, s.color);
+              if (val != null) out[k.toString()] = val;
+            } on FormatException {
+              // Reported when the player loads.
+            }
+          });
+        }
+        return out;
+      },
+    );
+  }
+
+  Widget _blur(BuildContext context) {
+    final r = n.num('blur', 0, 120) ?? 24;
+    final tint = s.color(n['tint']) ?? const Color(0x00000000);
+    final radius = _radius();
+    return ClipRRect(
+      borderRadius: radius ?? BorderRadius.zero,
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: r / 2, sigmaY: r / 2),
+        child: ColoredBox(color: tint, child: const SizedBox.expand()),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- parts
+
+/// Built-in icon names for `icon` blocks and buttons.
+IconData? iconNamed(String? name) => switch (name) {
+      'play' => Icons.play_arrow_rounded,
+      'pause' => Icons.pause_rounded,
+      'next' => Icons.skip_next_rounded,
+      'previous' => Icons.skip_previous_rounded,
+      'shuffle' => Icons.shuffle_rounded,
+      'repeat' => Icons.repeat_rounded,
+      'repeatOne' => Icons.repeat_one_rounded,
+      'like' => Icons.favorite_border_rounded,
+      'liked' => Icons.favorite_rounded,
+      'lyrics' => Icons.lyrics_outlined,
+      'queue' => Icons.queue_music_rounded,
+      'more' => Icons.more_horiz_rounded,
+      'moreVert' => Icons.more_vert_rounded,
+      'close' || 'down' => Icons.keyboard_arrow_down_rounded,
+      'up' => Icons.keyboard_arrow_up_rounded,
+      'back' => Icons.arrow_back_rounded,
+      'tune' => Icons.tune_rounded,
+      'cast' => Icons.cast_rounded,
+      'speaker' => Icons.speaker_rounded,
+      'headphones' => Icons.headphones_rounded,
+      'usb' => Icons.usb_rounded,
+      'bluetooth' => Icons.bluetooth_rounded,
+      'volume' => Icons.volume_up_rounded,
+      'hd' => Icons.hd_rounded,
+      'equalizer' => Icons.equalizer_rounded,
+      'wave' => Icons.graphic_eq_rounded,
+      'album' => Icons.album_rounded,
+      'artist' => Icons.person_rounded,
+      'timer' => Icons.timer_outlined,
+      'search' => Icons.search_rounded,
+      'menu' => Icons.menu_rounded,
+      'settings' => Icons.settings_rounded,
+      'share' => Icons.ios_share_rounded,
+      'star' => Icons.star_rounded,
+      'bolt' => Icons.bolt_rounded,
+      'check' => Icons.check_rounded,
+      'forward10' => Icons.forward_10_rounded,
+      'replay10' => Icons.replay_10_rounded,
+      'music' => Icons.music_note_rounded,
+      'radio' => Icons.radio_rounded,
+      'vinyl' => Icons.album_outlined,
+      _ => null,
+    };
+
+class _MiniButton extends StatelessWidget {
+  final IconData icon;
+  final double size;
+  final Color color;
+  final Color? background;
+  final bool dim;
+  final String label;
+  final VoidCallback onTap;
+  const _MiniButton({required this.icon, required this.size, required this.color, this.background, this.dim = false, required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: label,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: Ink(
+              width: math.max(size, 44),
+              height: math.max(size, 44),
+              decoration: BoxDecoration(color: background, shape: BoxShape.circle),
+              child: Icon(icon, size: size * 0.5, color: dim ? color.withValues(alpha: color.a * 0.45) : color),
+            ),
+          ),
+        ),
+      );
+}
+
+class _CoverImage extends StatelessWidget {
+  final String? path;
+  final BoxFit fit;
+  final CoverPalette palette;
+  final Color ink;
+  const _CoverImage({required this.path, required this.fit, required this.palette, required this.ink});
+
+  @override
+  Widget build(BuildContext context) {
+    final placeholder = DecoratedBox(
+      decoration: BoxDecoration(gradient: LinearGradient(colors: [palette.light, palette.dark], begin: Alignment.topLeft, end: Alignment.bottomRight)),
+      child: Center(child: Icon(Icons.music_note_rounded, color: ink, size: 40)),
+    );
+    final p = path;
+    if (p == null) return placeholder;
+    return LayoutBuilder(builder: (context, c) {
+      final px = ((c.maxWidth.isFinite ? c.maxWidth : 600) * MediaQuery.devicePixelRatioOf(context)).clamp(64, 1600).round();
+      return Image.file(File(p), fit: fit, cacheWidth: px, gaplessPlayback: true, width: double.infinity, height: double.infinity, errorBuilder: (_, _, _) => placeholder);
+    });
+  }
+}
+
+class _PathPainter extends CustomPainter {
+  final Path path;
+  final Rect box;
+  final Color? fill;
+  final double? stroke;
+  final Color strokeColor;
+  _PathPainter(this.path, this.box, this.fill, this.stroke, this.strokeColor);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / box.width, size.height / box.height);
+    canvas.translate(-box.left, -box.top);
+    if (fill != null) canvas.drawPath(path, Paint()..color = fill!);
+    if (stroke != null) {
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = strokeColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke! * box.width / math.max(size.width, 0.01)
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_PathPainter old) => old.path != path || old.fill != fill || old.stroke != stroke || old.strokeColor != strokeColor;
+}
+
+/// `time` blocks: rebuild only when the shown second changes.
+class _TimeText extends StatefulWidget {
+  final PNode n;
+  final PScope s;
+  final TextStyle style;
+  const _TimeText({required this.n, required this.s, required this.style});
+  @override
+  State<_TimeText> createState() => _TimeTextState();
+}
+
+class _TimeTextState extends State<_TimeText> {
+  String _text = '';
+
+  String _now() {
+    final c = widget.s.live.clocks;
+    return switch (widget.n.str('show')) {
+      'remaining' => '-${PlayerLive.clock(math.max(0, c.durationMs - c.positionMs))}',
+      'length' || 'duration' => PlayerLive.clock(c.durationMs),
+      'both' => '${PlayerLive.clock(c.positionMs)} / ${PlayerLive.clock(c.durationMs)}',
+      _ => PlayerLive.clock(c.positionMs),
+    };
+  }
+
+  void _tick() {
+    final t = _now();
+    if (t != _text) setState(() => _text = t);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _text = _now();
+    widget.s.live.frame.addListener(_tick);
+  }
+
+  @override
+  void didUpdateWidget(_TimeText old) {
+    super.didUpdateWidget(old);
+    if (old.s.live != widget.s.live) {
+      old.s.live.frame.removeListener(_tick);
+      widget.s.live.frame.addListener(_tick);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.s.live.frame.removeListener(_tick);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Text(
+        _text,
+        style: widget.style.copyWith(fontFeatures: const [ui.FontFeature.tabularFigures()]),
+        maxLines: 1,
+        textAlign: _textAlign(widget.n.str('textAlign')),
+      );
+}
+
+/// Long words that scroll sideways when they don't fit.
+class _Marquee extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+  final PlayerLive live;
+  const _Marquee({required this.text, required this.style, required this.live});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      final tp = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr, maxLines: 1)..layout();
+      final width = tp.width;
+      final height = tp.height;
+      tp.dispose();
+      if (!c.maxWidth.isFinite || width <= c.maxWidth) return Text(text, style: style, maxLines: 1);
+      const gap = 48.0;
+      return ClipRect(
+        child: SizedBox(
+          height: height,
+          width: c.maxWidth,
+          child: AnimatedBuilder(
+            animation: live.frame,
+            builder: (_, _) {
+              // 30 px/s with a 2 s pause at the start of each lap.
+              final lap = (width + gap) / 30 + 2;
+              final t = live.clocks.time % lap;
+              final x = t < 2 ? 0.0 : -(t - 2) * 30;
+              return Stack(clipBehavior: Clip.none, children: [
+                Positioned(left: x, child: Text(text, style: style, maxLines: 1, softWrap: false)),
+                Positioned(left: x + width + gap, child: Text(text, style: style, maxLines: 1, softWrap: false)),
+              ]);
+            },
+          ),
+        ),
+      );
+    });
+  }
+}
+
+class _ProgressBar extends StatefulWidget {
+  final PNode n;
+  final PScope s;
+  const _ProgressBar({required this.n, required this.s});
+  @override
+  State<_ProgressBar> createState() => _ProgressBarState();
+}
+
+class _ProgressBarState extends State<_ProgressBar> {
+  double? _drag;
+
+  void _seek(double f) => widget.s.live.run('seek:${f.clamp(0.0, 1.0)}');
+
+  @override
+  Widget build(BuildContext context) {
+    final n = widget.n, s = widget.s;
+    final style = n.str('style') ?? 'line';
+    final thick = n.num('thickness', 1, 60) ?? switch (style) { 'thick' => 6.0, 'pill' => 14.0, 'wave' => 3.0, _ => 4.0 };
+    final color = s.color(n['color']) ?? s.ink();
+    final track = s.color(n['track']) ?? color.withValues(alpha: 0.22);
+    final seekable = n.flag('seek', true);
+    final times = n.flag('times');
+    final bar = SizedBox(
+      height: math.max(thick + 16, style == 'wave' ? 28 : 24),
+      child: LayoutBuilder(builder: (context, c) {
+        double frac(Offset o) => (o.dx / math.max(c.maxWidth, 1)).clamp(0.0, 1.0);
+        Widget paint = CustomPaint(
+          size: Size(c.maxWidth, double.infinity),
+          painter: _ProgressPainter(
+            live: s.live,
+            drag: () => _drag,
+            style: style,
+            thick: thick,
+            color: color,
+            track: track,
+            thumb: n.flag('thumb', style == 'line'),
+            thumbColor: s.color(n['thumbColor']) ?? color,
+          ),
+        );
+        if (!seekable) return paint;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: (d) => _seek(frac(d.localPosition)),
+          onHorizontalDragStart: (d) => setState(() => _drag = frac(d.localPosition)),
+          onHorizontalDragUpdate: (d) => setState(() => _drag = frac(d.localPosition)),
+          onHorizontalDragEnd: (_) {
+            final d = _drag;
+            setState(() => _drag = null);
+            if (d != null) _seek(d);
+          },
+          onHorizontalDragCancel: () => setState(() => _drag = null),
+          child: paint,
+        );
+      }),
+    );
+    if (!times) return bar;
+    final ts = TextStyle(fontSize: n.num('timeSize', 6, 40) ?? 11, color: s.color(n['timeColor']) ?? s.inkSoft(), fontFamily: s.font(n.str('timeFont')) ?? 'monospace');
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      bar,
+      Row(children: [
+        _TimeText(n: PNode('time', const {}, const [], ''), s: s, style: ts),
+        const Spacer(),
+        _TimeText(n: PNode('time', {'show': n.str('right') ?? 'length'}, const [], ''), s: s, style: ts),
+      ]),
+    ]);
+  }
+}
+
+class _ProgressPainter extends CustomPainter {
+  final PlayerLive live;
+  final double? Function() drag;
+  final String style;
+  final double thick;
+  final Color color, track, thumbColor;
+  final bool thumb;
+  _ProgressPainter({required this.live, required this.drag, required this.style, required this.thick, required this.color, required this.track, required this.thumb, required this.thumbColor})
+      : super(repaint: live.frame);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final f = drag() ?? live.clocks.progress;
+    final y = size.height / 2;
+    final r = Radius.circular(thick / 2);
+    if (style == 'wave') {
+      // A sine line that ripples with the music up to the playhead.
+      final played = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = thick
+        ..strokeCap = StrokeCap.round;
+      final amp = 3 + live.clocks.level * 5;
+      final p = Path()..moveTo(0, y);
+      final end = size.width * f;
+      for (double x = 0; x <= end; x += 2) {
+        p.lineTo(x, y + math.sin(x / 7 - live.clocks.time * 5) * amp);
+      }
+      canvas.drawLine(Offset(end, y), Offset(size.width, y), Paint()
+        ..color = track
+        ..strokeWidth = thick
+        ..strokeCap = StrokeCap.round);
+      canvas.drawPath(p, played);
+    } else {
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(0, y - thick / 2, size.width, thick), r), Paint()..color = track);
+      if (f > 0) canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(0, y - thick / 2, size.width * f, thick), r), Paint()..color = color);
+    }
+    if (thumb) canvas.drawCircle(Offset(size.width * f, y), math.max(thick, 6) * (drag() != null ? 1.4 : 1), Paint()..color = thumbColor);
+  }
+
+  @override
+  bool shouldRepaint(_ProgressPainter old) => true;
+}
+
+class _MeterPainter extends CustomPainter {
+  final PlayerLive live;
+  final String style, channel;
+  final Color color, hot, track, ink;
+  final double floorDb;
+  final bool useRms, showScale;
+  _MeterPainter({
+    required this.live,
+    required this.style,
+    required this.channel,
+    required this.color,
+    required this.hot,
+    required this.track,
+    required this.ink,
+    required this.floorDb,
+    required this.useRms,
+    required this.showScale,
+  }) : super(repaint: live.frame);
+
+  double _db(double v) => v <= 0.0000316 ? -90 : 20 * math.log(v) / math.ln10;
+  double _norm(double v) => ((_db(v) - floorDb) / -floorDb).clamp(0.0, 1.0);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = live.clocks;
+    final chans = switch (channel) {
+      'left' => [(c.rmsL, c.peakL, c.holdL, 'L')],
+      'right' => [(c.rmsR, c.peakR, c.holdR, 'R')],
+      'mono' => [((c.rmsL + c.rmsR) / 2, math.max(c.peakL, c.peakR), math.max(c.holdL, c.holdR), 'M')],
+      _ => [(c.rmsL, c.peakL, c.holdL, 'L'), (c.rmsR, c.peakR, c.holdR, 'R')],
+    };
+    if (style == 'vu') {
+      _vu(canvas, size, chans);
+      return;
+    }
+    final gap = 4.0;
+    final h = (size.height - gap * (chans.length - 1)) / chans.length;
+    for (final (i, ch) in chans.indexed) {
+      final top = i * (h + gap);
+      final v = _norm(useRms ? ch.$1 : ch.$2);
+      final hold = _norm(ch.$3);
+      final rect = Rect.fromLTWH(0, top, size.width, h);
+      canvas.drawRRect(RRect.fromRectAndRadius(rect, Radius.circular(h / 2)), Paint()..color = track);
+      if (style == 'segments') {
+        const n = 30;
+        final w = size.width / n;
+        for (var k = 0; k < n; k++) {
+          final at = (k + 1) / n;
+          if (at > v) break;
+          final db = floorDb * (1 - at);
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(Rect.fromLTWH(k * w + 1, top, w - 2, h), const Radius.circular(1.5)),
+            Paint()..color = db > -3 ? hot : color,
+          );
+        }
+      } else {
+        final hotAt = ((-3 - floorDb) / -floorDb).clamp(0.0, 1.0);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromLTWH(0, top, size.width * v, h), Radius.circular(h / 2)),
+          Paint()
+            ..shader = LinearGradient(colors: [color, color, hot], stops: [0, hotAt, math.min(1, hotAt + 0.02)]).createShader(rect),
+        );
+      }
+      if (hold > 0.01) {
+        canvas.drawRect(Rect.fromLTWH(size.width * hold - 2, top, 2, h), Paint()..color = _db(ch.$3) > -1 ? hot : ink);
+      }
+    }
+  }
+
+  void _vu(Canvas canvas, Size size, List<(double, double, double, String)> chans) {
+    final gap = 10.0;
+    final w = (size.width - gap * (chans.length - 1)) / chans.length;
+    for (final (i, ch) in chans.indexed) {
+      final box = Rect.fromLTWH(i * (w + gap), 0, w, size.height);
+      final pivot = Offset(box.center.dx, box.bottom - 14);
+      final len = math.min(box.height - 30, w * 0.75);
+      // Classic VU: -20 to +3 VU, 0 VU at -18 dBFS RMS.
+      double angleFor(double vu) => (-50 + (vu + 20) / 23 * 100) * math.pi / 180;
+      if (showScale) {
+        final tp = TextPainter(textDirection: TextDirection.ltr);
+        for (final mark in const [-20, -10, -5, -3, 0, 3]) {
+          final a = angleFor(mark.toDouble());
+          final dir = Offset(math.sin(a), -math.cos(a));
+          canvas.drawLine(pivot + dir * (len - 8), pivot + dir * len, Paint()
+            ..color = mark > 0 ? hot : ink
+            ..strokeWidth = 1.2);
+          tp.text = TextSpan(text: mark > 0 ? '+$mark' : '$mark', style: TextStyle(fontSize: 9, color: mark > 0 ? hot : ink, fontFamily: 'monospace'));
+          tp.layout();
+          tp.paint(canvas, pivot + dir * (len + 8) - Offset(tp.width / 2, tp.height / 2));
+        }
+        tp.text = TextSpan(text: ch.$4, style: TextStyle(fontSize: 10, color: ink, fontFamily: 'monospace'));
+        tp.layout();
+        tp.paint(canvas, Offset(box.left + 8, box.bottom - tp.height - 4));
+        tp.dispose();
+      }
+      final vu = (_db(ch.$1) + 18).clamp(-22.0, 4.0);
+      final a = angleFor(vu);
+      final dir = Offset(math.sin(a), -math.cos(a));
+      canvas.drawLine(pivot, pivot + dir * len, Paint()
+        ..color = color
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round);
+      canvas.drawCircle(pivot, 6, Paint()..color = track.withValues(alpha: 1));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MeterPainter old) => true;
+}
+
+class _SpectrumPainter extends CustomPainter {
+  final PlayerLive live;
+  final String style;
+  final int count;
+  final Color color;
+  final Color? color2;
+  final double fill, gain;
+  final bool round;
+  _SpectrumPainter({required this.live, required this.style, required this.count, required this.color, this.color2, required this.fill, required this.round, required this.gain})
+      : super(repaint: live.frame);
+
+  /// The level of bar [i]: the three bands spread across the bars, with a
+  /// gentle per-bar wobble so they don't move as one block.
+  double amp(int i) {
+    final c = live.clocks;
+    final f = count > 1 ? i / (count - 1) : 0.0;
+    final band = f < 0.5 ? c.bass + (c.mid - c.bass) * f * 2 : c.mid + (c.treble - c.mid) * (f - 0.5) * 2;
+    final wobble = 0.7 + 0.3 * math.sin(c.time * (2.3 + i * 0.37) + i * 1.7);
+    final quiet = live.snap.playing ? 0.04 : 0.02;
+    return (quiet + band * wobble * 1.1 * gain).clamp(0.02, 1.0);
+  }
+
+  Color _col(int i) => color2 == null ? color : Color.lerp(color, color2, count > 1 ? i / (count - 1) : 0)!;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final slot = w / count;
+    final bw = slot * fill;
+    final rad = round ? Radius.circular(bw / 2) : Radius.zero;
+    switch (style) {
+      case 'mirror':
+        for (var i = 0; i < count; i++) {
+          final bh = amp(i) * h;
+          canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(i * slot + (slot - bw) / 2, (h - bh) / 2, bw, bh), rad), Paint()..color = _col(i));
+        }
+      case 'dots':
+        for (var i = 0; i < count; i++) {
+          canvas.drawCircle(Offset(i * slot + slot / 2, h - amp(i) * (h - bw) - bw / 2), bw / 2, Paint()..color = _col(i));
+        }
+      case 'wave' || 'line':
+        final p = Path();
+        double px = 0, py = h / 2;
+        for (var i = 0; i < count; i++) {
+          final x = count > 1 ? i * w / (count - 1) : 0.0;
+          final y = style == 'line' ? h - amp(i) * h : h / 2 - (amp(i) - 0.04) * h / 2 * (i.isEven ? 1 : -1);
+          if (i == 0) {
+            p.moveTo(x, y);
+          } else {
+            p.cubicTo((px + x) / 2, py, (px + x) / 2, y, x, y);
+          }
+          px = x;
+          py = y;
+        }
+        canvas.drawPath(p, Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5
+          ..strokeCap = StrokeCap.round);
+      case 'ring':
+        final r0 = math.min(w, h) * 0.32;
+        final center = Offset(w / 2, h / 2);
+        final stroke = math.max(1.0, 2 * math.pi * r0 / count * fill);
+        for (var i = 0; i < count; i++) {
+          final a = 2 * math.pi * i / count - math.pi / 2;
+          final len = amp(i) * math.min(w, h) * 0.18;
+          final dir = Offset(math.cos(a), math.sin(a));
+          canvas.drawLine(center + dir * r0, center + dir * (r0 + len), Paint()
+            ..color = _col(i)
+            ..strokeWidth = stroke
+            ..strokeCap = round ? StrokeCap.round : StrokeCap.butt);
+        }
+      default:
+        for (var i = 0; i < count; i++) {
+          final bh = amp(i) * h;
+          canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(i * slot + (slot - bw) / 2, h - bh, bw, bh), rad), Paint()..color = _col(i));
+        }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SpectrumPainter old) => true;
+}

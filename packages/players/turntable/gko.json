@@ -1,0 +1,13 @@
+{
+  "gko": 1,
+  "id": "app.gecko.player-turntable",
+  "name": "Turntable",
+  "version": "1.0.0",
+  "api": "gko:host@0.1",
+  "description": "A record that spins while it plays, a tonearm that lifts when you pause, and warm meters.",
+  "capabilities": [
+    "ui.player"
+  ],
+  "player": "player.json",
+  "author": "Gecko"
+}

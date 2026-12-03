@@ -5,6 +5,7 @@
 
 import 'api/core.dart';
 import 'api/library.dart';
+import 'api/store.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -71,7 +72,7 @@ class GeckoCore
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 11619673;
+  int get rustContentHash => -847137786;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -83,6 +84,8 @@ class GeckoCore
 }
 
 abstract class GeckoCoreApi extends BaseApi {
+  AudioLevels crateApiCoreAudioLevels();
+
   Stream<String> crateApiCoreCoreEvents();
 
   Future<CoreStatus> crateApiCoreCoreStatus();
@@ -96,6 +99,8 @@ abstract class GeckoCoreApi extends BaseApi {
     required BigInt offset,
     required BigInt limit,
   });
+
+  Future<NowPlaying> crateApiLibraryLibraryNowPlaying({required int ahead});
 
   Future<void> crateApiLibraryLibraryPlay({
     required String nodeId,
@@ -148,6 +153,17 @@ abstract class GeckoCoreApi extends BaseApi {
 
   Future<CoreStatus> crateApiCoreStartCore({required String dataDir});
 
+  Future<StorePackage> crateApiStoreStoreInstall({
+    required String file,
+    required String trustedKeys,
+  });
+
+  Future<List<StorePackage>> crateApiStoreStoreInstalled({
+    required String trustedKeys,
+  });
+
+  Future<void> crateApiStoreStoreRemove({required String id});
+
   Future<void> crateApiCoreTick({required BigInt elapsedMs});
 
   Future<void> crateApiCoreToggle();
@@ -163,6 +179,28 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   });
 
   @override
+  AudioLevels crateApiCoreAudioLevels() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_audio_levels,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiCoreAudioLevelsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreAudioLevelsConstMeta =>
+      const TaskConstMeta(debugName: "audio_levels", argNames: []);
+
+  @override
   Stream<String> crateApiCoreCoreEvents() {
     final sink = RustStreamSink<String>();
     unawaited(
@@ -174,7 +212,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 1,
+              funcId: 2,
               port: port_,
             );
           },
@@ -203,7 +241,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 2,
+            funcId: 3,
             port: port_,
           );
         },
@@ -230,7 +268,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 3,
+            funcId: 4,
             port: port_,
           );
         },
@@ -257,7 +295,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 5,
             port: port_,
           );
         },
@@ -291,7 +329,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 6,
             port: port_,
           );
         },
@@ -313,6 +351,37 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
       );
 
   @override
+  Future<NowPlaying> crateApiLibraryLibraryNowPlaying({required int ahead}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_32(ahead, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_now_playing,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiLibraryLibraryNowPlayingConstMeta,
+        argValues: [ahead],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiLibraryLibraryNowPlayingConstMeta =>
+      const TaskConstMeta(
+        debugName: "library_now_playing",
+        argNames: ["ahead"],
+      );
+
+  @override
   Future<void> crateApiLibraryLibraryPlay({
     required String nodeId,
     required int start,
@@ -326,7 +395,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 8,
             port: port_,
           );
         },
@@ -362,7 +431,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 9,
             port: port_,
           );
         },
@@ -394,7 +463,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 8,
+            funcId: 10,
             port: port_,
           );
         },
@@ -430,7 +499,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 11,
             port: port_,
           );
         },
@@ -459,7 +528,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 12,
             port: port_,
           );
         },
@@ -486,7 +555,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 13,
             port: port_,
           );
         },
@@ -510,7 +579,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -535,7 +604,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 15,
             port: port_,
           );
         },
@@ -567,7 +636,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 16,
             port: port_,
           );
         },
@@ -597,7 +666,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 17,
             port: port_,
           );
         },
@@ -624,7 +693,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 18,
             port: port_,
           );
         },
@@ -652,7 +721,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 19,
             port: port_,
           );
         },
@@ -680,7 +749,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 20,
             port: port_,
           );
         },
@@ -708,7 +777,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 21,
             port: port_,
           );
         },
@@ -736,7 +805,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 22,
             port: port_,
           );
         },
@@ -764,7 +833,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 23,
             port: port_,
           );
         },
@@ -792,7 +861,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 22,
+            funcId: 24,
             port: port_,
           );
         },
@@ -811,6 +880,101 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
       const TaskConstMeta(debugName: "start_core", argNames: ["dataDir"]);
 
   @override
+  Future<StorePackage> crateApiStoreStoreInstall({
+    required String file,
+    required String trustedKeys,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(file, serializer);
+          sse_encode_String(trustedKeys, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 25,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_store_package,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiStoreStoreInstallConstMeta,
+        argValues: [file, trustedKeys],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStoreStoreInstallConstMeta => const TaskConstMeta(
+    debugName: "store_install",
+    argNames: ["file", "trustedKeys"],
+  );
+
+  @override
+  Future<List<StorePackage>> crateApiStoreStoreInstalled({
+    required String trustedKeys,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(trustedKeys, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 26,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_store_package,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiStoreStoreInstalledConstMeta,
+        argValues: [trustedKeys],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStoreStoreInstalledConstMeta =>
+      const TaskConstMeta(
+        debugName: "store_installed",
+        argNames: ["trustedKeys"],
+      );
+
+  @override
+  Future<void> crateApiStoreStoreRemove({required String id}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 27,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiStoreStoreRemoveConstMeta,
+        argValues: [id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStoreStoreRemoveConstMeta =>
+      const TaskConstMeta(debugName: "store_remove", argNames: ["id"]);
+
+  @override
   Future<void> crateApiCoreTick({required BigInt elapsedMs}) {
     return handler.executeNormal(
       NormalTask(
@@ -820,7 +984,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 23,
+            funcId: 28,
             port: port_,
           );
         },
@@ -847,7 +1011,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 29,
             port: port_,
           );
         },
@@ -884,9 +1048,33 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
+  AudioLevels dco_decode_audio_levels(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return AudioLevels(
+      peakLeft: dco_decode_f_32(arr[0]),
+      peakRight: dco_decode_f_32(arr[1]),
+      rmsLeft: dco_decode_f_32(arr[2]),
+      rmsRight: dco_decode_f_32(arr[3]),
+      bass: dco_decode_f_32(arr[4]),
+      mid: dco_decode_f_32(arr[5]),
+      treble: dco_decode_f_32(arr[6]),
+      seq: dco_decode_u_64(arr[7]),
+    );
+  }
+
+  @protected
   bool dco_decode_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as bool;
+  }
+
+  @protected
+  SongInfo dco_decode_box_autoadd_song_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_song_info(raw);
   }
 
   @protected
@@ -920,6 +1108,12 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
       shuffle: dco_decode_bool(arr[9]),
       repeat: dco_decode_String(arr[10]),
     );
+  }
+
+  @protected
+  double dco_decode_f_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as double;
   }
 
   @protected
@@ -972,9 +1166,40 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
+  List<SongInfo> dco_decode_list_song_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_song_info).toList();
+  }
+
+  @protected
+  List<StorePackage> dco_decode_list_store_package(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_store_package).toList();
+  }
+
+  @protected
+  NowPlaying dco_decode_now_playing(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return NowPlaying(
+      current: dco_decode_opt_box_autoadd_song_info(arr[0]),
+      previous: dco_decode_opt_box_autoadd_song_info(arr[1]),
+      upcoming: dco_decode_list_song_info(arr[2]),
+    );
+  }
+
+  @protected
   String? dco_decode_opt_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_String(raw);
+  }
+
+  @protected
+  SongInfo? dco_decode_opt_box_autoadd_song_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_song_info(raw);
   }
 
   @protected
@@ -1031,6 +1256,44 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
+  SongInfo dco_decode_song_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    return SongInfo(
+      id: dco_decode_String(arr[0]),
+      title: dco_decode_String(arr[1]),
+      artist: dco_decode_opt_String(arr[2]),
+      album: dco_decode_opt_String(arr[3]),
+      artwork: dco_decode_opt_String(arr[4]),
+      quality: dco_decode_String(arr[5]),
+      codec: dco_decode_opt_String(arr[6]),
+      sampleRate: dco_decode_opt_box_autoadd_u_32(arr[7]),
+      bitsPerSample: dco_decode_opt_box_autoadd_u_32(arr[8]),
+      dsdRate: dco_decode_opt_box_autoadd_u_32(arr[9]),
+      durationMs: dco_decode_opt_box_autoadd_u_64(arr[10]),
+    );
+  }
+
+  @protected
+  StorePackage dco_decode_store_package(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return StorePackage(
+      id: dco_decode_String(arr[0]),
+      name: dco_decode_String(arr[1]),
+      version: dco_decode_String(arr[2]),
+      description: dco_decode_String(arr[3]),
+      capabilities: dco_decode_list_String(arr[4]),
+      dir: dco_decode_String(arr[5]),
+      signer: dco_decode_String(arr[6]),
+    );
+  }
+
+  @protected
   int dco_decode_u_16(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
@@ -1083,9 +1346,38 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
+  AudioLevels sse_decode_audio_levels(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_peakLeft = sse_decode_f_32(deserializer);
+    var var_peakRight = sse_decode_f_32(deserializer);
+    var var_rmsLeft = sse_decode_f_32(deserializer);
+    var var_rmsRight = sse_decode_f_32(deserializer);
+    var var_bass = sse_decode_f_32(deserializer);
+    var var_mid = sse_decode_f_32(deserializer);
+    var var_treble = sse_decode_f_32(deserializer);
+    var var_seq = sse_decode_u_64(deserializer);
+    return AudioLevels(
+      peakLeft: var_peakLeft,
+      peakRight: var_peakRight,
+      rmsLeft: var_rmsLeft,
+      rmsRight: var_rmsRight,
+      bass: var_bass,
+      mid: var_mid,
+      treble: var_treble,
+      seq: var_seq,
+    );
+  }
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint8() != 0;
+  }
+
+  @protected
+  SongInfo sse_decode_box_autoadd_song_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_song_info(deserializer));
   }
 
   @protected
@@ -1127,6 +1419,12 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
       shuffle: var_shuffle,
       repeat: var_repeat,
     );
+  }
+
+  @protected
+  double sse_decode_f_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getFloat32();
   }
 
   @protected
@@ -1197,11 +1495,61 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
+  List<SongInfo> sse_decode_list_song_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <SongInfo>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_song_info(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<StorePackage> sse_decode_list_store_package(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <StorePackage>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_store_package(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  NowPlaying sse_decode_now_playing(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_current = sse_decode_opt_box_autoadd_song_info(deserializer);
+    var var_previous = sse_decode_opt_box_autoadd_song_info(deserializer);
+    var var_upcoming = sse_decode_list_song_info(deserializer);
+    return NowPlaying(
+      current: var_current,
+      previous: var_previous,
+      upcoming: var_upcoming,
+    );
+  }
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  SongInfo? sse_decode_opt_box_autoadd_song_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_song_info(deserializer));
     } else {
       return null;
     }
@@ -1286,6 +1634,56 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
+  SongInfo sse_decode_song_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_title = sse_decode_String(deserializer);
+    var var_artist = sse_decode_opt_String(deserializer);
+    var var_album = sse_decode_opt_String(deserializer);
+    var var_artwork = sse_decode_opt_String(deserializer);
+    var var_quality = sse_decode_String(deserializer);
+    var var_codec = sse_decode_opt_String(deserializer);
+    var var_sampleRate = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_bitsPerSample = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_dsdRate = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_durationMs = sse_decode_opt_box_autoadd_u_64(deserializer);
+    return SongInfo(
+      id: var_id,
+      title: var_title,
+      artist: var_artist,
+      album: var_album,
+      artwork: var_artwork,
+      quality: var_quality,
+      codec: var_codec,
+      sampleRate: var_sampleRate,
+      bitsPerSample: var_bitsPerSample,
+      dsdRate: var_dsdRate,
+      durationMs: var_durationMs,
+    );
+  }
+
+  @protected
+  StorePackage sse_decode_store_package(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_version = sse_decode_String(deserializer);
+    var var_description = sse_decode_String(deserializer);
+    var var_capabilities = sse_decode_list_String(deserializer);
+    var var_dir = sse_decode_String(deserializer);
+    var var_signer = sse_decode_String(deserializer);
+    return StorePackage(
+      id: var_id,
+      name: var_name,
+      version: var_version,
+      description: var_description,
+      capabilities: var_capabilities,
+      dir: var_dir,
+      signer: var_signer,
+    );
+  }
+
+  @protected
   int sse_decode_u_16(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint16();
@@ -1353,9 +1751,31 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
+  void sse_encode_audio_levels(AudioLevels self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_f_32(self.peakLeft, serializer);
+    sse_encode_f_32(self.peakRight, serializer);
+    sse_encode_f_32(self.rmsLeft, serializer);
+    sse_encode_f_32(self.rmsRight, serializer);
+    sse_encode_f_32(self.bass, serializer);
+    sse_encode_f_32(self.mid, serializer);
+    sse_encode_f_32(self.treble, serializer);
+    sse_encode_u_64(self.seq, serializer);
+  }
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putUint8(self ? 1 : 0);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_song_info(
+    SongInfo self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_song_info(self, serializer);
   }
 
   @protected
@@ -1384,6 +1804,12 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
     sse_encode_opt_box_autoadd_u_64(self.durationMs, serializer);
     sse_encode_bool(self.shuffle, serializer);
     sse_encode_String(self.repeat, serializer);
+  }
+
+  @protected
+  void sse_encode_f_32(double self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putFloat32(self);
   }
 
   @protected
@@ -1439,12 +1865,57 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
+  void sse_encode_list_song_info(
+    List<SongInfo> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_song_info(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_store_package(
+    List<StorePackage> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_store_package(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_now_playing(NowPlaying self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_song_info(self.current, serializer);
+    sse_encode_opt_box_autoadd_song_info(self.previous, serializer);
+    sse_encode_list_song_info(self.upcoming, serializer);
+  }
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_String(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_song_info(
+    SongInfo? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_song_info(self, serializer);
     }
   }
 
@@ -1497,6 +1968,34 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
     sse_encode_u_64(self.files, serializer);
     sse_encode_u_64(self.errors, serializer);
     sse_encode_u_64(self.tracks, serializer);
+  }
+
+  @protected
+  void sse_encode_song_info(SongInfo self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.title, serializer);
+    sse_encode_opt_String(self.artist, serializer);
+    sse_encode_opt_String(self.album, serializer);
+    sse_encode_opt_String(self.artwork, serializer);
+    sse_encode_String(self.quality, serializer);
+    sse_encode_opt_String(self.codec, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.sampleRate, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.bitsPerSample, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.dsdRate, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.durationMs, serializer);
+  }
+
+  @protected
+  void sse_encode_store_package(StorePackage self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.version, serializer);
+    sse_encode_String(self.description, serializer);
+    sse_encode_list_String(self.capabilities, serializer);
+    sse_encode_String(self.dir, serializer);
+    sse_encode_String(self.signer, serializer);
   }
 
   @protected

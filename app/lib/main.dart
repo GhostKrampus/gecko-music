@@ -8,6 +8,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'library_screen.dart';
+import 'player/screen.dart';
+import 'shell/android_auto_card.dart';
+import 'store/store_screen.dart';
 import 'src/rust/api/core.dart' as core;
 import 'src/rust/frb_generated.dart';
 
@@ -214,20 +217,31 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
     final text = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Gecko · phase 3'),
+        title: const Text('Gecko · players'),
         actions: [
           TextButton.icon(
             icon: const Icon(Icons.library_music_outlined),
             label: const Text('Library'),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => LibraryScreen(stagePackage: _stageAssets, officialKey: spikeKey),
+              builder: (_) => const LibraryScreen(),
             )),
+          ),
+          TextButton.icon(
+            icon: const Icon(Icons.storefront_outlined),
+            label: const Text('Store'),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StoreScreen())),
+          ),
+          TextButton.icon(
+            icon: const Icon(Icons.graphic_eq),
+            label: const Text('Players'),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PlayerPicker())),
           ),
         ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          const AndroidAutoCard(),
           Text(core.ping(), style: text.titleMedium),
           const SizedBox(height: 8),
           if (s != null) ...[

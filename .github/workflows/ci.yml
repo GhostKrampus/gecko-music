@@ -78,9 +78,34 @@ jobs:
           scripts/build-native.sh release
       - name: Build hello-dex (Android code spike)
         run: scripts/build-dex.sh
+      - name: Package signing key
+        id: keys
+        env:
+          GKO_SIGNING_KEY: ${{ secrets.GKO_SIGNING_KEY }}
+        run: |
+          KEY="$RUNNER_TEMP/gko-signing.key"
+          if [ -n "$GKO_SIGNING_KEY" ]; then
+            printf '%s' "$GKO_SIGNING_KEY" > "$KEY"
+            echo "stable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::GKO_SIGNING_KEY is not set; packages are signed with a one-off key and only install on the APK from this same run"
+            cargo run -q -p gko-cli -- keygen "$KEY" > /dev/null
+            echo "stable=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "file=$KEY" >> "$GITHUB_OUTPUT"
+          echo "public=$(cargo run -q -p gko-cli -- pubkey "$KEY")" >> "$GITHUB_OUTPUT"
       - name: Sign the spike packages
         id: spike
+        env:
+          SPIKE_KEY_FILE: ${{ steps.keys.outputs.file }}
         run: echo "key=$(scripts/sign-spike.sh)" >> "$GITHUB_OUTPUT"
+      - name: Build the official .gko packages
+        run: scripts/build-packages.sh "$RUNNER_TEMP/store/packages" "${{ steps.keys.outputs.file }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gko-packages
+          path: ${{ runner.temp }}/store/packages
+          retention-days: 30
       - name: Release keystore (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -103,11 +128,15 @@ jobs:
           # Maven Central sometimes rate-limits CI (HTTP 429), so retry with a pause.
           for attempt in 1 2 3; do
             flutter build apk --release --target-platform android-arm64 \
-              --dart-define=GKO_SPIKE_KEY=${{ steps.spike.outputs.key }} && break
+              --dart-define=GKO_SPIKE_KEY=${{ steps.spike.outputs.key }} \
+              --dart-define=GKO_OFFICIAL_KEY=${{ steps.keys.outputs.public }} && break
             [ "$attempt" = 3 ] && exit 1
             echo "Build failed (attempt $attempt), retrying in 60s"; sleep 60
           done
           cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/gecko-${GITHUB_SHA::7}-arm64.apk"
+      - name: Shell unit tests (media ids, voice picks, state mapping)
+        working-directory: app/android
+        run: ./gradlew --no-daemon :app:testReleaseUnitTest
       - uses: actions/upload-artifact@v4
         with:
           name: gecko-arm64-apk
@@ -128,8 +157,13 @@ jobs:
             gh release create dev --prerelease --title "Gecko dev build" --notes "$NOTES" --target "$GITHUB_SHA"
           fi
           gh release upload dev "$RUNNER_TEMP/gecko-dev-arm64.apk" --clobber
+      - name: Publish packages (main only)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/publish-packages.sh "$RUNNER_TEMP/store" "${{ steps.keys.outputs.public }}"
       - name: Publish release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/gecko-*-arm64.apk --title "Gecko $GITHUB_REF_NAME" --generate-notes --prerelease
+        run: gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/gecko-*-arm64.apk "$RUNNER_TEMP"/store/packages/* --title "Gecko $GITHUB_REF_NAME" --generate-notes --prerelease

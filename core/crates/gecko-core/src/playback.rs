@@ -68,7 +68,8 @@ pub(crate) fn sync(p: &mut Player, link: &mut Link, engine: &AudioEngine) {
             let sought = p.seek_gen() != link.loaded_seek_gen;
             if moved || sought {
                 let token = link.token();
-                engine.load(token, uri, if moved { 0 } else { p.position_ms() });
+                // A new entry starts at 0 unless it was restored paused mid-track.
+                engine.load(token, uri, p.position_ms());
                 link.loaded = Some(Entry { uid, token });
                 link.loaded_seek_gen = p.seek_gen();
                 link.preloaded = None;
