@@ -13,6 +13,44 @@ use std::time::{Duration, Instant};
 use crate::decode::StreamSpec;
 use crate::render::Renderer;
 
+/// Sample format handed to the device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SampleFormat {
+    #[default]
+    F32,
+    /// 16-bit integers: used for bit-perfect output of 16-bit sources when
+    /// the device mixer has no float bit-perfect mode. Exact for them, since
+    /// 16-bit samples survive the trip through f32 unchanged.
+    I16,
+}
+
+impl SampleFormat {
+    pub fn name(self) -> &'static str {
+        match self {
+            SampleFormat::F32 => "float",
+            SampleFormat::I16 => "16-bit",
+        }
+    }
+}
+
+/// How the shell routes a stream, decided before each output opens.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RouteDecision {
+    /// "speaker", "wired", "bluetooth", "usb", ...
+    pub route: String,
+    /// The device mixer passes samples through untouched.
+    pub bit_perfect: bool,
+    /// Why not bit-perfect, in words for the output panel.
+    pub reason: Option<String>,
+    pub format: SampleFormat,
+}
+
+/// Implemented by the platform shell (Android: USB mixer attributes).
+pub trait RoutePolicy: Send + Sync {
+    /// Called on the engine thread right before a stream for `spec` opens.
+    fn prepare(&self, spec: StreamSpec) -> RouteDecision;
+}
+
 /// What the device actually opened with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutputInfo {
@@ -21,13 +59,24 @@ pub struct OutputInfo {
     pub channels: u16,
     /// Frames per device callback, if known.
     pub burst_frames: Option<u32>,
+    pub format: SampleFormat,
 }
 
 pub trait Output: Send {
-    /// Open a stream for `spec` and start calling `renderer`.
-    fn open(&mut self, spec: StreamSpec, renderer: Renderer) -> anyhow::Result<OutputInfo>;
+    /// Open a stream for `spec` in `format` and start calling `renderer`.
+    fn open(
+        &mut self,
+        spec: StreamSpec,
+        format: SampleFormat,
+        renderer: Renderer,
+    ) -> anyhow::Result<OutputInfo>;
     /// Stop the stream and drop the renderer.
     fn close(&mut self);
+}
+
+/// Exact inverse of the decoder's i16 -> f32 scaling, for tests and hosts.
+pub fn f32_to_i16(s: f32) -> i16 {
+    (s * 32768.0).round().clamp(-32768.0, 32767.0) as i16
 }
 
 /// The default output for this platform.
@@ -67,7 +116,12 @@ impl NullOutput {
 }
 
 impl Output for NullOutput {
-    fn open(&mut self, spec: StreamSpec, mut renderer: Renderer) -> anyhow::Result<OutputInfo> {
+    fn open(
+        &mut self,
+        spec: StreamSpec,
+        format: SampleFormat,
+        mut renderer: Renderer,
+    ) -> anyhow::Result<OutputInfo> {
         self.close();
         let stop = Arc::new(AtomicBool::new(false));
         self.stop = stop.clone();
@@ -95,6 +149,7 @@ impl Output for NullOutput {
             sample_rate: spec.sample_rate,
             channels: spec.channels,
             burst_frames: Some(frames as u32),
+            format,
         })
     }
 
@@ -119,9 +174,11 @@ pub mod aaudio {
         AudioStream, AudioStreamBuilder,
     };
 
-    use super::{Output, OutputInfo};
+    use super::{f32_to_i16, Output, OutputInfo, SampleFormat};
     use crate::decode::StreamSpec;
     use crate::render::Renderer;
+
+    const SCRATCH_FRAMES: usize = 1024;
 
     /// AAudio in shared (mixer) mode. The system resamples to the device
     /// rate if needed; phase 2 adds exclusive and USB bit-perfect paths.
@@ -134,22 +191,48 @@ pub mod aaudio {
     unsafe impl Send for AAudioOutput {}
 
     impl Output for AAudioOutput {
-        fn open(&mut self, spec: StreamSpec, mut renderer: Renderer) -> anyhow::Result<OutputInfo> {
+        fn open(
+            &mut self,
+            spec: StreamSpec,
+            format: SampleFormat,
+            mut renderer: Renderer,
+        ) -> anyhow::Result<OutputInfo> {
             self.close();
             let channels = spec.channels as usize;
+            // Scratch for integer output, allocated here, never in the callback.
+            let mut scratch = vec![0.0f32; SCRATCH_FRAMES * channels];
             let stream = AudioStreamBuilder::new()?
                 .direction(AudioDirection::Output)
-                .format(AudioFormat::PCM_Float)
+                .format(match format {
+                    SampleFormat::F32 => AudioFormat::PCM_Float,
+                    SampleFormat::I16 => AudioFormat::PCM_I16,
+                })
                 .channel_count(spec.channels as i32)
                 .sample_rate(spec.sample_rate as i32)
                 .sharing_mode(AudioSharingMode::Shared)
                 .performance_mode(AudioPerformanceMode::PowerSaving)
                 .data_callback(Box::new(move |_stream, data, num_frames| {
                     let len = num_frames.max(0) as usize * channels;
-                    // SAFETY: AAudio gives a buffer of num_frames frames in
-                    // the format we asked for (f32, `channels` channels).
-                    let out = unsafe { std::slice::from_raw_parts_mut(data as *mut f32, len) };
-                    renderer.render(out);
+                    match format {
+                        SampleFormat::F32 => {
+                            // SAFETY: AAudio gives num_frames frames of f32.
+                            let out =
+                                unsafe { std::slice::from_raw_parts_mut(data as *mut f32, len) };
+                            renderer.render(out);
+                        }
+                        SampleFormat::I16 => {
+                            // SAFETY: AAudio gives num_frames frames of i16.
+                            let out =
+                                unsafe { std::slice::from_raw_parts_mut(data as *mut i16, len) };
+                            for block in out.chunks_mut(scratch.len()) {
+                                let tmp = &mut scratch[..block.len()];
+                                renderer.render(tmp);
+                                for (o, s) in block.iter_mut().zip(tmp.iter()) {
+                                    *o = f32_to_i16(*s);
+                                }
+                            }
+                        }
+                    }
                     AudioCallbackResult::Continue
                 }))
                 .error_callback(Box::new(|_stream, err| {
@@ -158,10 +241,11 @@ pub mod aaudio {
                 .open_stream()?;
             stream.request_start()?;
             let info = OutputInfo {
-                backend: "aaudio-shared",
+                backend: "aaudio",
                 sample_rate: stream.sample_rate() as u32,
                 channels: stream.channel_count() as u16,
                 burst_frames: Some(stream.frames_per_burst() as u32),
+                format,
             };
             self.stream = Some(stream);
             Ok(info)

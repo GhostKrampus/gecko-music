@@ -36,6 +36,8 @@ pub enum DecodeError {
 pub struct StreamSpec {
     pub sample_rate: u32,
     pub channels: u16,
+    /// Bits per sample of the source (16, 24, 32), 0 if not known (lossy).
+    pub bits_per_sample: u16,
 }
 
 pub struct Decoder {
@@ -98,6 +100,7 @@ impl Decoder {
             spec: StreamSpec {
                 sample_rate,
                 channels,
+                bits_per_sample: params.bits_per_sample.unwrap_or(0) as u16,
             },
             total_frames,
             buf: None,
@@ -223,7 +226,8 @@ pub(crate) mod tests {
             d.spec(),
             StreamSpec {
                 sample_rate: 44_100,
-                channels: 2
+                channels: 2,
+                bits_per_sample: 16,
             }
         );
         assert_eq!(d.duration_ms(), Some(1000));

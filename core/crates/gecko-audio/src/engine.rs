@@ -15,7 +15,7 @@ use crossbeam_channel::{unbounded, Receiver, RecvTimeoutError, Sender};
 use parking_lot::Mutex;
 
 use crate::decode::{Decoder, StreamSpec};
-use crate::output::{Output, OutputInfo};
+use crate::output::{Output, OutputInfo, RouteDecision, RoutePolicy, SampleFormat};
 use crate::render::{self, Marker, RingWriter, Shared};
 
 /// Seconds of decoded audio held ahead of the device.
@@ -59,6 +59,16 @@ pub enum EngineEvent {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct OutputStatus {
     pub backend: String,
+    /// "speaker", "wired", "bluetooth", "usb", ... as the shell reports it.
+    pub route: String,
+    pub bit_perfect: bool,
+    /// Why the output is not bit-perfect, if it is not.
+    pub reason: Option<String>,
+    /// Sample format sent to the device ("float", "16-bit").
+    pub format: String,
+    /// The source's own format, for comparison.
+    pub source_rate: u32,
+    pub source_bits: u16,
     pub sample_rate: u32,
     pub channels: u16,
     pub burst_frames: Option<u32>,
@@ -79,10 +89,14 @@ enum Cmd {
     Play,
     Pause,
     Stop,
+    Reroute,
     Shutdown,
 }
 
+type SharedPolicy = Arc<Mutex<Option<Arc<dyn RoutePolicy>>>>;
+
 pub struct AudioEngine {
+    policy: SharedPolicy,
     tx: Sender<Cmd>,
     events: Receiver<EngineEvent>,
     status: Arc<Mutex<OutputStatus>>,
@@ -94,12 +108,15 @@ impl AudioEngine {
         let (tx, rx) = unbounded();
         let (etx, events) = unbounded();
         let status = Arc::new(Mutex::new(OutputStatus::default()));
+        let policy: SharedPolicy = Arc::new(Mutex::new(None));
         let st = status.clone();
+        let pol = policy.clone();
         let thread = std::thread::Builder::new()
             .name("gecko-audio-engine".into())
-            .spawn(move || EngineThread::new(output, rx, etx, st).run())
+            .spawn(move || EngineThread::new(output, rx, etx, st, pol).run())
             .expect("spawn audio engine thread");
         AudioEngine {
+            policy,
             tx,
             events,
             status,
@@ -133,12 +150,24 @@ impl AudioEngine {
         let _ = self.tx.send(Cmd::Stop);
     }
 
+    /// The output device changed (USB DAC plugged in, headphones): the next
+    /// load reopens the stream so the route policy can decide again.
+    pub fn reroute(&self) {
+        let _ = self.tx.send(Cmd::Reroute);
+    }
+
     pub fn events(&self) -> &Receiver<EngineEvent> {
         &self.events
     }
 
     pub fn status(&self) -> OutputStatus {
         self.status.lock().clone()
+    }
+
+    /// Let the platform shell pick the route and format before each stream
+    /// opens (bit-perfect USB on Android). Applies from the next open.
+    pub fn set_route_policy(&self, policy: Option<Arc<dyn RoutePolicy>>) {
+        *self.policy.lock() = policy;
     }
 }
 
@@ -161,6 +190,7 @@ struct EngineThread {
     rx: Receiver<Cmd>,
     events: Sender<EngineEvent>,
     status: Arc<Mutex<OutputStatus>>,
+    policy: SharedPolicy,
     shared: Arc<Shared>,
     writer: Option<RingWriter>,
     out_spec: Option<StreamSpec>,
@@ -188,12 +218,14 @@ impl EngineThread {
         rx: Receiver<Cmd>,
         events: Sender<EngineEvent>,
         status: Arc<Mutex<OutputStatus>>,
+        policy: SharedPolicy,
     ) -> Self {
         EngineThread {
             output,
             rx,
             events,
             status,
+            policy,
             shared: Arc::new(Shared::default()),
             writer: None,
             out_spec: None,
@@ -245,6 +277,7 @@ impl EngineThread {
                         self.shared.paused.store(true, Ordering::Release);
                     }
                     Cmd::Stop => self.stop(),
+                    Cmd::Reroute => self.out_spec = None,
                     Cmd::Shutdown => {
                         self.output.close();
                         return;
@@ -368,11 +401,35 @@ impl EngineThread {
         self.last_frames = 0;
         self.last_token = 0;
         self.reported_underruns = 0;
-        let info: OutputInfo = self.output.open(spec, renderer)?;
-        log::info!("audio output open: {info:?}");
+        let policy = self.policy.lock().clone();
+        let decision = match policy {
+            Some(p) => p.prepare(spec),
+            None => RouteDecision {
+                route: "default".into(),
+                bit_perfect: false,
+                reason: Some("no route policy (tests or desktop)".into()),
+                format: SampleFormat::F32,
+            },
+        };
+        let info: OutputInfo = self.output.open(spec, decision.format, renderer)?;
+        log::info!("audio output open: {info:?} route {decision:?}");
         {
             let mut st = self.status.lock();
             st.backend = info.backend.to_string();
+            st.route = decision.route;
+            // The device must also have opened at the source's own rate.
+            st.bit_perfect = decision.bit_perfect && info.sample_rate == spec.sample_rate;
+            st.reason = if decision.bit_perfect && !st.bit_perfect {
+                Some(format!(
+                    "device opened at {} Hz instead of {} Hz",
+                    info.sample_rate, spec.sample_rate
+                ))
+            } else {
+                decision.reason
+            };
+            st.format = info.format.name().to_string();
+            st.source_rate = spec.sample_rate;
+            st.source_bits = spec.bits_per_sample;
             st.sample_rate = info.sample_rate;
             st.channels = info.channels;
             st.burst_frames = info.burst_frames;

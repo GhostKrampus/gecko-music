@@ -8,7 +8,10 @@ use std::time::{Duration, Instant};
 
 use assert_no_alloc::AllocDisabler;
 use gecko_audio::render::Renderer;
-use gecko_audio::{AudioEngine, Decoder, EngineEvent, NullOutput, Output, OutputInfo, StreamSpec};
+use gecko_audio::{
+    AudioEngine, Decoder, EngineEvent, NullOutput, Output, OutputInfo, RouteDecision, RoutePolicy,
+    SampleFormat, StreamSpec,
+};
 use parking_lot::Mutex;
 
 #[global_allocator]
@@ -36,7 +39,12 @@ impl CaptureOutput {
 }
 
 impl Output for CaptureOutput {
-    fn open(&mut self, spec: StreamSpec, mut r: Renderer) -> anyhow::Result<OutputInfo> {
+    fn open(
+        &mut self,
+        spec: StreamSpec,
+        format: SampleFormat,
+        mut r: Renderer,
+    ) -> anyhow::Result<OutputInfo> {
         self.close();
         let stop = Arc::new(AtomicBool::new(false));
         self.stop = stop.clone();
@@ -54,6 +62,7 @@ impl Output for CaptureOutput {
             sample_rate: spec.sample_rate,
             channels: spec.channels,
             burst_frames: Some(512),
+            format,
         })
     }
     fn close(&mut self) {
@@ -220,4 +229,49 @@ fn missing_file_reports_error() {
         events.last(),
         Some(EngineEvent::Error { token: 9, .. })
     ));
+}
+
+struct UsbPolicy;
+
+impl RoutePolicy for UsbPolicy {
+    fn prepare(&self, spec: StreamSpec) -> RouteDecision {
+        RouteDecision {
+            route: "usb".into(),
+            bit_perfect: spec.sample_rate == 44_100,
+            reason: (spec.sample_rate != 44_100).then(|| "no mode at this rate".into()),
+            format: SampleFormat::I16,
+        }
+    }
+}
+
+#[test]
+fn route_policy_reaches_the_status() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = gecko_audio::testalbum::write_test_album(dir.path(), 1).unwrap();
+    let engine = AudioEngine::new(Box::new(NullOutput::with_speed(8.0)));
+    engine.set_route_policy(Some(std::sync::Arc::new(UsbPolicy)));
+    engine.load(1, files[0].to_str().unwrap(), 0);
+    collect_until(&engine, |e| matches!(e, EngineEvent::Started { .. }));
+    let s = engine.status();
+    assert_eq!(
+        (s.route.as_str(), s.bit_perfect, s.format.as_str()),
+        ("usb", true, "16-bit")
+    );
+    assert_eq!((s.source_rate, s.source_bits), (44_100, 16));
+
+    let hires = gecko_audio::testalbum::write_hires_tone(dir.path()).unwrap();
+    engine.load(2, hires.to_str().unwrap(), 0);
+    collect_until(&engine, |e| matches!(e, EngineEvent::Started { token: 2 }));
+    let s = engine.status();
+    assert!(!s.bit_perfect);
+    assert_eq!(s.reason.as_deref(), Some("no mode at this rate"));
+    assert_eq!(s.sample_rate, 96_000);
+}
+
+#[test]
+fn i16_round_trip_is_exact() {
+    for v in [i16::MIN, -12345, -1, 0, 1, 777, i16::MAX] {
+        let f = f32::from(v) / 32768.0;
+        assert_eq!(gecko_audio::output::f32_to_i16(f), v);
+    }
 }

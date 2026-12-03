@@ -17,4 +17,6 @@ pub mod testalbum;
 
 pub use decode::{DecodeError, Decoder, StreamSpec};
 pub use engine::{AudioEngine, EngineEvent, OutputStatus};
-pub use output::{platform_output, NullOutput, Output, OutputInfo};
+pub use output::{
+    platform_output, NullOutput, Output, OutputInfo, RouteDecision, RoutePolicy, SampleFormat,
+};

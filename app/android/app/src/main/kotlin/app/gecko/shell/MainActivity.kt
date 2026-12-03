@@ -1,5 +1,9 @@
 package app.gecko.shell
 
+import android.content.ComponentName
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -7,6 +11,21 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val packageThread = Executors.newSingleThreadExecutor()
+    private var controller: ListenableFuture<MediaController>? = null
+
+    override fun onStart() {
+        super.onStart()
+        // Connecting creates the playback service, which then keeps playback
+        // and its notification alive after the app leaves the screen.
+        val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
+        controller = MediaController.Builder(this, token).buildAsync()
+    }
+
+    override fun onStop() {
+        controller?.let { MediaController.releaseFuture(it) }
+        controller = null
+        super.onStop()
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

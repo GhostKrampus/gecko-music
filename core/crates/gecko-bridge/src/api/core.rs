@@ -123,9 +123,23 @@ pub fn tick(elapsed_ms: u64) -> anyhow::Result<()> {
     })?)
 }
 
+/// Play a 10 s 96 kHz tone: a USB DAC should show 96 kHz.
+pub fn play_hires_tone() -> anyhow::Result<()> {
+    let core = Core::get()?;
+    let path = gecko_audio::testalbum::write_hires_tone(&core.data_dir().join("test-album"))?;
+    let track = TrackRef::new("test:tone-96k", None).with_uri(path.to_string_lossy());
+    Ok(core.command(|p| p.set_queue(vec![track], 0))?)
+}
+
 /// What the audio output is doing.
 pub struct OutputInfo {
     pub backend: String,
+    pub route: String,
+    pub bit_perfect: bool,
+    pub reason: Option<String>,
+    pub format: String,
+    pub source_rate: u32,
+    pub source_bits: u32,
     pub sample_rate: u32,
     pub channels: u32,
     pub burst_frames: Option<u32>,
@@ -137,6 +151,12 @@ pub fn output_info() -> anyhow::Result<OutputInfo> {
     let s = Core::get()?.output_status();
     Ok(OutputInfo {
         backend: s.backend,
+        route: s.route,
+        bit_perfect: s.bit_perfect,
+        reason: s.reason,
+        format: s.format,
+        source_rate: s.source_rate,
+        source_bits: u32::from(s.source_bits),
         sample_rate: s.sample_rate,
         channels: u32::from(s.channels),
         burst_frames: s.burst_frames,

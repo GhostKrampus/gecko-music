@@ -549,6 +549,16 @@ impl Player {
         Ok(())
     }
 
+    /// Jump to the entry at `index` (play order) and play it.
+    pub fn play_index(&mut self, index: usize) -> Result<(), PlayerError> {
+        if index >= self.queue.len() {
+            return Err(PlayerError::OutOfRange(index));
+        }
+        self.set_index(Some(index));
+        self.set_state(PlaybackState::Loading);
+        Ok(())
+    }
+
     pub fn previous(&mut self) -> Result<(), PlayerError> {
         let Some(i) = self.index else {
             return Err(PlayerError::EmptyQueue);
@@ -1038,5 +1048,14 @@ mod tests {
         for c in counts {
             assert!((850..1150).contains(&c), "{counts:?}");
         }
+    }
+
+    #[test]
+    fn play_index_jumps() {
+        let mut p = seeded(4);
+        p.on_ready().unwrap();
+        p.play_index(3).unwrap();
+        assert_eq!((p.index(), p.state()), (Some(3), PlaybackState::Loading));
+        assert_eq!(p.play_index(4), Err(PlayerError::OutOfRange(4)));
     }
 }

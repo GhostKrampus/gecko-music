@@ -208,7 +208,7 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
     final s = _status;
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Gecko · phase 1')),
+      appBar: AppBar(title: const Text('Gecko · phase 2')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -229,6 +229,7 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
             FilledButton(onPressed: () => _run(core.playTestAlbum), child: const Text('Play gapless test album')),
+            OutlinedButton(onPressed: () => _run(core.playHiresTone), child: const Text('96 kHz test tone')),
             OutlinedButton(onPressed: () => _run(() => core.queueTestTracks(n: 10)), child: const Text('10 silent test tracks')),
           ]),
           const SizedBox(height: 8),
@@ -268,8 +269,11 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
           Text('Audio output', style: text.titleMedium),
           const SizedBox(height: 4),
           if (_output case final o?) ...[
-            _row('Backend', o.backend.isEmpty ? 'not open yet' : o.backend),
-            _row('Format', '${o.sampleRate} Hz · ${o.channels} ch · float'),
+            _row('Route', o.route.isEmpty ? 'not open yet' : '${o.route} · ${o.backend}'),
+            _row('Mode', o.bitPerfect ? 'Bit-perfect' : 'Mixer (Android resamples and mixes)'),
+            if (!o.bitPerfect && o.reason != null) _row('Why not', o.reason!),
+            _row('Source', '${o.sourceRate} Hz${o.sourceBits > 0 ? ' · ${o.sourceBits}-bit' : ''}'),
+            _row('Device', '${o.sampleRate} Hz · ${o.channels} ch · ${o.format}'),
             _row('Burst', o.burstFrames == null ? '?' : '${o.burstFrames} frames'),
             _row('Buffered', '${o.bufferedMs} ms'),
             _row('Underruns', '${o.underruns}'),
