@@ -7,6 +7,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'library_screen.dart';
 import 'src/rust/api/core.dart' as core;
 import 'src/rust/frb_generated.dart';
 
@@ -59,6 +60,7 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
   String? _dex;
   static const _packages = MethodChannel('app.gecko/packages');
   core.OutputInfo? _output;
+  String _dsdMode = 'auto';
   double? _dragMs;
   final _url = TextEditingController();
   final List<String> _events = [];
@@ -128,13 +130,16 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
 
   /// Copy a bundled spike package into app-private storage (standing in for
   /// a download) and return its folder.
-  Future<String> _stagePackage(String name) async {
+  Future<String> _stagePackage(String name) => _stageAssets('assets/spike/$name/');
+
+  /// Copy a bundled package's asset folder into app-private storage.
+  Future<String> _stageAssets(String prefix) async {
     if (spikeKey.isEmpty) {
       throw StateError('this build has no GKO_SPIKE_KEY; use a CI build');
     }
     final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
-    final prefix = 'assets/spike/$name/';
     final assets = manifest.listAssets().where((a) => a.startsWith(prefix));
+    final name = prefix.split('/').where((p) => p.isNotEmpty).last;
     final support = await getApplicationSupportDirectory();
     final target = Directory('${support.path}/downloads/$name');
     if (await target.exists()) await target.delete(recursive: true);
@@ -208,7 +213,18 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
     final s = _status;
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Gecko · phase 2')),
+      appBar: AppBar(
+        title: const Text('Gecko · phase 3'),
+        actions: [
+          TextButton.icon(
+            icon: const Icon(Icons.library_music_outlined),
+            label: const Text('Library'),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => LibraryScreen(stagePackage: _stageAssets, officialKey: spikeKey),
+            )),
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -277,12 +293,28 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
             if (o.device.isNotEmpty) _row('Device', o.device),
             _row('Mode', o.bitPerfect ? 'Bit-perfect' : (o.reason?.startsWith('Hi-res') ?? false) ? 'Hi-res mixer' : 'Mixer'),
             if (!o.bitPerfect && o.reason != null) _row('Note', o.reason!),
-            _row('Source', '${o.sourceRate} Hz${o.sourceBits > 0 ? ' · ${o.sourceBits}-bit' : ''}'),
+            _row('Source', o.dsd.isNotEmpty ? o.dsd : '${o.sourceRate} Hz${o.sourceBits > 0 ? ' · ${o.sourceBits}-bit' : ''}'),
             _row('Output', '${o.sampleRate} Hz · ${o.channels} ch · ${o.format}'),
             _row('Burst', o.burstFrames == null ? '?' : '${o.burstFrames} frames'),
             _row('Buffered', '${o.bufferedMs} ms'),
             _row('Underruns', '${o.underruns}'),
           ],
+          const SizedBox(height: 8),
+          Row(children: [
+            const SizedBox(width: 130, child: Text('DSD playback')),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'auto', label: Text('Auto')),
+                ButtonSegment(value: 'dop', label: Text('DoP')),
+                ButtonSegment(value: 'pcm', label: Text('PCM')),
+              ],
+              selected: {_dsdMode},
+              onSelectionChanged: (v) => _run(() async {
+                await core.setDsdMode(mode: v.first);
+                setState(() => _dsdMode = v.first);
+              }),
+            ),
+          ]),
           const Divider(height: 32),
           Text('Native .gko spike', style: text.titleMedium),
           const SizedBox(height: 8),

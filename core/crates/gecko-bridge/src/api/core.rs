@@ -153,6 +153,8 @@ pub struct OutputInfo {
     pub device: String,
     pub source_rate: u32,
     pub source_bits: u32,
+    /// "DSD64 as DoP", "DSD128 converted to PCM", or empty for PCM sources.
+    pub dsd: String,
     pub sample_rate: u32,
     pub channels: u32,
     pub burst_frames: Option<u32>,
@@ -171,12 +173,20 @@ pub fn output_info() -> anyhow::Result<OutputInfo> {
         device: s.device,
         source_rate: s.source_rate,
         source_bits: u32::from(s.source_bits),
+        dsd: s.dsd,
         sample_rate: s.sample_rate,
         channels: u32::from(s.channels),
         burst_frames: s.burst_frames,
         underruns: s.underruns,
         buffered_ms: s.buffered_ms,
     })
+}
+
+/// How DSD files play: "auto" (native DSD via DoP when the route is
+/// bit-perfect, else PCM), "dop" (always) or "pcm" (always convert).
+pub fn set_dsd_mode(mode: String) -> anyhow::Result<()> {
+    Core::get()?.set_dsd_mode(&mode);
+    Ok(())
 }
 
 /// Every core event, as JSON, for as long as Dart listens.

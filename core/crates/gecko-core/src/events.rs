@@ -34,6 +34,10 @@ pub enum CoreEvent {
     Error {
         message: String,
     },
+    /// The library store changed (a scan batch landed).
+    LibraryChanged {
+        tracks: u64,
+    },
 }
 
 /// Fan-out bus: every subscriber gets every event. Dropped subscribers are

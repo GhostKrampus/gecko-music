@@ -8,7 +8,7 @@ use gko_loader::{install_android_code, AndroidCode, CrashGuard, NativePackage};
 
 static CRASH: OnceLock<Arc<CrashGuard>> = OnceLock::new();
 
-fn crash_guard(data_dir: &Path) -> anyhow::Result<Arc<CrashGuard>> {
+pub(crate) fn crash_guard(data_dir: &Path) -> anyhow::Result<Arc<CrashGuard>> {
     if let Some(g) = CRASH.get() {
         return Ok(g.clone());
     }
@@ -49,7 +49,7 @@ pub fn load_and_call(
     .to_string())
 }
 
-fn parse_key(hex_key: &str) -> anyhow::Result<VerifyingKey> {
+pub(crate) fn parse_key(hex_key: &str) -> anyhow::Result<VerifyingKey> {
     let key_bytes: [u8; 32] = hex::decode(hex_key)?
         .try_into()
         .map_err(|_| anyhow::anyhow!("official key must be 32 bytes"))?;

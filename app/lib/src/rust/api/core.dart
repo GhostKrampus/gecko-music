@@ -56,6 +56,11 @@ Future<void> playTestTone({required int sampleRate, required int bits}) =>
 Future<OutputInfo> outputInfo() =>
     GeckoCore.instance.api.crateApiCoreOutputInfo();
 
+/// How DSD files play: "auto" (native DSD via DoP when the route is
+/// bit-perfect, else PCM), "dop" (always) or "pcm" (always convert).
+Future<void> setDsdMode({required String mode}) =>
+    GeckoCore.instance.api.crateApiCoreSetDsdMode(mode: mode);
+
 /// Every core event, as JSON, for as long as Dart listens.
 Stream<String> coreEvents() => GeckoCore.instance.api.crateApiCoreCoreEvents();
 
@@ -153,6 +158,9 @@ class OutputInfo {
   final String device;
   final int sourceRate;
   final int sourceBits;
+
+  /// "DSD64 as DoP", "DSD128 converted to PCM", or empty for PCM sources.
+  final String dsd;
   final int sampleRate;
   final int channels;
   final int? burstFrames;
@@ -168,6 +176,7 @@ class OutputInfo {
     required this.device,
     required this.sourceRate,
     required this.sourceBits,
+    required this.dsd,
     required this.sampleRate,
     required this.channels,
     this.burstFrames,
@@ -185,6 +194,7 @@ class OutputInfo {
       device.hashCode ^
       sourceRate.hashCode ^
       sourceBits.hashCode ^
+      dsd.hashCode ^
       sampleRate.hashCode ^
       channels.hashCode ^
       burstFrames.hashCode ^
@@ -204,6 +214,7 @@ class OutputInfo {
           device == other.device &&
           sourceRate == other.sourceRate &&
           sourceBits == other.sourceBits &&
+          dsd == other.dsd &&
           sampleRate == other.sampleRate &&
           channels == other.channels &&
           burstFrames == other.burstFrames &&

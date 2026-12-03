@@ -409,3 +409,44 @@ fn i32_768k_plays_bit_exact_through_the_engine() {
         .zip(&file[first_file..])
         .all(|(&w, &f)| w as i32 == f));
 }
+
+/// DSD in auto mode: DoP on a bit-perfect integer route (bit-exact through
+/// the engine, markers intact), PCM without one.
+#[test]
+fn dsd_plays_as_dop_when_bit_perfect_else_pcm() {
+    use gecko_audio::dsd::{testfiles::write_dsf, DOP_MARKERS};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a.dsf");
+    let bytes = 2_822_400 / 8 / 4; // 0.25 s of DSD64
+    let msb = write_dsf(&path, 2_822_400, bytes, 1_000.0).unwrap();
+
+    let (out, captured) = CaptureOutput::new();
+    let engine = AudioEngine::new(Box::new(out));
+    engine.set_route_policy(Some(Arc::new(I32Policy)));
+    engine.load(1, path.to_str().unwrap(), 0);
+    collect_until(&engine, |e| matches!(e, EngineEvent::Finished { .. }));
+    let s = engine.status();
+    assert_eq!(
+        (s.sample_rate, s.dsd.as_str(), s.bit_perfect),
+        (176_400, "DSD64 as DoP", true)
+    );
+    let got = captured.lock().clone();
+    let first = got.iter().position(|&w| w != 0).unwrap();
+    let frames: Vec<&[u32]> = got[first..].chunks_exact(2).take(bytes / 2).collect();
+    let mut dsd = Vec::new();
+    for (i, f) in frames.iter().enumerate() {
+        assert_eq!((f[0] >> 24) as u8, DOP_MARKERS[i % 2]);
+        dsd.push((f[0] >> 16) as u8);
+        dsd.push((f[0] >> 8) as u8);
+    }
+    assert_eq!(dsd, msb);
+
+    let engine = AudioEngine::new(Box::new(NullOutput::with_speed(8.0)));
+    engine.load(1, path.to_str().unwrap(), 0);
+    collect_until(&engine, |e| matches!(e, EngineEvent::Finished { .. }));
+    let s = engine.status();
+    assert_eq!(
+        (s.sample_rate, s.dsd.as_str(), s.format.as_str()),
+        (176_400, "DSD64 converted to PCM", "32-bit float")
+    );
+}

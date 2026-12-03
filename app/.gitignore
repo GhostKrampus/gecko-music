@@ -54,3 +54,5 @@ app.*.map.json
 /assets/spike/hello-native/SIGNATURE
 /assets/spike/hello-dex/SIGNATURE
 /assets/spike/hello-dex/*.dex
+/assets/packages/*/*.so
+/assets/packages/*/SIGNATURE

@@ -73,6 +73,8 @@ pub enum CoreError {
     Io(#[from] std::io::Error),
     #[error(transparent)]
     Player(#[from] PlayerError),
+    #[error(transparent)]
+    Browse(#[from] library::LibraryError),
 }
 
 impl Core {
@@ -191,6 +193,33 @@ impl Core {
 
     pub fn library(&self) -> parking_lot::MutexGuard<'_, Library> {
         self.library.lock()
+    }
+
+    /// Tell every client the library changed (after a scan batch).
+    pub fn library_changed(&self) {
+        let lib = self.library.lock();
+        let tracks = lib.track_count().unwrap_or(0);
+        drop(lib);
+        self.events.emit(CoreEvent::LibraryChanged { tracks });
+    }
+
+    /// Play a library node (an album, artist, track or "tracks") from its
+    /// `start`-th track.
+    pub fn play_node(&self, node_id: &str, start: usize) -> Result<(), CoreError> {
+        let rows = self.library.lock().tracks_for(node_id)?;
+        let queue: Vec<TrackRef> = rows
+            .into_iter()
+            .map(|t| TrackRef::new(format!("lib:{}", t.id), t.duration_ms).with_uri(t.uri))
+            .collect();
+        let start = start.min(queue.len().saturating_sub(1));
+        Ok(self.command(|p| p.set_queue(queue, start))?)
+    }
+
+    /// How DSD files play: "auto" (DoP when bit-perfect, else PCM), "dop"
+    /// or "pcm".
+    pub fn set_dsd_mode(&self, mode: &str) {
+        self.engine
+            .set_dsd_mode(gecko_audio::DsdMode::from_name(mode));
     }
 
     pub fn subscribe(&self) -> Subscription {

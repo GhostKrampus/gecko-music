@@ -1,6 +1,10 @@
 package app.gecko.shell
 
+import android.Manifest
 import android.content.ComponentName
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Environment
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
@@ -12,6 +16,7 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private val packageThread = Executors.newSingleThreadExecutor()
     private var controller: ListenableFuture<MediaController>? = null
+    private var pendingPermission: MethodChannel.Result? = null
 
     override fun onStart() {
         super.onStart()
@@ -29,6 +34,14 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.gecko/shell")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "requestAudioPermission" -> requestAudioPermission(result)
+                    "storageRoots" -> result.success(storageRoots())
+                    else -> result.notImplemented()
+                }
+            }
         // Debug channel for the phase 0 Android-code spike.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.gecko/packages")
             .setMethodCallHandler { call, result ->
@@ -65,6 +78,45 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    private val audioPermission: String
+        get() = if (Build.VERSION.SDK_INT >= 33) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+
+    private fun requestAudioPermission(result: MethodChannel.Result) {
+        if (checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED) {
+            result.success(true)
+            return
+        }
+        pendingPermission?.success(false)
+        pendingPermission = result
+        requestPermissions(arrayOf(audioPermission), AUDIO_PERMISSION_REQUEST)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == AUDIO_PERMISSION_REQUEST) {
+            pendingPermission?.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+            pendingPermission = null
+        }
+    }
+
+    /**
+     * Every storage volume's root (internal storage and SD cards). The Local
+     * Library package walks them all, skipping hidden folders and Android/.
+     */
+    private fun storageRoots(): List<String> {
+        val roots = linkedSetOf(Environment.getExternalStorageDirectory().absolutePath)
+        for (dir in getExternalFilesDirs(null)) {
+            val path = dir?.absolutePath ?: continue
+            val i = path.indexOf("/Android/")
+            if (i > 0) roots.add(path.substring(0, i))
+        }
+        return roots.toList()
+    }
+
     /** Stable codes for Dart; class names are shortened in release builds. */
     private fun errorCode(e: Throwable): String = when (e) {
         is PackageDisabledException -> "package_disabled"
@@ -76,5 +128,9 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         packageThread.shutdown()
         super.onDestroy()
+    }
+
+    private companion object {
+        const val AUDIO_PERMISSION_REQUEST = 7301
     }
 }
