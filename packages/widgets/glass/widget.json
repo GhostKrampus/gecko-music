@@ -1,0 +1,229 @@
+{
+ "format": "gecko.widget/1",
+ "name": "Glass",
+ "author": "Gecko",
+ "description": "Gecko's own look on your home screen: a living mesh from the cover's colours, the song, the signal and big controls.",
+ "size": {
+  "width": 4,
+  "height": 2,
+  "minWidth": 3,
+  "minHeight": 1
+ },
+ "colors": {
+  "ink": "#F5F4FA",
+  "inkSoft": "#F5F4FA@0.7",
+  "good": "#5BF0A5"
+ },
+ "settings": [
+  {
+   "id": "signal",
+   "type": "toggle",
+   "label": "Show the signal path",
+   "default": true
+  },
+  {
+   "id": "corners",
+   "type": "select",
+   "label": "Corners",
+   "default": "round",
+   "options": [
+    {
+     "value": "round",
+     "label": "Round"
+    },
+    {
+     "value": "square",
+     "label": "Square"
+    }
+   ]
+  }
+ ],
+ "root": {
+  "type": "stack",
+  "inset": true,
+  "corner": "=setting.corners == 'round' ? 28 : 12",
+  "clip": true,
+  "tap": "open",
+  "press": false,
+  "children": [
+   {
+    "type": "effect",
+    "kind": "mesh",
+    "inset": true,
+    "colors": [
+     "$coverVibrant@0.9",
+     "$coverAlt@0.75",
+     "$coverLight@0.5",
+     "$coverVibrant@0.55"
+    ],
+    "base": "$coverDark",
+    "intensity": 0.95,
+    "speed": 0
+   },
+   {
+    "type": "box",
+    "inset": true,
+    "background": {
+     "colors": [
+      "#00000000",
+      "#0000008C"
+     ],
+     "angle": 100
+    }
+   },
+   {
+    "type": "box",
+    "inset": true,
+    "corner": "=setting.corners == 'round' ? 28 : 12",
+    "border": 1,
+    "borderColor": "#fff@0.14"
+   },
+   {
+    "type": "row",
+    "inset": true,
+    "padding": [
+     10,
+     14,
+     10,
+     14
+    ],
+    "gap": 14,
+    "align": "center",
+    "children": [
+     {
+      "type": "cover",
+      "height": "fill",
+      "aspect": 1,
+      "corner": 18,
+      "shadow": {
+       "blur": 18,
+       "y": 6,
+       "color": "#000@0.45"
+      },
+      "when": "h > 90 && w > h * 1.7"
+     },
+     {
+      "type": "column",
+      "grow": true,
+      "gap": 2,
+      "align": "stretch",
+      "justify": "center",
+      "children": [
+       {
+        "type": "text",
+        "text": "{=hasSong ? title : 'Nothing playing'}",
+        "size": 17,
+        "weight": 800,
+        "color": "$ink",
+        "lines": 1
+       },
+       {
+        "type": "text",
+        "text": "{=hasSong ? artist : 'Open Gecko to start'}",
+        "size": 13,
+        "weight": 600,
+        "color": "$inkSoft",
+        "lines": 1
+       },
+       {
+        "type": "text",
+        "text": "{=bitPerfect ? '• BIT-PERFECT · ' : ''}{quality}",
+        "size": 10,
+        "weight": 700,
+        "spacing": 1,
+        "color": "=bitPerfect ? 'good' : 'inkSoft'",
+        "lines": 1,
+        "when": "setting.signal && hasSong && h > 90"
+       },
+       {
+        "type": "space",
+        "size": 6,
+        "when": "h > 90"
+       },
+       {
+        "type": "progress",
+        "style": "line",
+        "thickness": 4,
+        "color": "$ink",
+        "track": "$ink@0.22",
+        "seek": false,
+        "when": "h > 90",
+        "thumb": false
+       },
+       {
+        "type": "space",
+        "size": 4,
+        "when": "h > 90"
+       },
+       {
+        "type": "row",
+        "gap": 6,
+        "justify": "between",
+        "children": [
+         {
+          "type": "button",
+          "action": "previous",
+          "icon": "previous",
+          "size": 40,
+          "iconSize": 22,
+          "color": "$ink"
+         },
+         {
+          "type": "button",
+          "action": "playPause",
+          "icon": "=playing ? 'pause' : 'play'",
+          "size": 46,
+          "iconSize": 26,
+          "color": "#07060C",
+          "background": "$ink"
+         },
+         {
+          "type": "button",
+          "action": "next",
+          "icon": "next",
+          "size": 40,
+          "iconSize": 22,
+          "color": "$ink"
+         }
+        ],
+        "when": "h > 90"
+       }
+      ]
+     },
+     {
+      "type": "row",
+      "gap": 2,
+      "when": "h <= 90",
+      "children": [
+       {
+        "type": "button",
+        "action": "previous",
+        "icon": "previous",
+        "size": 36,
+        "iconSize": 20,
+        "color": "$ink"
+       },
+       {
+        "type": "button",
+        "action": "playPause",
+        "icon": "=playing ? 'pause' : 'play'",
+        "size": 42,
+        "iconSize": 24,
+        "color": "#07060C",
+        "background": "$ink"
+       },
+       {
+        "type": "button",
+        "action": "next",
+        "icon": "next",
+        "size": 36,
+        "iconSize": 20,
+        "color": "$ink"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

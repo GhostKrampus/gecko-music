@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A home-screen widget: Gecko draws the pictures (see HomeWidgets.kt). The
+     progress bar and the tap areas are placed over the picture on Android 12+. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ViewFlipper
+        android:id="@+id/widget_frames"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:autoStart="true"
+        android:flipInterval="100" />
+
+    <TextView
+        android:id="@+id/widget_message"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/widget_message_background"
+        android:gravity="center"
+        android:padding="16dp"
+        android:textColor="#F5F4FA"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
+    <ProgressBar
+        android:id="@+id/widget_progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="0dp"
+        android:layout_height="4dp"
+        android:layout_gravity="top|start"
+        android:indeterminate="false"
+        android:max="1000"
+        android:maxHeight="200dp"
+        android:minHeight="1dp"
+        android:progressDrawable="@drawable/widget_progress"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/widget_zone0"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_gravity="top|start"
+        android:visibility="gone" />
+    <FrameLayout
+        android:id="@+id/widget_zone1"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_gravity="top|start"
+        android:visibility="gone" />
+    <FrameLayout
+        android:id="@+id/widget_zone2"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_gravity="top|start"
+        android:visibility="gone" />
+    <FrameLayout
+        android:id="@+id/widget_zone3"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_gravity="top|start"
+        android:visibility="gone" />
+    <FrameLayout
+        android:id="@+id/widget_zone4"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_gravity="top|start"
+        android:visibility="gone" />
+    <FrameLayout
+        android:id="@+id/widget_zone5"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_gravity="top|start"
+        android:visibility="gone" />
+    <FrameLayout
+        android:id="@+id/widget_zone6"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_gravity="top|start"
+        android:visibility="gone" />
+    <FrameLayout
+        android:id="@+id/widget_zone7"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_gravity="top|start"
+        android:visibility="gone" />
+    <FrameLayout
+        android:id="@+id/widget_zone8"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_gravity="top|start"
+        android:visibility="gone" />
+    <FrameLayout
+        android:id="@+id/widget_zone9"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_gravity="top|start"
+        android:visibility="gone" />
+    <FrameLayout
+        android:id="@+id/widget_zone10"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_gravity="top|start"
+        android:visibility="gone" />
+    <FrameLayout
+        android:id="@+id/widget_zone11"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_gravity="top|start"
+        android:visibility="gone" />
+</FrameLayout>

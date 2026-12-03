@@ -1,0 +1,13 @@
+{
+  "gko": 1,
+  "api": "gko:host@0.1",
+  "capabilities": [
+    "ui.widget"
+  ],
+  "widget": "widget.json",
+  "author": "Gecko",
+  "id": "app.gecko.widget-vinyl",
+  "name": "Vinyl",
+  "version": "1.0.0",
+  "description": "A small square record that turns while it plays, with the cover as its label and a tonearm that lifts when you pause."
+}

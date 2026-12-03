@@ -65,6 +65,7 @@ class StoreEntry {
   String get kind {
     if (capabilities.contains('ui.player')) return 'Players';
     if (capabilities.contains('ui.screens') || capabilities.contains('ui.look')) return 'Screens';
+    if (capabilities.contains('ui.widget')) return 'Widgets';
     if (capabilities.any((c) => c.startsWith('library'))) return 'Library';
     if (capabilities.any((c) => c.startsWith('source') || c.startsWith('catalog'))) return 'Sources';
     if (capabilities.any((c) => c.startsWith('lyrics'))) return 'Lyrics';

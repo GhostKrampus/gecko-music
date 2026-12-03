@@ -1,0 +1,13 @@
+{
+  "gko": 1,
+  "id": "com.example.my-widget",
+  "name": "My Widget",
+  "version": "1.0.0",
+  "api": "gko:host@0.1",
+  "description": "My home-screen widget for Gecko.",
+  "capabilities": [
+    "ui.widget"
+  ],
+  "widget": "widget.json",
+  "author": "You"
+}

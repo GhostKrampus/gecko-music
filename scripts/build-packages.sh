@@ -6,6 +6,7 @@
 #
 # Packages:
 #   packages/players/<name>/          data-only players (copied as they are)
+#   packages/widgets/<name>/          home-screen widgets (data only)
 #   packages/screens/, look/, look-*/ the main screens and looks (data only)
 #   packages/local-library/package/   gko.json + the arm64 library from
 #                                     scripts/build-native.sh (release)
@@ -35,6 +36,12 @@ pack() {
 
 for src in packages/players/*/; do
   name=$(basename "$src")
+  cp -r "$src" "$STAGE/$name"
+  pack "$STAGE/$name"
+done
+
+for src in packages/widgets/*/; do
+  name="widget-$(basename "$src")"
   cp -r "$src" "$STAGE/$name"
   pack "$STAGE/$name"
 done

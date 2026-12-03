@@ -503,7 +503,14 @@ class _MotionState extends State<Motion> with TickerProviderStateMixin {
     final e = spec.enter;
     if (e != null) {
       _enter ??= AnimationController(vsync: this, duration: Duration(milliseconds: (e.durationMs + e.delayMs).round()));
-      if (first) _enter!.forward(from: 0);
+      if (first) {
+        // A picture (a home-screen widget) shows everything already in place.
+        if (widget.live.still) {
+          _enter!.value = 1;
+        } else {
+          _enter!.forward(from: 0);
+        }
+      }
     }
     for (final entry in spec.on.entries) {
       final a = entry.value;

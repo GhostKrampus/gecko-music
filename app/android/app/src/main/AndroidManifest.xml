@@ -67,6 +67,34 @@
             android:authorities="app.gecko.artwork"
             android:exported="true"
             tools:ignore="ExportedContentProvider" />
+        <!-- Home-screen widgets (HomeWidgets.kt): any ui.widget .gko design. -->
+        <receiver
+            android:name="app.gecko.shell.GeckoWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/gecko_widget_info" />
+        </receiver>
+        <receiver
+            android:name="app.gecko.shell.WidgetActionReceiver"
+            android:exported="false" />
+        <activity
+            android:name="app.gecko.shell.WidgetSetupActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity="app.gecko.widgetsetup"
+            android:theme="@style/NormalTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />

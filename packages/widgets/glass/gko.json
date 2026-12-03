@@ -1,0 +1,13 @@
+{
+  "gko": 1,
+  "api": "gko:host@0.1",
+  "capabilities": [
+    "ui.widget"
+  ],
+  "widget": "widget.json",
+  "author": "Gecko",
+  "id": "app.gecko.widget-glass",
+  "name": "Glass",
+  "version": "1.0.0",
+  "description": "Gecko's living mesh on your home screen, in the playing cover's colours, with the song, the signal path and big controls."
+}

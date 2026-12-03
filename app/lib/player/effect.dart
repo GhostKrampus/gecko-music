@@ -83,6 +83,9 @@ class _MeshEffectState extends State<MeshEffect> with SingleTickerProviderStateM
         _shader = p.fragmentShader();
       }
       _lastDraw = -1;
+      // Draw the first picture at once (also where no frames tick, such as
+      // a home-screen widget drawn in the background).
+      setState(() {});
     });
     _ticker.start();
   }
@@ -103,6 +106,10 @@ class _MeshEffectState extends State<MeshEffect> with SingleTickerProviderStateM
     final moving = _state.step(now, live?.clocks.bass ?? 0);
     // Still and settled: nothing to redraw.
     if (!moving && !first && _image.value != null) return;
+    _draw();
+  }
+
+  void _draw() {
     final scale = math.min(1.0, _maxSide / _size.longestSide);
     final w = math.max(8, (_size.width * scale).round()), h = math.max(8, (_size.height * scale).round());
     final rec = ui.PictureRecorder();
@@ -176,6 +183,7 @@ class _MeshEffectState extends State<MeshEffect> with SingleTickerProviderStateM
         _size = size;
         _lastDraw = -1;
       }
+      if (_image.value == null && !_size.isEmpty && (_shader != null || _failed)) _draw();
       return RepaintBoundary(
         child: CustomPaint(painter: _ImagePainter(_image), child: const SizedBox.expand()),
       );

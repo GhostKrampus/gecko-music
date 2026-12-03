@@ -1,0 +1,13 @@
+{
+  "gko": 1,
+  "id": "app.gecko.widget-cassette",
+  "name": "Cassette",
+  "version": "1.0.0",
+  "api": "gko:host@0.1",
+  "description": "A home-screen cassette: the reels turn while it plays, the tape winds from left to right through the song, and the label takes the cover's colours.",
+  "capabilities": [
+    "ui.widget"
+  ],
+  "widget": "widget.json",
+  "author": "Gecko"
+}

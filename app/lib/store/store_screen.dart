@@ -150,6 +150,7 @@ class _StoreScreenState extends State<StoreScreen> {
     final (icon, colors) = switch (e.kind) {
       'Players' => (Icons.graphic_eq_rounded, const [GeckoColors.iris, GeckoColors.rose]),
       'Screens' => (Icons.palette_rounded, const [GeckoColors.rose, GeckoColors.ice]),
+      'Widgets' => (Icons.widgets_rounded, const [GeckoColors.warn, GeckoColors.iris]),
       'Library' => (Icons.library_music_rounded, const [GeckoColors.good, GeckoColors.ice]),
       'Sources' => (Icons.cloud_rounded, const [GeckoColors.ice, GeckoColors.iris]),
       'Lyrics' => (Icons.lyrics_rounded, const [GeckoColors.warn, GeckoColors.rose]),
