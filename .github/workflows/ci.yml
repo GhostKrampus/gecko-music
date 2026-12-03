@@ -57,6 +57,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            app/android/*.gradle*
+            app/android/**/gradle-wrapper.properties
       - uses: Swatinem/rust-cache@v2
       - uses: subosito/flutter-action@v2
         with:
@@ -94,8 +98,13 @@ jobs:
           GECKO_KEY_PASSWORD: ${{ secrets.GECKO_KEY_PASSWORD }}
         run: |
           flutter pub get
-          flutter build apk --release --target-platform android-arm64 \
-            --dart-define=GKO_SPIKE_KEY=${{ steps.spike.outputs.key }}
+          # Maven Central sometimes rate-limits CI (HTTP 429), so retry with a pause.
+          for attempt in 1 2 3; do
+            flutter build apk --release --target-platform android-arm64 \
+              --dart-define=GKO_SPIKE_KEY=${{ steps.spike.outputs.key }} && break
+            [ "$attempt" = 3 ] && exit 1
+            echo "Build failed (attempt $attempt), retrying in 60s"; sleep 60
+          done
           cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/gecko-${GITHUB_SHA::7}-arm64.apk"
       - uses: actions/upload-artifact@v4
         with:
