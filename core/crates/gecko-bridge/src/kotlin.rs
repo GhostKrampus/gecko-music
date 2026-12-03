@@ -88,7 +88,25 @@ pub fn shell_ping() -> String {
 
 #[uniffi::export]
 pub fn shell_toggle() -> Result<(), GeckoError> {
-    Ok(Core::get()?.player().toggle()?)
+    Ok(Core::get()?.command(|p| p.toggle())?)
+}
+
+/// Pause, for audio focus loss, headphones unplugged, calls.
+#[uniffi::export]
+pub fn shell_pause() -> Result<(), GeckoError> {
+    Ok(Core::get()?.command(|p| match p.state() {
+        gecko_core::PlaybackState::Playing | gecko_core::PlaybackState::Loading => p.pause(),
+        _ => Ok(()),
+    })?)
+}
+
+/// Resume after a transient focus loss.
+#[uniffi::export]
+pub fn shell_play() -> Result<(), GeckoError> {
+    Ok(Core::get()?.command(|p| match p.state() {
+        gecko_core::PlaybackState::Paused => p.play(),
+        _ => Ok(()),
+    })?)
 }
 
 #[uniffi::export]

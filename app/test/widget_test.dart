@@ -13,6 +13,7 @@ void main() {
       state: 'idle',
       queueLen: 0,
       positionMs: BigInt.zero,
+      durationMs: null,
       shuffle: false,
       repeat: 'off',
     );

@@ -1,0 +1,57 @@
+//! A generated gapless test album: one continuous tone split across several
+//! WAV files. Played gaplessly it sounds like a single unbroken note; any gap
+//! or misaligned sample at a track change is heard as a click.
+
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+
+/// Write a 16-bit PCM WAV of a sine whose phase continues from
+/// `start_frame`, so consecutive files join without a discontinuity.
+pub fn write_sine_wav(
+    path: &Path,
+    rate: u32,
+    channels: u16,
+    frames: u32,
+    start_frame: u32,
+    freq: f64,
+) -> io::Result<()> {
+    let block_align = channels as u32 * 2;
+    let data_len = frames * block_align;
+    let mut out = Vec::with_capacity(44 + data_len as usize);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + data_len).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    out.extend_from_slice(&channels.to_le_bytes());
+    out.extend_from_slice(&rate.to_le_bytes());
+    out.extend_from_slice(&(rate * block_align).to_le_bytes());
+    out.extend_from_slice(&(block_align as u16).to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data_len.to_le_bytes());
+    for i in 0..frames {
+        let t = f64::from(start_frame + i) / f64::from(rate);
+        let v = (t * freq * std::f64::consts::TAU).sin() * 0.2;
+        let s = (v * f64::from(i16::MAX)) as i16;
+        for _ in 0..channels {
+            out.extend_from_slice(&s.to_le_bytes());
+        }
+    }
+    std::fs::File::create(path)?.write_all(&out)
+}
+
+/// Write the test album into `dir` and return the file paths in order.
+/// Three tracks of `seconds` each at 44.1 kHz stereo.
+pub fn write_test_album(dir: &Path, seconds: u32) -> io::Result<Vec<PathBuf>> {
+    std::fs::create_dir_all(dir)?;
+    let rate = 44_100;
+    let frames = rate * seconds;
+    (0..3)
+        .map(|i| {
+            let path = dir.join(format!("gapless-{}.wav", i + 1));
+            write_sine_wav(&path, rate, 2, frames, i * frames, 330.0)?;
+            Ok(path)
+        })
+        .collect()
+}

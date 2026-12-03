@@ -18,9 +18,18 @@ Future<CoreStatus> coreStatus() =>
 
 String ping() => GeckoCore.instance.api.crateApiCorePing();
 
-/// Debug helper: queue `n` silent test tracks of 30 s each.
+/// Debug helper: queue `n` simulated (silent) test tracks of 30 s each.
 Future<void> queueTestTracks({required int n}) =>
     GeckoCore.instance.api.crateApiCoreQueueTestTracks(n: n);
+
+/// Write the gapless test album (three 8 s tracks of one continuous tone)
+/// into app storage and play it. A click between tracks means a gap.
+Future<void> playTestAlbum() =>
+    GeckoCore.instance.api.crateApiCorePlayTestAlbum();
+
+/// Play one URI: a file path, `file://` or `http(s)://` URL.
+Future<void> playUri({required String uri}) =>
+    GeckoCore.instance.api.crateApiCorePlayUri(uri: uri);
 
 Future<void> toggle() => GeckoCore.instance.api.crateApiCoreToggle();
 
@@ -31,9 +40,12 @@ Future<void> previous() => GeckoCore.instance.api.crateApiCorePrevious();
 Future<void> seek({required BigInt positionMs}) =>
     GeckoCore.instance.api.crateApiCoreSeek(positionMs: positionMs);
 
-/// Debug clock until the phase 1 output clock exists.
+/// Clock for simulated test tracks; real tracks follow the audio output.
 Future<void> tick({required BigInt elapsedMs}) =>
     GeckoCore.instance.api.crateApiCoreTick(elapsedMs: elapsedMs);
+
+Future<OutputInfo> outputInfo() =>
+    GeckoCore.instance.api.crateApiCoreOutputInfo();
 
 /// Every core event, as JSON, for as long as Dart listens.
 Stream<String> coreEvents() => GeckoCore.instance.api.crateApiCoreCoreEvents();
@@ -70,6 +82,7 @@ class CoreStatus {
   /// Index of the current track in play order, if any.
   final int? index;
   final BigInt positionMs;
+  final BigInt? durationMs;
   final bool shuffle;
 
   /// "off", "one" or "all".
@@ -84,6 +97,7 @@ class CoreStatus {
     required this.queueLen,
     this.index,
     required this.positionMs,
+    this.durationMs,
     required this.shuffle,
     required this.repeat,
   });
@@ -98,6 +112,7 @@ class CoreStatus {
       queueLen.hashCode ^
       index.hashCode ^
       positionMs.hashCode ^
+      durationMs.hashCode ^
       shuffle.hashCode ^
       repeat.hashCode;
 
@@ -114,6 +129,47 @@ class CoreStatus {
           queueLen == other.queueLen &&
           index == other.index &&
           positionMs == other.positionMs &&
+          durationMs == other.durationMs &&
           shuffle == other.shuffle &&
           repeat == other.repeat;
+}
+
+/// What the audio output is doing.
+class OutputInfo {
+  final String backend;
+  final int sampleRate;
+  final int channels;
+  final int? burstFrames;
+  final BigInt underruns;
+  final BigInt bufferedMs;
+
+  const OutputInfo({
+    required this.backend,
+    required this.sampleRate,
+    required this.channels,
+    this.burstFrames,
+    required this.underruns,
+    required this.bufferedMs,
+  });
+
+  @override
+  int get hashCode =>
+      backend.hashCode ^
+      sampleRate.hashCode ^
+      channels.hashCode ^
+      burstFrames.hashCode ^
+      underruns.hashCode ^
+      bufferedMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OutputInfo &&
+          runtimeType == other.runtimeType &&
+          backend == other.backend &&
+          sampleRate == other.sampleRate &&
+          channels == other.channels &&
+          burstFrames == other.burstFrames &&
+          underruns == other.underruns &&
+          bufferedMs == other.bufferedMs;
 }

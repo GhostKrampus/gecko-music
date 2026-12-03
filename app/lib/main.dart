@@ -58,6 +58,9 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
   String? _spike;
   String? _dex;
   static const _packages = MethodChannel('app.gecko/packages');
+  core.OutputInfo? _output;
+  double? _dragMs;
+  final _url = TextEditingController();
   final List<String> _events = [];
   StreamSubscription<String>? _sub;
   Timer? _clock;
@@ -72,6 +75,7 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
   void dispose() {
     _sub?.cancel();
     _clock?.cancel();
+    _url.dispose();
     super.dispose();
   }
 
@@ -80,15 +84,22 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
       final dir = await getApplicationSupportDirectory();
       final status = await core.startCore(dataDir: '${dir.path}/core');
       _sub = core.coreEvents().listen((e) {
+        if (e.contains('"position"')) return; // shown by the slider instead
         setState(() {
           _events.insert(0, e);
           if (_events.length > 50) _events.removeLast();
         });
         _refresh();
       });
-      // Debug clock until the phase 1 output clock drives position.
-      _clock = Timer.periodic(const Duration(milliseconds: 500), (_) {
-        if (_status?.state == 'playing') core.tick(elapsedMs: BigInt.from(500));
+      // Refresh position and output info; also clocks simulated test tracks
+      // (real tracks follow the audio output and ignore tick).
+      _clock = Timer.periodic(const Duration(milliseconds: 250), (_) async {
+        if (_status?.state == 'playing') await core.tick(elapsedMs: BigInt.from(250));
+        if (_dragMs == null) await _refresh();
+        try {
+          final o = await core.outputInfo();
+          if (mounted) setState(() => _output = o);
+        } catch (_) {}
       });
       setState(() => _status = status);
     } catch (e) {
@@ -197,7 +208,7 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
     final s = _status;
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Gecko · phase 0')),
+      appBar: AppBar(title: const Text('Gecko · phase 1')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -205,22 +216,42 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
           const SizedBox(height: 8),
           if (s != null) ...[
             _row('Started by', s.startedBy),
-            _row('Library schema', '${s.librarySchema} · ${s.trackCount} tracks'),
             _row('State', s.state),
             _row('Queue', s.index == null ? '${s.queueLen} tracks' : 'track ${s.index! + 1} of ${s.queueLen}'),
             _row('Shuffle · repeat', '${s.shuffle ? 'on' : 'off'} · ${s.repeat}'),
-            _row('Position', '${(s.positionMs.toInt() / 1000).toStringAsFixed(1)} s'),
+            _seekBar(s),
           ],
           if (_error != null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            FilledButton(onPressed: () => _run(() => core.queueTestTracks(n: 10)), child: const Text('Queue 10 test tracks')),
+            FilledButton(onPressed: () => _run(core.playTestAlbum), child: const Text('Play gapless test album')),
+            OutlinedButton(onPressed: () => _run(() => core.queueTestTracks(n: 10)), child: const Text('10 silent test tracks')),
+          ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: _url,
+                decoration: const InputDecoration(
+                  isDense: true,
+                  hintText: 'https://… or /sdcard/Music/song.flac',
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton(
+              onPressed: () => _run(() => core.playUri(uri: _url.text.trim())),
+              child: const Text('Play'),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
             OutlinedButton(onPressed: () => _run(core.previous), child: const Text('Previous')),
-            OutlinedButton(onPressed: () => _run(core.toggle), child: const Text('Play / pause')),
+            FilledButton.tonal(onPressed: () => _run(core.toggle), child: const Text('Play / pause')),
             OutlinedButton(onPressed: () => _run(core.next), child: const Text('Next')),
             OutlinedButton(
               onPressed: () => _run(() => core.setShuffle(enabled: !(s?.shuffle ?? false))),
@@ -233,6 +264,16 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
               child: const Text('Repeat'),
             ),
           ]),
+          const Divider(height: 32),
+          Text('Audio output', style: text.titleMedium),
+          const SizedBox(height: 4),
+          if (_output case final o?) ...[
+            _row('Backend', o.backend.isEmpty ? 'not open yet' : o.backend),
+            _row('Format', '${o.sampleRate} Hz · ${o.channels} ch · float'),
+            _row('Burst', o.burstFrames == null ? '?' : '${o.burstFrames} frames'),
+            _row('Buffered', '${o.bufferedMs} ms'),
+            _row('Underruns', '${o.underruns}'),
+          ],
           const Divider(height: 32),
           Text('Native .gko spike', style: text.titleMedium),
           const SizedBox(height: 8),
@@ -261,6 +302,31 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
         ],
       ),
     );
+  }
+
+  String _fmt(num ms) {
+    final t = ms ~/ 1000;
+    return '${t ~/ 60}:${(t % 60).toString().padLeft(2, '0')}';
+  }
+
+  Widget _seekBar(core.CoreStatus s) {
+    final duration = s.durationMs?.toDouble() ?? 0;
+    final pos = (_dragMs ?? s.positionMs.toDouble()).clamp(0, duration > 0 ? duration : 0).toDouble();
+    return Row(children: [
+      SizedBox(width: 44, child: Text(_fmt(pos))),
+      Expanded(
+        child: Slider(
+          value: pos,
+          max: duration > 0 ? duration : 1,
+          onChanged: duration > 0 ? (v) => setState(() => _dragMs = v) : null,
+          onChangeEnd: (v) async {
+            await _run(() => core.seek(positionMs: BigInt.from(v.round())));
+            setState(() => _dragMs = null);
+          },
+        ),
+      ),
+      SizedBox(width: 44, child: Text(duration > 0 ? _fmt(duration) : '--:--')),
+    ]);
   }
 
   Widget _row(String label, String value) => Padding(

@@ -39,11 +39,19 @@ class MainActivity : FlutterActivity() {
                     runOnUiThread {
                         reply.fold(
                             { result.success(it) },
-                            { result.error(it.javaClass.simpleName, it.message, it.cause?.message) },
+                            { result.error(errorCode(it), it.message, it.cause?.message) },
                         )
                     }
                 }
             }
+    }
+
+    /** Stable codes for Dart; class names are shortened in release builds. */
+    private fun errorCode(e: Throwable): String = when (e) {
+        is PackageDisabledException -> "package_disabled"
+        is IllegalStateException -> "illegal_state"
+        is IllegalArgumentException -> "illegal_argument"
+        else -> "package_error"
     }
 
     override fun onDestroy() {
