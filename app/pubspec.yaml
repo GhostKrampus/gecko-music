@@ -62,11 +62,6 @@ flutter:
   assets:
     - assets/spike/hello-native/
     - assets/spike/hello-dex/
-    - assets/packages/local-library/
-    - assets/players/signal/
-    - assets/players/aurora/
-    - assets/players/aurora/shaders/
-    - assets/players/turntable/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

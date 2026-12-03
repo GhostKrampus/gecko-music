@@ -181,9 +181,9 @@ void main() {
     });
   });
 
-  group('bundled players', () {
-    final dir = Directory('assets/players');
-    final names = PlayerStore.bundled;
+  group('official players', () {
+    final dir = Directory('../packages/players');
+    final names = [for (final d in dir.listSync().whereType<Directory>()) d.path.split('/').last]..sort();
 
     for (final name in names) {
       test('$name loads without warnings', () async {

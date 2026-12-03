@@ -5,6 +5,9 @@
   "version": "1.0.0",
   "api": "gko:host@0.1",
   "description": "Gecko's default player: big cover, the signal path at a glance, meters when you want them.",
-  "capabilities": ["ui.player"],
-  "player": "player.json"
+  "capabilities": [
+    "ui.player"
+  ],
+  "player": "player.json",
+  "author": "Gecko"
 }

@@ -2,6 +2,8 @@
 //!
 //! * [`signature`]: ed25519 signatures over a sorted list of BLAKE3 file
 //!   hashes, so any changed, added or removed file breaks the signature.
+//! * [`archive`]: `.gko` files (a signed folder, zipped): pack, verify and
+//!   install into a store folder.
 //! * [`native`]: copy a package's `.so` into app-private storage, load it with
 //!   `libloading`, check the ABI handshake and call it.
 //! * [`android`]: verify a package's Android code (dex) and install it
@@ -10,6 +12,7 @@
 //!   died; two crashes in a row disable it.
 
 pub mod android;
+pub mod archive;
 pub mod crash;
 pub mod native;
 pub mod signature;

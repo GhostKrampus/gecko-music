@@ -1,12 +1,13 @@
 # Gecko players: the format reference
 
-A **player** is the Now Playing screen. Gecko ships three (Signal, Aurora,
-Turntable) and anyone can make their own as a `.gko` package. A player is
+A **player** is the Now Playing screen. The official ones (Signal, Aurora,
+Turntable) install from the Store, and anyone can make their own as a `.gko`
+package. A player is
 plain JSON plus optional pictures, fonts and AGSL shaders: no code runs, so a
 player can't break playback or read your files.
 
-This page covers format `gecko.player/1`. The examples in
-`app/assets/players/` use most of it and are the best place to start.
+This page covers format `gecko.player/1`. The official players in
+`packages/players/` use most of it and are the best place to start.
 
 ## Contents
 

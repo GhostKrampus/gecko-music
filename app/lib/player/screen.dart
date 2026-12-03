@@ -17,6 +17,8 @@ import 'blocks.dart';
 import 'expr.dart';
 import 'live.dart';
 import 'model.dart';
+import '../store/store.dart';
+import '../store/store_screen.dart';
 
 // ---------------------------------------------------------------- packages
 
@@ -28,7 +30,8 @@ class PlayerPackage {
   final String name;
   final String version;
 
-  /// "bundled" or "folder" (dropped into the players folder by the user).
+  /// "store" (installed, signed) or "folder" (dropped into the players
+  /// folder by the user).
   final String origin;
   final PlayerDoc doc;
   final Map<String, String> fontFiles;
@@ -92,8 +95,6 @@ class PlayerEntry {
 
 /// Where players live and what the user chose for each.
 class PlayerStore {
-  static const bundled = ['signal', 'aurora', 'turntable'];
-
   /// The folder people drop their own players into (visible over USB and
   /// in file managers): Android/data/app.gecko/files/players.
   static Future<Directory?> userFolder() async {
@@ -110,27 +111,6 @@ class PlayerStore {
 
   static Future<File> _choicesFile() async => File('${(await getApplicationSupportDirectory()).path}/players/choices.json');
 
-  /// Copy the bundled players out of the app's assets.
-  static Future<List<String>> stageBundled() async {
-    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
-    final support = await getApplicationSupportDirectory();
-    final out = <String>[];
-    for (final name in bundled) {
-      final prefix = 'assets/players/$name/';
-      final target = Directory('${support.path}/players/bundled/$name');
-      if (await target.exists()) await target.delete(recursive: true);
-      await target.create(recursive: true);
-      for (final asset in manifest.listAssets().where((a) => a.startsWith(prefix))) {
-        final data = await rootBundle.load(asset);
-        final f = File('${target.path}/${asset.substring(prefix.length)}');
-        await f.create(recursive: true);
-        await f.writeAsBytes(data.buffer.asUint8List(), flush: true);
-      }
-      out.add(target.path);
-    }
-    return out;
-  }
-
   static Future<List<PlayerEntry>> list() async {
     final entries = <PlayerEntry>[];
     Future<void> add(String dir, String origin) async {
@@ -143,8 +123,13 @@ class PlayerStore {
       }
     }
 
-    for (final d in await stageBundled()) {
-      await add(d, 'bundled');
+    // Players installed from the store (signed).
+    try {
+      for (final p in await GkoStore.installed()) {
+        if (p.capabilities.contains('ui.player')) await add(p.dir, 'store');
+      }
+    } on Object {
+      // The core isn't running (tests); only folder players show.
     }
     final user = await userFolder();
     if (user != null) {
@@ -791,6 +776,15 @@ class _PlayerPickerState extends State<PlayerPicker> {
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                   child: SelectableText('Your own players go in:\n$_folder/<name>/', style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
                 ),
+              ListTile(
+                leading: const Icon(Icons.storefront_outlined),
+                title: const Text('Get players'),
+                subtitle: Text(e.isEmpty ? 'No players installed yet' : 'More from the store'),
+                onTap: () async {
+                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const StoreScreen(kind: 'Players')));
+                  _load();
+                },
+              ),
               for (final entry in e)
                 ListTile(
                   leading: Icon(entry.package == null ? Icons.error_outline : Icons.graphic_eq),
