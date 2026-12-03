@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/scheduler.dart';
@@ -13,6 +14,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../src/rust/api/core.dart' as core;
 import '../src/rust/api/library.dart' as lib;
+import '../ui/theme.dart';
 import 'blocks.dart';
 import 'expr.dart';
 import 'live.dart';
@@ -368,6 +370,7 @@ Future<CoverPalette> coverPalette(String? path) async {
     var n = 0;
     Color vivid = CoverPalette.empty.vibrant;
     var best = -1.0;
+    final scored = <(Color, double, double)>[];
     for (var i = 0; i + 3 < data.lengthInBytes; i += 4) {
       final c = Color.fromARGB(255, data.getUint8(i), data.getUint8(i + 1), data.getUint8(i + 2));
       r += c.r;
@@ -376,6 +379,7 @@ Future<CoverPalette> coverPalette(String? path) async {
       n++;
       final hsv = HSVColor.fromColor(c);
       final score = hsv.saturation * (1 - (hsv.value - 0.75).abs());
+      scored.add((c, hsv.hue, score));
       if (score > best) {
         best = score;
         vivid = c;
@@ -383,8 +387,21 @@ Future<CoverPalette> coverPalette(String? path) async {
     }
     final base = Color.from(alpha: 1, red: r / n, green: g / n, blue: b / n);
     final hv = HSVColor.fromColor(vivid);
-    if (hv.saturation < 0.25) vivid = CoverPalette.empty.vibrant;
-    final p = CoverPalette(base, Color.lerp(base, const Color(0xFF000000), 0.62)!, Color.lerp(base, const Color(0xFFFFFFFF), 0.28)!, vivid);
+    // A second colour: the most vivid one at least 40 degrees of hue away.
+    Color? alt;
+    var altBest = 0.18;
+    for (final (c, hue, score) in scored) {
+      final d = (hue - hv.hue).abs();
+      if (math.min(d, 360 - d) >= 40 && score > altBest) {
+        altBest = score;
+        alt = c;
+      }
+    }
+    if (hv.saturation < 0.25) {
+      vivid = CoverPalette.empty.vibrant;
+      alt = CoverPalette.empty.alt;
+    }
+    final p = CoverPalette(base, Color.lerp(base, const Color(0xFF000000), 0.62)!, Color.lerp(base, const Color(0xFFFFFFFF), 0.28)!, vivid, alt);
     if (_paletteCache.length > 64) _paletteCache.clear();
     return _paletteCache[path] = p;
   } on Object {
@@ -521,7 +538,6 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: const Color(0xFF121513),
       builder: (_) => CustomiseSheet(doc: _pkg.doc, choices: _choices, look: _live.lookup, onChanged: _choose),
     );
   }
@@ -640,7 +656,7 @@ class _CustomiseSheetState extends State<CustomiseSheet> {
           selectedColor: accent.withValues(alpha: 0.2),
           labelStyle: TextStyle(color: on ? accent : ink),
           side: BorderSide(color: on ? accent : const Color(0xFF2A302B)),
-          backgroundColor: const Color(0xFF181C19),
+          backgroundColor: GeckoColors.raised,
           showCheckmark: false,
         );
 

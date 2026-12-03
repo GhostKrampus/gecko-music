@@ -14,6 +14,7 @@ import 'shell/android_auto_card.dart';
 import 'store/store_screen.dart';
 import 'src/rust/api/core.dart' as core;
 import 'src/rust/frb_generated.dart';
+import 'ui/theme.dart';
 
 /// Public key of the key that signed the spike package, set by CI with
 /// `--dart-define=GKO_SPIKE_KEY=<hex>`.
@@ -36,12 +37,7 @@ class GeckoDebugApp extends StatelessWidget {
     return MaterialApp(
       title: 'Gecko',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF3FA37A),
-          brightness: Brightness.dark,
-        ),
-      ),
+      theme: geckoTheme(),
       home: GeckoHome(debug: (_) => const DebugPlayerScreen()),
     );
   }

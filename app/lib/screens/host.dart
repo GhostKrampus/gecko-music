@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -38,9 +39,19 @@ class _Page {
   final String screen;
   final Map<String, String> params;
   final int key;
+
+  /// Opened as a tab (fades through) rather than on top of one.
+  final bool asTab;
   Map<String, Object?>? row;
   int total = 0;
-  _Page(this.screen, this.params, this.key);
+
+  /// How far its main list has scrolled (`scroll`).
+  double scroll = 0;
+
+  /// Colours of its own cover (`pageCover`, `pageVibrant`…).
+  CoverPalette? palette;
+  String? paletteFor;
+  _Page(this.screen, this.params, this.key, this.asTab);
 }
 
 /// Parse `album?id=album:5&from=home` into a screen and its parameters.
@@ -92,6 +103,10 @@ class ScreensView extends StatefulWidget {
 }
 
 class ScreensViewState extends State<ScreensView> with SingleTickerProviderStateMixin {
+  final HeroController _heroes = HeroController(
+    createRectTween: (a, b) => MaterialRectCenterArcTween(begin: a, end: b),
+  );
+  double _bottomHeight = 0;
   late final PlayerSource _source = widget.source();
   late final PlayerLive _live = PlayerLive(_source);
   late final Ticker _ticker;
@@ -104,7 +119,7 @@ class ScreensViewState extends State<ScreensView> with SingleTickerProviderState
   String _liveKey = '';
   int _nextKey = 0;
   late String _tab = _doc.start;
-  late final List<_Page> _pages = [_page(_doc.start, const {})];
+  late final List<_Page> _pages = [_page(_doc.start, const {}, asTab: true)];
   final Map<String, Object?> _vars = {};
   Map<String, Object?> _facts = const {};
 
@@ -147,8 +162,8 @@ class ScreensViewState extends State<ScreensView> with SingleTickerProviderState
     }
   }
 
-  _Page _page(String screen, Map<String, String> params) {
-    final p = _Page(screen, params, _nextKey++);
+  _Page _page(String screen, Map<String, String> params, {bool asTab = false}) {
+    final p = _Page(screen, params, _nextKey++, asTab);
     _loadRow(p);
     return p;
   }
@@ -165,6 +180,12 @@ class ScreensViewState extends State<ScreensView> with SingleTickerProviderState
         p.row = d.items.firstOrNull;
         p.total = d.total;
       });
+      final art = widget.data.artworkPath(p.row?['artwork']);
+      if (art != p.paletteFor) {
+        p.paletteFor = art;
+        final pal = await coverPalette(art);
+        if (mounted && p.paletteFor == art) setState(() => p.palette = pal);
+      }
     } on Object {
       // The page draws without it.
     }
@@ -218,6 +239,8 @@ class ScreensViewState extends State<ScreensView> with SingleTickerProviderState
     setState(() => _pages.add(_page(name, params)));
   }
 
+  void _scrolled(_Page p, double v) => p.scroll = v;
+
   void back() {
     if (_pages.length > 1) {
       setState(() => _pages.removeLast());
@@ -232,7 +255,7 @@ class ScreensViewState extends State<ScreensView> with SingleTickerProviderState
       _tab = name;
       _pages
         ..clear()
-        ..add(_page(name, const {}));
+        ..add(_page(name, const {}, asTab: true));
     });
   }
 
@@ -279,15 +302,15 @@ class ScreensViewState extends State<ScreensView> with SingleTickerProviderState
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: const Color(0xFF121513),
       builder: (_) => CustomiseSheet(doc: _doc.doc, choices: _choices, look: _look, onChanged: _choose),
     );
   }
 
   // ------------------------------------------------------------ lookup
 
-  Object? _look(String name) {
-    final p = _pages.last;
+  Object? _look(String name) => _lookFor(_pages.last, name);
+
+  Object? _lookFor(_Page p, String name) {
     if (name.startsWith('page.')) {
       final f = name.substring(5);
       if (f == 'total') return p.total;
@@ -306,6 +329,19 @@ class ScreensViewState extends State<ScreensView> with SingleTickerProviderState
         return _pages.length > 1;
       case 'hasPage':
         return p.row != null;
+      case 'scroll':
+        return p.scroll;
+      case 'hour':
+        return DateTime.now().hour;
+      case 'greeting':
+        final h = DateTime.now().hour;
+        return h < 5
+            ? 'Late night'
+            : h < 12
+            ? 'Good morning'
+            : h < 18
+            ? 'Good afternoon'
+            : 'Good evening';
     }
     return _live.lookup(name);
   }
@@ -330,9 +366,7 @@ class ScreensViewState extends State<ScreensView> with SingleTickerProviderState
         body: Center(child: _error == null ? const CircularProgressIndicator() : _Problem(_error!)),
       );
     }
-    final page = _pages.last;
-    final def = _doc.screens[page.screen]!;
-    final scope = PScope(
+    PScope scopeFor(_Page? p) => PScope(
       live: _live,
       player: r,
       files: PlayerFiles(widget.package.dir),
@@ -341,34 +375,80 @@ class ScreensViewState extends State<ScreensView> with SingleTickerProviderState
       fonts: _fonts,
       data: widget.data,
       onInput: _input,
-      look: _look,
+      pagePalette: p?.palette,
+      onScroll: p == null ? null : (v) => _scrolled(p, v),
+      press: 0.96,
+      look: p == null ? _look : (n) => _lookFor(p, n),
     );
+    final scope = scopeFor(null);
     Widget body;
     try {
-      final root = r.buildPart(def.root, _look, 'screens.${def.name}');
-      final bg = def.background == null ? null : r.buildPart(def.background!, _look, 'screens.${def.name}.background');
-      final bottomRaw = def.bottom ? _doc.bottomRaw : null;
+      final bottomRaw = _doc.screens[_pages.last.screen]!.bottom ? _doc.bottomRaw : null;
       final bottom = bottomRaw == null ? null : r.buildPart(bottomRaw, _look, 'bottom');
-      body = Stack(fit: StackFit.expand, children: [
-        if (bg != null) Positioned.fill(child: buildBlock(bg, scope, PAxis.stack)),
-        Column(children: [
-          Expanded(
-            child: SafeArea(
-              bottom: bottom == null,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 220),
-                switchInCurve: Curves.easeOutCubic,
-                transitionBuilder: (child, a) => FadeTransition(
-                  opacity: a,
-                  child: SlideTransition(position: Tween(begin: const Offset(0.04, 0), end: Offset.zero).animate(a), child: child),
-                ),
-                child: KeyedSubtree(key: ValueKey(page.key), child: buildBlock(root, scope, PAxis.column)),
+      final backdrop = _doc.backgroundRaw == null ? null : r.buildPart(_doc.backgroundRaw!, _look, 'background');
+      final floats = _doc.bottomFloats && bottom != null;
+      final media = MediaQuery.of(context);
+
+      Widget pageOf(_Page p) {
+        final def = _doc.screens[p.screen]!;
+        final ps = scopeFor(p);
+        final look = ps.look;
+        final root = r.buildPart(def.root, look, 'screens.${def.name}');
+        final bg = def.background == null ? null : r.buildPart(def.background!, look, 'screens.${def.name}.background');
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (bg != null) Positioned.fill(child: buildBlock(bg, ps, PAxis.stack)),
+            SafeArea(bottom: bottom == null, child: buildBlock(root, ps, PAxis.column)),
+          ],
+        );
+      }
+
+      Widget nav = Navigator(
+        observers: [_heroes],
+        onDidRemovePage: (page) {
+          final k = page.key;
+          if (_pages.length > 1 && k is ValueKey<int> && _pages.last.key == k.value) setState(_pages.removeLast);
+        },
+        pages: [
+          for (final p in _pages)
+            _ScreenPage(key: ValueKey(p.key), transition: p.asTab ? 'tab' : _doc.screens[p.screen]!.transition, builder: (_) => pageOf(p)),
+        ],
+      );
+      if (floats) {
+        // Screens scroll under the floating bar: their lists end above it.
+        nav = MediaQuery(
+          data: media.copyWith(padding: media.padding.copyWith(bottom: media.padding.bottom + _bottomHeight)),
+          child: nav,
+        );
+      }
+      final bar = bottom == null
+          ? null
+          : SafeArea(
+              top: false,
+              child: _Measured(
+                onSize: (sz) {
+                  if (floats && (sz.height - _bottomHeight).abs() > 0.5) setState(() => _bottomHeight = sz.height);
+                },
+                child: buildBlock(bottom, scope, PAxis.column, bounded: false),
               ),
+            );
+      body = Stack(
+        fit: StackFit.expand,
+        children: [
+          if (backdrop != null) Positioned.fill(child: buildBlock(backdrop, scope, PAxis.stack)),
+          if (floats) ...[
+            Positioned.fill(child: nav),
+            Positioned(left: 0, right: 0, bottom: 0, child: bar!),
+          ] else
+            Column(
+              children: [
+                Expanded(child: nav),
+                ?bar,
+              ],
             ),
-          ),
-          if (bottom != null) SafeArea(top: false, child: buildBlock(bottom, scope, PAxis.column, bounded: false)),
-        ]),
-      ]);
+        ],
+      );
     } on PlayerError catch (e) {
       body = Center(child: _Problem('$e'));
     }
@@ -386,6 +466,121 @@ class ScreensViewState extends State<ScreensView> with SingleTickerProviderState
         ),
       ),
     );
+  }
+}
+
+/// A screen in the navigation stack, drawn fresh whenever the view
+/// rebuilds.
+class _ScreenPage extends Page<void> {
+  final WidgetBuilder builder;
+  final String transition;
+  const _ScreenPage({required LocalKey super.key, required this.builder, required this.transition});
+
+  @override
+  Route<void> createRoute(BuildContext context) => _ScreenRoute(this);
+}
+
+class _ScreenRoute extends PageRoute<void> {
+  _ScreenRoute(_ScreenPage page) : super(settings: page);
+
+  _ScreenPage get _page => settings as _ScreenPage;
+
+  @override
+  Color? get barrierColor => null;
+  @override
+  String? get barrierLabel => null;
+  @override
+  bool get maintainState => true;
+  @override
+  bool get opaque => false;
+  @override
+  Duration get transitionDuration => Duration(milliseconds: _page.transition == 'tab' ? 320 : 520);
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 380);
+
+  @override
+  Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) => _page.builder(context);
+
+  @override
+  Widget buildTransitions(BuildContext context, Animation<double> a, Animation<double> b, Widget child) {
+    return screenTransition(_page.transition, a, b, child);
+  }
+}
+
+/// How a screen comes in ([a]) and steps back when another covers it ([b]).
+Widget screenTransition(String kind, Animation<double> a, Animation<double> b, Widget child) {
+  final enter = CurvedAnimation(parent: a, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+  final fadeIn = CurvedAnimation(
+    parent: a,
+    curve: const Interval(0, 0.6, curve: Curves.easeOut),
+  );
+  // Covered screens recede: fade back and grow slightly, as if left behind.
+  final out = CurvedAnimation(parent: b, curve: Curves.easeInOutCubic);
+  Widget covered(Widget w) => AnimatedBuilder(
+    animation: out,
+    child: w,
+    builder: (_, w) {
+      final t = out.value;
+      if (t == 0) return w!;
+      return Opacity(
+        opacity: (1 - t).clamp(0.0, 1.0),
+        child: Transform.scale(scale: 1 + 0.05 * t, child: w),
+      );
+    },
+  );
+  switch (kind) {
+    case 'tab':
+      return FadeTransition(
+        opacity: fadeIn,
+        child: ScaleTransition(scale: Tween(begin: 0.985, end: 1.0).animate(enter), child: covered(child)),
+      );
+    case 'slide':
+      return SlideTransition(
+        position: Tween(begin: const Offset(1, 0), end: Offset.zero).animate(enter),
+        child: covered(child),
+      );
+    case 'rise':
+      return FadeTransition(
+        opacity: fadeIn,
+        child: SlideTransition(
+          position: Tween(begin: const Offset(0, 0.12), end: Offset.zero).animate(enter),
+          child: covered(child),
+        ),
+      );
+    case 'fade':
+      return FadeTransition(opacity: fadeIn, child: covered(child));
+  }
+  return FadeTransition(
+    opacity: fadeIn,
+    child: ScaleTransition(scale: Tween(begin: 0.92, end: 1.0).animate(enter), child: covered(child)),
+  );
+}
+
+/// Tells its parent the size its child laid out at.
+class _Measured extends SingleChildRenderObjectWidget {
+  final ValueChanged<Size> onSize;
+  const _Measured({required this.onSize, super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderMeasured(onSize);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMeasured r) => r.onSize = onSize;
+}
+
+class _RenderMeasured extends RenderProxyBox {
+  ValueChanged<Size> onSize;
+  Size? _last;
+  _RenderMeasured(this.onSize);
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    if (size != _last) {
+      _last = size;
+      final s = size;
+      SchedulerBinding.instance.addPostFrameCallback((_) => onSize(s));
+    }
   }
 }
 

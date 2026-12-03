@@ -225,7 +225,7 @@ replaces the cover with a shader.
 
 Live colours, always there: `ink`, `inkSoft`, `inkFaint`, `accent`,
 `cover` (the cover's average colour), `coverDark`, `coverLight`,
-`coverVibrant`, `surface`, `background`, `good`, `warn`. Define the same name
+`coverVibrant`, `coverAlt` (a second vivid colour, another hue), `surface`, `background`, `good`, `warn`. Define the same name
 in `colors` to replace one.
 
 ### Sizes
@@ -500,7 +500,7 @@ half4 main(float2 p) {
 Declare any of these and they're filled in for you: `size`, `time`,
 `progress`, `level`, `bass`, `mid`, `treble`, `peak` (float2, L/R), `rms`
 (float2), `playing`, `position`, `duration`, `playTime`, and the colours
-`accent`, `ink`, `cover`, `coverDark`, `coverLight`, `coverVibrant`,
+`accent`, `ink`, `cover`, `coverDark`, `coverLight`, `coverVibrant`, `coverAlt`,
 `background` (half4/float4 RGBA, 0-1).
 
 Your own uniforms come from `uniforms`: a number, a list, a colour, a

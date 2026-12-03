@@ -1,0 +1,21 @@
+{
+  "format": "gecko.look/1",
+  "name": "OLED",
+  "colors": {
+    "background": "#000000",
+    "shade": "#000000",
+    "panel": "#FFFFFF0B",
+    "raised": "#FFFFFF14",
+    "line": "#FFFFFF17",
+    "ink": "#FFFFFF",
+    "inkSoft": "#A6A6B0",
+    "inkFaint": "#55555E",
+    "muted": "#6E6E78",
+    "accent": "coverVibrant",
+    "accent2": "coverAlt",
+    "ice": "#5BE7FF@0.6",
+    "onAccent": "#000000",
+    "good": "#5BF0A5",
+    "warn": "#FFB454"
+  }
+}

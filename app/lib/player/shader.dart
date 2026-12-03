@@ -207,7 +207,7 @@ Map<String, List<double>> builtinUniforms(PlayerLive live, Color? Function(Strin
     'duration': [c.durationMs / 1000],
     'playTime': [c.playTime],
   };
-  for (final name in const ['accent', 'ink', 'cover', 'coverDark', 'coverLight', 'coverVibrant', 'background']) {
+  for (final name in const ['accent', 'ink', 'cover', 'coverDark', 'coverLight', 'coverVibrant', 'coverAlt', 'background']) {
     final col = token(name);
     if (col != null) out[name] = rgba(col);
   }

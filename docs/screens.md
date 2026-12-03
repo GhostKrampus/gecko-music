@@ -16,12 +16,16 @@ shaders and fonts. This page covers only what screens add.
 | Kind | Capability | File | Official |
 | --- | --- | --- | --- |
 | Screens | `ui.screens` | `screens.json` (`gecko.screens/1`) | `app.gecko.screens` |
-| Look | `ui.look` | `look.json` (`gecko.look/1`) | `app.gecko.look`, `app.gecko.look-paper` |
+| Look | `ui.look` | `look.json` (`gecko.look/1`) | `app.gecko.look`, `app.gecko.look-oled`, `app.gecko.look-paper` |
 
 A look only holds `colors` (and optionally `fonts`), and they override the
 screens' own colours of the same name. So any screens package that uses
-the common token names (`background`, `panel`, `raised`, `line`, `ink`,
-`inkSoft`, `muted`, `accent`, `onAccent`) can be recoloured by any look.
+the common token names (`background`, `shade`, `panel`, `raised`, `line`,
+`ink`, `inkSoft`, `muted`, `accent`, `accent2`, `onAccent`) can be
+recoloured by any look. A colour can name a cover colour instead of a hex
+value: the official look sets `"accent": "coverVibrant"` and
+`"accent2": "coverAlt"`, so the whole app takes its colours from what is
+playing.
 Choose them in Settings, under Screens and look.
 
 Your own screens or looks go in `Android/data/app.gecko/files/screens/<name>/`
@@ -57,6 +61,75 @@ Your own screens or looks go in `Android/data/app.gecko/files/screens/<name>/`
   and mini player. Highlight the current tab with `tab`, for example
   `"color": "=tab == 'home' ? '$accent' : '$muted'"`.
 - A body font named `body` is used by every text without a `font`.
+- `background` (top level): drawn behind every screen, and it stays put
+  while screens change, so a living backdrop doesn't restart on every tap.
+  A screen's own `background` covers it.
+- `"bottomFloats": true`: the bottom block floats over the screens, which
+  scroll under it. A screen's main list (or `scroll`) ends above it by
+  itself.
+- `"transition"` on a screen: how it arrives when opened, `zoom`
+  (default), `slide`, `rise` or `fade`. Tabs always fade through.
+
+## Visual effects
+
+These work in screens and players alike.
+
+### effect
+
+Built-in GPU effects, compiled into the app, so they run on every Android
+version (a package's own `.agsl` shaders need Android 13).
+
+```json
+{ "type": "effect", "kind": "mesh", "inset": true,
+  "colors": ["$accent@0.55", "$accent2@0.42", "#5BE7FF@0.16", "$accent@0.3"],
+  "base": "$background", "intensity": 0.8, "speed": 1, "react": 1, "grain": 0.03 }
+```
+
+- `mesh`: up to four colour fields drift and fold into each other over
+  `base`. A colour's alpha is how strongly it shows. They default to the
+  playing cover's colours, and glide to the next cover's when the song
+  changes. `react` swells them with the bass; `speed: 0` holds them still.
+  `grain` adds film grain so gradients don't band.
+- `grain`: moving film grain over whatever is under it (`amount`, 0 to 1).
+
+### Shared-element flights
+
+`"hero": "album-{item.id}"` on any block: when a screen opens with a block
+of the same `hero` name, the block flies from where it was to where it
+lands (an album cover from the grid into the album page, for example).
+Names must be unique on a screen.
+
+### Scrolling
+
+`scroll` is how far the screen's main list has scrolled, in pixels. Use it
+in any pose field to make headers move with the page:
+
+```json
+{ "type": "cover", "source": "page",
+  "y": "=scroll * 0.45", "scale": "=max(0.72, 1 - scroll / 900)", "opacity": "=clamp(1 - scroll / 360, 0, 1)" }
+```
+
+### Press and arrival
+
+- Tappable blocks in screens shrink slightly while pressed and spring
+  back. Set `"press": 0.9` for more, or `"press": false` for none.
+  `"haptic": true` adds a tick on tap.
+- `"stagger": 40` on a `list`: the first rows arrive one after another,
+  40 ms apart, when the list first shows.
+
+### Gradient text
+
+```json
+{ "type": "text", "text": "{greeting}",
+  "gradient": { "colors": ["$ink", "$accent", "$accent2"], "angle": 105, "shimmer": 1 } }
+```
+
+`shimmer` slides the gradient through the words (0 holds it still).
+
+### Buttons
+
+A button's `background` can be a gradient
+(`{ "colors": ["$accent", "$accent2"], "angle": 110 }`).
 
 ## New blocks
 
@@ -130,7 +203,9 @@ rows have `artist`, `album` and `current`.
 
 `"data": "library:{param.id}"` loads the node a screen is about. Read it
 as `page.title`, `page.subtitle`, `page.artwork`, `page.quality`,
-`page.hires` and `page.total` (how many children it has).
+`page.hires` and `page.total` (how many children it has). The page's own
+cover colours are `pageCover`, `pageDark`, `pageLight`, `pageVibrant` and
+`pageAlt`, for backdrops that match the album you're looking at.
 
 ## Names screens can read
 
@@ -146,6 +221,8 @@ Everything players can read (`title`, `artist`, `playing`, `signal`,
 | `library.tracks`, `library.albums`, `library.artists`, `library.hires`, `library.empty` | Library size |
 | `scanning`, `scanStatus`, `hasLocalLibrary` | Scanning state, and whether Local Library is installed |
 | `songId` | The playing queue entry |
+| `scroll` | How far the screen's main list has scrolled |
+| `greeting`, `hour` | "Good morning" (afternoon, evening, late night), and the hour |
 
 ## Actions
 

@@ -7,9 +7,11 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data.dart';
+import 'effect.dart';
 import 'expr.dart';
 import 'live.dart';
 import 'model.dart';
@@ -21,8 +23,14 @@ import 'svg_path.dart';
 /// version, and the most vivid colour.
 class CoverPalette {
   final Color base, dark, light, vibrant;
-  const CoverPalette(this.base, this.dark, this.light, this.vibrant);
-  static const empty = CoverPalette(Color(0xFF1C201D), Color(0xFF0B0D0C), Color(0xFF3A403B), Color(0xFFC8F25A));
+
+  /// A second vivid colour, a different hue from [vibrant] when the cover
+  /// has one (`coverAlt`).
+  final Color alt;
+  const CoverPalette(this.base, this.dark, this.light, this.vibrant, [Color? alt]) : alt = alt ?? vibrant;
+
+  /// Without a cover: Gecko's own iris and rose.
+  static const empty = CoverPalette(Color(0xFF17142A), Color(0xFF07060C), Color(0xFF2F2A48), Color(0xFF9D8CFF), Color(0xFFFF6FAE));
 }
 
 /// Files inside the player's package folder. Paths can't leave it.
@@ -65,6 +73,18 @@ class PScope {
   final void Function(String name, String value)? onInput;
   final Lookup? _look;
 
+  /// Colours of the open page's own cover (an album's), as `pageCover`,
+  /// `pageDark`, `pageLight` and `pageVibrant` (screens only).
+  final CoverPalette? pagePalette;
+
+  /// Told how far the screen's main list has scrolled, read back as
+  /// `scroll` (screens only).
+  final ValueChanged<double>? onScroll;
+
+  /// How far tappable blocks shrink while pressed, unless they set `press`
+  /// themselves (screens use 0.96; players default to none).
+  final double? press;
+
   PScope({
     required this.live,
     required this.player,
@@ -74,14 +94,46 @@ class PScope {
     this.fonts = const {},
     this.data,
     this.onInput,
+    this.pagePalette,
+    this.onScroll,
+    this.press,
     Lookup? look,
     // A named parameter can't be private, so it can't initialise `_look` itself.
     // ignore: prefer_initializing_formals
   }) : _look = look;
 
   /// The same scope with another lookup (a list row's `item.*` in front).
-  PScope withLook(Lookup look) =>
-      PScope(live: live, player: player, files: files, palette: palette, dev: dev, fonts: fonts, data: data, onInput: onInput, look: look);
+  PScope withLook(Lookup look) => PScope(
+    live: live,
+    player: player,
+    files: files,
+    palette: palette,
+    dev: dev,
+    fonts: fonts,
+    data: data,
+    onInput: onInput,
+    pagePalette: pagePalette,
+    onScroll: onScroll,
+    press: press,
+    look: look,
+  );
+
+  /// The same scope for blocks inside a list: rows don't report scrolling.
+  PScope get nested => onScroll == null
+      ? this
+      : PScope(
+          live: live,
+          player: player,
+          files: files,
+          palette: palette,
+          dev: dev,
+          fonts: fonts,
+          data: data,
+          onInput: onInput,
+          pagePalette: pagePalette,
+          press: press,
+          look: _look,
+        );
 
   Lookup get look => _look ?? live.lookup;
 
@@ -114,6 +166,18 @@ class PScope {
         return palette.light;
       case 'coverVibrant':
         return palette.vibrant;
+      case 'coverAlt':
+        return palette.alt;
+      case 'pageAlt':
+        return (pagePalette ?? palette).alt;
+      case 'pageCover':
+        return (pagePalette ?? palette).base;
+      case 'pageDark':
+        return (pagePalette ?? palette).dark;
+      case 'pageLight':
+        return (pagePalette ?? palette).light;
+      case 'pageVibrant':
+        return (pagePalette ?? palette).vibrant;
       case 'surface':
         return const Color(0x1FFFFFFF);
       case 'background':
@@ -332,6 +396,7 @@ class _Block extends StatelessWidget {
       'queue' => _queue(context),
       'shader' => _shader(context),
       'blur' => _blur(context),
+      'effect' => _effect(context),
       'list' => ListBlock(n: n, s: s, axis: axis),
       'field' => _FieldBlock(n: n, s: s, style: _style(context, 16, FontWeight.w500, s.ink())),
       _ => const SizedBox.shrink(),
@@ -340,17 +405,38 @@ class _Block extends StatelessWidget {
     w = _sized(context, w);
     final tap = n.str('tap');
     final long = n.str('longPress');
+    final tappable = tap != null || long != null || (n.type == 'button' && n.str('action') != null);
     if ((tap != null || long != null) && n.type != 'button') {
+      final haptic = n.flag('haptic');
       w = GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: tap == null ? null : () => s.run(tap),
-        onLongPress: long == null ? null : () => s.run(long),
+        onTap: tap == null
+            ? null
+            : () {
+                if (haptic) HapticFeedback.selectionClick();
+                s.run(tap);
+              },
+        onLongPress: long == null
+            ? null
+            : () {
+                HapticFeedback.mediumImpact();
+                s.run(long);
+              },
         child: w,
       );
     }
+    if (tappable) {
+      final press = n['press'] == false ? null : (n.num('press', 0.5, 1.2) ?? s.press);
+      if (press != null && press != 1) w = _Pressable(scale: press, child: w);
+    }
+    final hero = n.str('hero');
+    if (hero != null && hero.isNotEmpty) {
+      final tag = fillTemplate(hero, s.look);
+      if (tag.isNotEmpty) w = Hero(tag: 'gko:$tag', transitionOnUserGestures: true, child: w);
+    }
     final margin = insetsOf(n['margin']);
     if (margin != null) w = Padding(padding: margin, child: w);
-    return Motion(node: n, live: s.live, keyframes: s.keyframes, child: w);
+    return Motion(node: n, live: s.live, keyframes: s.keyframes, lookup: s.look, child: w);
   }
 
   // ------------------------------------------------ decoration and size
@@ -425,7 +511,6 @@ class _Block extends StatelessWidget {
       gradient: glass == null ? gradient : null,
       borderRadius: radius,
       border: border == null ? null : Border.all(width: border, color: s.color(n['borderColor']) ?? const Color(0x2EFFFFFF)),
-      boxShadow: shadows,
     );
     if (glass != null && glass != false) {
       final blur = glass is num ? glass.toDouble() : (glass is Map ? (toNumber(glass['blur']) ?? 24) : 24.0);
@@ -447,7 +532,7 @@ class _Block extends StatelessWidget {
           child: w,
         );
       }
-      if (shadows != null) w = DecoratedBox(decoration: BoxDecoration(borderRadius: radius, boxShadow: shadows), child: w);
+      if (shadows != null) w = shadowed(w, shadows, radius, BoxShape.rectangle);
       return w;
     }
     if (under != null) {
@@ -456,7 +541,8 @@ class _Block extends StatelessWidget {
     if (radius != null && (under != null || n.flag('clip') || _clipsKids())) {
       w = ClipRRect(borderRadius: radius, child: w);
     }
-    return DecoratedBox(decoration: deco, child: w);
+    w = DecoratedBox(decoration: deco, child: w);
+    return shadows == null ? w : shadowed(w, shadows, radius, BoxShape.rectangle);
   }
 
   bool _clipsKids() => const {'stack', 'column', 'row', 'box', 'scroll', 'shader', 'image'}.contains(n.type);
@@ -477,7 +563,7 @@ class _Block extends StatelessWidget {
     return null;
   }
 
-  Gradient _gradient(Map<String, Object?> m) {
+  Gradient _gradient(Map<String, Object?> m, {double slide = 0}) {
     final colors = [for (final c in m['colors'] as List) s.color(c) ?? const Color(0x00000000)];
     if (colors.length < 2) colors.add(colors.isEmpty ? const Color(0x00000000) : colors.first);
     final stopsRaw = m['stops'];
@@ -491,6 +577,16 @@ class _Block extends StatelessWidget {
     final angle = (toNumber(m['angle']) ?? 180) * math.pi / 180;
     // CSS-style angle: 0 points up, 90 right, 180 down.
     final dx = math.sin(angle), dy = -math.cos(angle);
+    if (slide != 0) {
+      // A sliding gradient repeats, so the colours flow through the words.
+      final o = slide * 2 - 2;
+      return LinearGradient(
+        colors: [...colors, colors.first],
+        begin: Alignment(-dx + o * dx, -dy + o * dy),
+        end: Alignment(dx + o * dx, dy + o * dy),
+        tileMode: TileMode.repeated,
+      );
+    }
     return LinearGradient(colors: colors, stops: stops, begin: Alignment(-dx, -dy), end: Alignment(dx, dy));
   }
 
@@ -569,10 +665,13 @@ class _Block extends StatelessWidget {
   Widget _scroll(BuildContext context) {
     final row = n.str('direction') == 'row';
     final gap = n.num('gap', 0, 400) ?? 12;
-    final kids = _kids(n.children, s, row ? PAxis.row : PAxis.column, false, gap);
-    return SingleChildScrollView(
+    final report = row ? null : s.onScroll;
+    final kids = _kids(n.children, report == null ? s : s.nested, row ? PAxis.row : PAxis.column, false, gap);
+    final pad = report == null ? EdgeInsets.zero : EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom);
+    Widget view = SingleChildScrollView(
       scrollDirection: row ? Axis.horizontal : Axis.vertical,
-      physics: const BouncingScrollPhysics(),
+      physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+      padding: pad,
       child: Flex(
         direction: row ? Axis.horizontal : Axis.vertical,
         crossAxisAlignment: _cross(n.str('align'), row ? CrossAxisAlignment.center : CrossAxisAlignment.stretch),
@@ -580,6 +679,8 @@ class _Block extends StatelessWidget {
         children: kids,
       ),
     );
+    if (report != null) view = ScrollReporter(onScroll: report, child: view);
+    return view;
   }
 
   Widget _space() {
@@ -620,6 +721,34 @@ class _Block extends StatelessWidget {
     if (n.flag('upper')) value = value.toUpperCase();
     final style = _style(context, size, weight, color);
     final maxLines = n.num('lines', 1, 40)?.round() ?? lines;
+    final gradient = n['gradient'];
+    if (gradient is Map && gradient['colors'] is List) {
+      // Words filled with a gradient; `shimmer` slides it along.
+      final g = gradient.cast<String, Object?>();
+      final shimmer = toNumber(g['shimmer']) ?? (g['shimmer'] == true ? 1 : 0);
+      Widget text = Text(
+        value,
+        style: style.copyWith(color: const Color(0xFFFFFFFF)),
+        maxLines: maxLines,
+        textAlign: _textAlign(n.str('textAlign') ?? n.str('align')),
+        overflow: TextOverflow.ellipsis,
+        softWrap: maxLines > 1,
+      );
+      if (shimmer == 0) {
+        final grad = _gradient(g);
+        return ShaderMask(blendMode: BlendMode.srcIn, shaderCallback: grad.createShader, child: text);
+      }
+      final live = s.live;
+      return AnimatedBuilder(
+        animation: live.frame,
+        child: text,
+        builder: (_, child) {
+          final shift = (live.clocks.time * 0.25 * shimmer) % 2.0;
+          final grad = _gradient(g, slide: shift);
+          return ShaderMask(blendMode: BlendMode.srcIn, shaderCallback: grad.createShader, child: child);
+        },
+      );
+    }
     if (n.flag('marquee')) return _Marquee(text: value, style: style, live: s.live);
     if (MotionSpec.clocky(template) || template.contains('{elapsed}') || template.contains('{remaining}')) {
       // Words that follow the clocks (levels, time) redraw every frame.
@@ -690,10 +819,7 @@ class _Block extends StatelessWidget {
     img = circle ? ClipOval(child: img) : ClipRRect(borderRadius: radius!, child: img);
     final shadows = _shadows(n['shadow'] ?? true);
     if (shadows != null && n['shadow'] != false) {
-      img = DecoratedBox(
-        decoration: BoxDecoration(boxShadow: shadows, shape: circle ? BoxShape.circle : BoxShape.rectangle, borderRadius: circle ? null : radius),
-        child: img,
-      );
+      img = shadowed(img, shadows, circle ? null : radius, circle ? BoxShape.circle : BoxShape.rectangle);
     }
     final frame = n.str('frame');
     if (frame != null) {
@@ -897,7 +1023,13 @@ class _Block extends StatelessWidget {
           onTap: action == null ? null : () => s.run(action),
           onLongPress: n.has('longPress') ? () => s.run(n.str('longPress')!) : null,
           child: Ink(
-            decoration: BoxDecoration(color: n.has('background') && !n.has('glass') ? bg : null, borderRadius: radius),
+            decoration: BoxDecoration(
+              color: n.has('background') && !n.has('glass') ? bg : null,
+              gradient: !n.has('glass') && n['background'] is Map && (n['background'] as Map)['colors'] is List
+                  ? _gradient((n['background'] as Map).cast())
+                  : null,
+              borderRadius: radius,
+            ),
             child: SizedBox(
               width: hasBox ? w : size,
               height: hasBox ? h : size,
@@ -1064,6 +1196,23 @@ class _Block extends StatelessWidget {
     );
   }
 
+  Widget _effect(BuildContext context) {
+    final kind = n.str('kind') ?? n.str('effect') ?? 'mesh';
+    if (kind == 'grain') return GrainEffect(live: s.live, amount: n.num('amount', 0, 1) ?? 0.06);
+    final raw = n['colors'];
+    final names = raw is List ? raw : const ['coverVibrant', 'coverAlt', 'accent', 'coverLight'];
+    final colors = [for (final c in names.take(4)) s.color(c) ?? const Color(0x00000000)];
+    return MeshEffect(
+      live: s.live,
+      base: s.color(n['base']) ?? s.token('background') ?? const Color(0xFF07060C),
+      colors: colors,
+      intensity: n.num('intensity', 0, 2) ?? 0.8,
+      speed: n.num('speed', 0, 10) ?? 1,
+      react: n.num('react', 0, 4) ?? 1,
+      grain: n.num('grain', 0, 0.5) ?? 0.035,
+    );
+  }
+
   Widget _blur(BuildContext context) {
     final r = n.num('blur', 0, 120) ?? 24;
     final tint = s.color(n['tint']) ?? const Color(0x00000000);
@@ -1140,6 +1289,128 @@ IconData? iconNamed(String? name) => switch (name) {
       'info' => Icons.info_outline_rounded,
       _ => null,
     };
+
+/// Draw shadows as blurred layers instead of box shadows. Only for
+/// preview pictures: the test renderer draws box shadows without blur.
+bool debugBlurredShadows = false;
+
+/// [w] with [shadows] under it.
+Widget shadowed(Widget w, List<BoxShadow> shadows, BorderRadius? radius, BoxShape shape) {
+  if (!debugBlurredShadows) {
+    return DecoratedBox(
+      decoration: BoxDecoration(boxShadow: shadows, shape: shape, borderRadius: shape == BoxShape.circle ? null : radius),
+      child: w,
+    );
+  }
+  return Stack(
+    clipBehavior: Clip.none,
+    fit: StackFit.passthrough,
+    children: [
+      for (final sh in shadows)
+        Positioned.fill(
+          child: Transform.translate(
+            offset: sh.offset,
+            child: ImageFiltered(
+              imageFilter: ui.ImageFilter.blur(sigmaX: sh.blurRadius / 2, sigmaY: sh.blurRadius / 2, tileMode: TileMode.decal),
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: sh.color, shape: shape, borderRadius: shape == BoxShape.circle ? null : radius),
+              ),
+            ),
+          ),
+        ),
+      w,
+    ],
+  );
+}
+
+/// Reports how far the scroll view below it has scrolled (its own, not
+/// nested ones).
+class ScrollReporter extends StatelessWidget {
+  final ValueChanged<double> onScroll;
+  final Widget child;
+  const ScrollReporter({super.key, required this.onScroll, required this.child});
+
+  @override
+  Widget build(BuildContext context) => NotificationListener<ScrollNotification>(
+    onNotification: (e) {
+      if (e.depth == 0 && e.metrics.axis == Axis.vertical) onScroll(e.metrics.pixels);
+      return false;
+    },
+    child: child,
+  );
+}
+
+/// A list row arriving: it rises (or slides in) and fades up.
+class _Arrive extends StatefulWidget {
+  final double delayMs;
+  final bool horizontal;
+  final Widget child;
+  const _Arrive({required this.delayMs, required this.horizontal, required this.child});
+
+  @override
+  State<_Arrive> createState() => _ArriveState();
+}
+
+class _ArriveState extends State<_Arrive> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: 520 + widget.delayMs.round()),
+  )..forward();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _c,
+    child: widget.child,
+    builder: (_, child) {
+      final total = 520 + widget.delayMs;
+      final t = Curves.easeOutCubic.transform(((_c.value * total - widget.delayMs) / 520).clamp(0.0, 1.0));
+      if (t >= 1) return child!;
+      final off = (1 - t) * 28;
+      return Opacity(
+        opacity: t,
+        child: Transform.translate(offset: widget.horizontal ? Offset(off, 0) : Offset(0, off), child: child),
+      );
+    },
+  );
+}
+
+/// Shrinks a little while a finger is down, and springs back.
+class _Pressable extends StatefulWidget {
+  final double scale;
+  final Widget child;
+  const _Pressable({required this.scale, required this.child});
+
+  @override
+  State<_Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<_Pressable> {
+  bool _down = false;
+
+  void _set(bool v) {
+    if (_down != v) setState(() => _down = v);
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: (_) => _set(true),
+    onPointerUp: (_) => _set(false),
+    onPointerCancel: (_) => _set(false),
+    child: AnimatedScale(
+      scale: _down ? widget.scale : 1,
+      duration: Duration(milliseconds: _down ? 90 : 420),
+      curve: _down ? Curves.easeOut : Curves.elasticOut,
+      child: widget.child,
+    ),
+  );
+}
 
 class _MiniButton extends StatelessWidget {
   final IconData icon;
@@ -1741,7 +2012,7 @@ class _ListBlockState extends State<ListBlock> {
     if (raw is! Map) return const SizedBox.shrink();
     try {
       final node = s.player.buildPart(raw.cast<String, Object?>(), look, '${n.where}.$key');
-      return buildBlock(node, s.withLook(look), axis, bounded: false);
+      return buildBlock(node, s.nested.withLook(look), axis, bounded: false);
     } on PlayerError catch (e) {
       return s.dev ? Text('$e', style: const TextStyle(color: Color(0xFFFFB4AB), fontSize: 11)) : const SizedBox.shrink();
     }
@@ -1753,8 +2024,17 @@ class _ListBlockState extends State<ListBlock> {
       _load(i ~/ _page);
       return SizedBox(height: n.num('itemHeight', 0, 1000) ?? 56);
     }
-    return _part('item', _rowLook(row, i), axis);
+    final w = _part('item', _rowLook(row, i), axis);
+    final stagger = n.num('stagger', 0, 400);
+    if (stagger == null || stagger == 0 || !_entering.add(i) || i > 24) return w;
+    // Rows arrive one after another the first time the list shows.
+    final late = DateTime.now().difference(_born).inMilliseconds > 900;
+    if (late) return w;
+    return _Arrive(delayMs: (stagger * i).clamp(0, 900).toDouble(), horizontal: n.str('direction') == 'row', child: w);
   }
+
+  final Set<int> _entering = {};
+  final DateTime _born = DateTime.now();
 
   @override
   Widget build(BuildContext context) {
@@ -1793,16 +2073,21 @@ class _ListBlockState extends State<ListBlock> {
           }, childCount: count),
         );
       }
-      final view = CustomScrollView(
+      final report = !horizontal && lazy ? s.onScroll : null;
+      // A screen's main list ends above the floating bar.
+      final endPad = report == null ? 0.0 : MediaQuery.paddingOf(context).bottom;
+      Widget view = CustomScrollView(
         scrollDirection: horizontal ? Axis.horizontal : Axis.vertical,
         shrinkWrap: !lazy,
-        physics: lazy ? null : const NeverScrollableScrollPhysics(),
+        physics: lazy ? const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()) : const NeverScrollableScrollPhysics(),
         slivers: [
           if (header != null) SliverToBoxAdapter(child: header),
           SliverPadding(padding: pad, sliver: body),
           if (empty != null) SliverToBoxAdapter(child: empty),
+          if (endPad > 0) SliverToBoxAdapter(child: SizedBox(height: endPad)),
         ],
       );
+      if (report != null) view = ScrollReporter(onScroll: report, child: view);
       if (horizontal && !c.hasBoundedHeight) {
         // A shelf needs a height: its own, or a row's.
         return SizedBox(height: n.num('height', 20, 2000) ?? 200, child: view);
