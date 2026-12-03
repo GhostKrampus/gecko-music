@@ -4,6 +4,7 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/core.dart';
+import 'api/library.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -43,6 +44,18 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   CoreStatus dco_decode_core_status(dynamic raw);
 
   @protected
+  LibraryNode dco_decode_library_node(dynamic raw);
+
+  @protected
+  LibraryPage dco_decode_library_page(dynamic raw);
+
+  @protected
+  List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<LibraryNode> dco_decode_list_library_node(dynamic raw);
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
@@ -56,6 +69,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   OutputInfo dco_decode_output_info(dynamic raw);
+
+  @protected
+  ScanSummary dco_decode_scan_summary(dynamic raw);
 
   @protected
   int dco_decode_u_16(dynamic raw);
@@ -96,6 +112,18 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   CoreStatus sse_decode_core_status(SseDeserializer deserializer);
 
   @protected
+  LibraryNode sse_decode_library_node(SseDeserializer deserializer);
+
+  @protected
+  LibraryPage sse_decode_library_page(SseDeserializer deserializer);
+
+  @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<LibraryNode> sse_decode_list_library_node(SseDeserializer deserializer);
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
@@ -109,6 +137,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   OutputInfo sse_decode_output_info(SseDeserializer deserializer);
+
+  @protected
+  ScanSummary sse_decode_scan_summary(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_16(SseDeserializer deserializer);
@@ -156,6 +187,21 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   void sse_encode_core_status(CoreStatus self, SseSerializer serializer);
 
   @protected
+  void sse_encode_library_node(LibraryNode self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_library_page(LibraryPage self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_library_node(
+    List<LibraryNode> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
     SseSerializer serializer,
@@ -172,6 +218,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   void sse_encode_output_info(OutputInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_scan_summary(ScanSummary self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_16(int self, SseSerializer serializer);

@@ -7,6 +7,7 @@ members = [
     "core/crates/gko-loader",
     "core/crates/gecko-audio",
     "packages/hello-native",
+    "packages/local-library",
     "tools/gko",
     "tools/uniffi-bindgen",
 ]

@@ -80,7 +80,11 @@ impl DsdMode {
 
 /// "DSD64", "DSD128", ... for a DSD bit rate.
 pub fn dsd_name(rate: u32) -> String {
-    let base = if rate % 44_100 == 0 { 44_100 } else { 48_000 };
+    let base = if rate.is_multiple_of(44_100) {
+        44_100
+    } else {
+        48_000
+    };
     format!("DSD{}", rate / base)
 }
 

@@ -1,0 +1,23 @@
+[package]
+name = "gko-local-library"
+description = "Official Local Library package: scans music folders, reads tags and artwork."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "gko_local_library"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gko-abi.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+blake3.workspace = true
+lofty = "0.22"
+id3 = "1.16"
+
+[dev-dependencies]
+tempfile.workspace = true
+gecko-audio.workspace = true

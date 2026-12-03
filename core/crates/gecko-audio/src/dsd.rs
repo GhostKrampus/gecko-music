@@ -212,7 +212,9 @@ impl DsdDecoder {
     /// Float PCM, see [`Self::spec`]). Returns `Ok(false)` at the end.
     pub fn next_chunk(&mut self, out: &mut Vec<u32>) -> Result<bool, DecodeError> {
         loop {
-            let n = self.fill().map_err(|e| DecodeError::Decode(e.to_string()))?;
+            let n = self
+                .fill()
+                .map_err(|e| DecodeError::Decode(e.to_string()))?;
             if n == 0 {
                 return Ok(false);
             }
@@ -300,7 +302,11 @@ struct PcmFilter {
 
 impl PcmFilter {
     fn new(dsd_rate: u32, channels: usize) -> Self {
-        let base = if dsd_rate % 44_100 == 0 { 44_100 } else { 48_000 };
+        let base = if dsd_rate.is_multiple_of(44_100) {
+            44_100
+        } else {
+            48_000
+        };
         let out_rate = base * 4;
         let decim = (dsd_rate / out_rate).max(8) as usize; // DSD bits per output
         let step = decim / 8;
@@ -659,7 +665,9 @@ mod tests {
             assert!(DOP_MARKERS.contains(&marker));
             assert_ne!(Some(marker), last, "markers must alternate");
             last = Some(marker);
-            assert!(frame.iter().all(|w| (w >> 24) as u8 == marker && w & 0xff == 0));
+            assert!(frame
+                .iter()
+                .all(|w| (w >> 24) as u8 == marker && w & 0xff == 0));
             bytes.push((frame[0] >> 16) as u8);
             bytes.push((frame[0] >> 8) as u8);
         }
@@ -675,7 +683,10 @@ mod tests {
         let mut d = open(&path);
         d.set_output(DsdOutput::Dop);
         let s = d.spec();
-        assert_eq!((s.sample_rate, s.bits_per_sample, s.kind), (176_400, 24, SampleKind::Int));
+        assert_eq!(
+            (s.sample_rate, s.bits_per_sample, s.kind),
+            (176_400, 24, SampleKind::Int)
+        );
         assert_eq!(s.dsd_rate, DSD64);
         let words = all(&mut d);
         assert_eq!(undop(&words, 2), msb);
@@ -702,7 +713,11 @@ mod tests {
         let s = d.spec();
         assert_eq!((s.sample_rate, s.kind), (176_400, SampleKind::Float));
         let words = all(&mut d);
-        let left: Vec<f64> = words.iter().step_by(2).map(|&w| f64::from(f32::from_bits(w))).collect();
+        let left: Vec<f64> = words
+            .iter()
+            .step_by(2)
+            .map(|&w| f64::from(f32::from_bits(w)))
+            .collect();
         assert_eq!(left.len(), bytes / 2);
         // Skip the filter's start-up, then fit the 1 kHz sine: amplitude
         // 0.5 and a small residual (DSD noise above 30 kHz is filtered out).
@@ -744,6 +759,9 @@ mod tests {
         let mut d = open(&path);
         d.seek(500).unwrap();
         let frames = all(&mut d).len() / 2;
-        assert!((88_190..=88_210).contains(&frames), "{frames} frames after seek");
+        assert!(
+            (88_190..=88_210).contains(&frames),
+            "{frames} frames after seek"
+        );
     }
 }

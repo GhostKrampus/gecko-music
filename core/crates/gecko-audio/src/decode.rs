@@ -81,8 +81,8 @@ enum Inner {
     Dsd(DsdDecoder),
 }
 
-pub use crate::dsd::DsdOutput;
 use crate::dsd::DsdDecoder;
+pub use crate::dsd::DsdOutput;
 
 impl Decoder {
     pub fn open(uri: &str) -> Result<Self, DecodeError> {
