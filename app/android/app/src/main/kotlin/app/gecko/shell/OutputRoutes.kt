@@ -30,8 +30,10 @@ import app.gecko.core.shellSetRouteProvider
  * 2. a hi-res mixer mode at the track's own rate (no resampling; Android
  *    still applies volume),
  *
- * each with the deepest sample format the track needs: 32-bit float or
- * 32-bit integer, 24-bit, then 16-bit. The core then opens AAudio in exactly
+ * each with the deepest sample format the track needs: 32-bit integer for
+ * integer sources (exact to the last bit), 32-bit float for float and lossy
+ * ones, then 24-bit and 16-bit. Any rate the device offers works: 384 kHz,
+ * 768 kHz and beyond pass straight through. The core then opens AAudio in exactly
  * that format. When nothing fits, playback still works through the normal
  * mixer and the panel says why.
  *
@@ -77,7 +79,7 @@ class OutputRoutes(context: Context) : RouteProvider {
         runCatching { shellReroute() }.onFailure { Log.w(TAG, "reroute failed", it) }
     }
 
-    override fun prepare(sampleRate: UInt, channels: UShort, bitsPerSample: UShort): ShellRoute {
+    override fun prepare(sampleRate: UInt, channels: UShort, bitsPerSample: UShort, integer: Boolean): ShellRoute {
         val device = activeOutput()
         val kind = kindOf(device)
         val rate = sampleRate.toInt()
@@ -91,7 +93,7 @@ class OutputRoutes(context: Context) : RouteProvider {
                 "Choosing the device format needs Android 14 or newer; Android may resample"
             return ShellRoute(kind, false, why, "float", described)
         }
-        return prepareMixer(device, kind, rate, channels.toInt(), bits, described)
+        return prepareMixer(device, kind, rate, channels.toInt(), bits, integer, described)
     }
 
     @TargetApi(34)
@@ -101,6 +103,7 @@ class OutputRoutes(context: Context) : RouteProvider {
         rate: Int,
         channels: Int,
         bits: Int,
+        integer: Boolean,
         described: String,
     ): ShellRoute {
         val mask = when (channels) {
@@ -121,7 +124,8 @@ class OutputRoutes(context: Context) : RouteProvider {
         val bitPerfect = atRate.filter { it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT }
         val hiRes = atRate.filter { it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_DEFAULT }
 
-        val pick = deepest(bitPerfect, bits)?.let { it to true } ?: deepest(hiRes, bits)?.let { it to false }
+        val pick = deepest(bitPerfect, bits, integer)?.let { it to true }
+            ?: deepest(hiRes, bits, integer)?.let { it to false }
         if (pick == null) {
             clearPreferred()
             val offered = modes.map { it.format.sampleRate }.distinct().sorted()
@@ -155,17 +159,28 @@ class OutputRoutes(context: Context) : RouteProvider {
     }
 
     /**
-     * The deepest mode that carries `bits`-bit audio exactly: float or
-     * 32-bit for anything, 24-bit for up to 24-bit sources, 16-bit only for
-     * 16-bit (or lossy) sources.
+     * The deepest mode that carries the source exactly. Integer sources
+     * prefer 32-bit integer (their samples are copied to the device as is;
+     * float only holds 24 bits), float and lossy sources prefer float.
+     * 24-bit modes take sources up to 24 bits, 16-bit modes only 16-bit (or
+     * lossy) sources.
      */
     @TargetApi(34)
-    private fun deepest(modes: List<AudioMixerAttributes>, bits: Int): AudioMixerAttributes? {
+    private fun deepest(modes: List<AudioMixerAttributes>, bits: Int, integer: Boolean): AudioMixerAttributes? {
         fun find(encoding: Int) = modes.firstOrNull { it.format.encoding == encoding }
-        return find(AudioFormat.ENCODING_PCM_FLOAT)
-            ?: find(AudioFormat.ENCODING_PCM_32BIT)
+        val wide = if (integer) {
+            find(AudioFormat.ENCODING_PCM_32BIT)
+                ?: find(AudioFormat.ENCODING_PCM_FLOAT)?.takeIf { bits <= 24 }
+        } else {
+            find(AudioFormat.ENCODING_PCM_FLOAT) ?: find(AudioFormat.ENCODING_PCM_32BIT)
+        }
+        return wide
             ?: find(AudioFormat.ENCODING_PCM_24BIT_PACKED)?.takeIf { bits <= 24 }
             ?: find(AudioFormat.ENCODING_PCM_16BIT)?.takeIf { bits in 1..16 || bits == 0 }
+            // A 32-bit integer source on a device without a 32-bit mode:
+            // float or 24-bit still beats the resampling mixer.
+            ?: find(AudioFormat.ENCODING_PCM_FLOAT)
+            ?: find(AudioFormat.ENCODING_PCM_24BIT_PACKED)
     }
 
     private fun shellFormat(encoding: Int): String = when (encoding) {

@@ -204,7 +204,7 @@ struct EngineThread {
     /// Samples written since the last flush.
     pushed: u64,
     /// Decoded samples not yet in the ring.
-    pending: Vec<f32>,
+    pending: Vec<u32>,
     pending_pos: usize,
     paused: bool,
     // Reporting state.

@@ -18,7 +18,7 @@ pub fn write_sine_wav(
     write_sine_wav_bits(path, rate, channels, 16, frames, start_frame, freq)
 }
 
-/// [`write_sine_wav`] with 16- or 24-bit samples.
+/// [`write_sine_wav`] with 16-, 24- or 32-bit integer samples.
 pub fn write_sine_wav_bits(
     path: &Path,
     rate: u32,
@@ -28,7 +28,7 @@ pub fn write_sine_wav_bits(
     start_frame: u32,
     freq: f64,
 ) -> io::Result<()> {
-    assert!(bits == 16 || bits == 24, "16 or 24 bits");
+    assert!(matches!(bits, 16 | 24 | 32), "16, 24 or 32 bits");
     let bytes = u32::from(bits / 8);
     let block_align = channels as u32 * bytes;
     let data_len = frames * block_align;
@@ -48,8 +48,8 @@ pub fn write_sine_wav_bits(
     for i in 0..frames {
         let t = f64::from(start_frame + i) / f64::from(rate);
         let v = (t * freq * std::f64::consts::TAU).sin() * 0.2;
-        let full = f64::from((1i32 << (bits - 1)) - 1);
-        let s = (v * full) as i32;
+        let full = ((1i64 << (bits - 1)) - 1) as f64;
+        let s = (v * full) as i64 as i32;
         for _ in 0..channels {
             out.extend_from_slice(&s.to_le_bytes()[..bytes as usize]);
         }
@@ -75,8 +75,14 @@ pub fn write_test_album(dir: &Path, seconds: u32) -> io::Result<Vec<PathBuf>> {
 /// A 10 s, 24-bit 96 kHz tone for checking that a DAC switches to the
 /// file's rate and depth.
 pub fn write_hires_tone(dir: &Path) -> io::Result<PathBuf> {
+    write_tone(dir, 96_000, 24, 10)
+}
+
+/// A 1 kHz stereo tone of `seconds` at `rate` and `bits` (16, 24 or 32),
+/// named after its format, for checking what a DAC switches to.
+pub fn write_tone(dir: &Path, rate: u32, bits: u16, seconds: u32) -> io::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
-    let path = dir.join("tone-96k-24bit.wav");
-    write_sine_wav_bits(&path, 96_000, 2, 24, 96_000 * 10, 0, 1_000.0)?;
+    let path = dir.join(format!("tone-{}k-{bits}bit.wav", rate / 1000));
+    write_sine_wav_bits(&path, rate, 2, bits, rate * seconds, 0, 1_000.0)?;
     Ok(path)
 }

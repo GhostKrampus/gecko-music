@@ -658,7 +658,7 @@ internal interface UniffiCallbackInterfaceCoreListenerMethod0 : com.sun.jna.Call
     fun callback(`uniffiHandle`: Long,`json`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceRouteProviderMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`sampleRate`: Int,`channels`: Short,`bitsPerSample`: Short,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`sampleRate`: Int,`channels`: Short,`bitsPerSample`: Short,`integer`: Byte,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 @Structure.FieldOrder("onEvent", "uniffiFree")
 internal open class UniffiVTableCallbackInterfaceCoreListener(
@@ -920,7 +920,7 @@ fun uniffi_gecko_bridge_fn_free_routeprovider(`ptr`: Pointer,uniffi_out_err: Uni
 ): Unit
 fun uniffi_gecko_bridge_fn_init_callback_vtable_routeprovider(`vtable`: UniffiVTableCallbackInterfaceRouteProvider,
 ): Unit
-fun uniffi_gecko_bridge_fn_method_routeprovider_prepare(`ptr`: Pointer,`sampleRate`: Int,`channels`: Short,`bitsPerSample`: Short,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_gecko_bridge_fn_method_routeprovider_prepare(`ptr`: Pointer,`sampleRate`: Int,`channels`: Short,`bitsPerSample`: Short,`integer`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_install_android_code(`packageDir`: RustBuffer.ByValue,`officialKeyHex`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -1146,7 +1146,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_gecko_bridge_checksum_method_corelistener_on_event() != 53670.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_gecko_bridge_checksum_method_routeprovider_prepare() != 7443.toShort()) {
+    if (lib.uniffi_gecko_bridge_checksum_method_routeprovider_prepare() != 59216.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1854,7 +1854,12 @@ public object FfiConverterTypeCoreListener: FfiConverter<CoreListener, Pointer> 
  */
 public interface RouteProvider {
     
-    fun `prepare`(`sampleRate`: kotlin.UInt, `channels`: kotlin.UShort, `bitsPerSample`: kotlin.UShort): ShellRoute
+    /**
+     * `integer` is true for integer PCM sources (WAV, FLAC, ALAC...), whose
+     * samples reach a 32-bit integer device exactly; false for float and
+     * lossy sources.
+     */
+    fun `prepare`(`sampleRate`: kotlin.UInt, `channels`: kotlin.UShort, `bitsPerSample`: kotlin.UShort, `integer`: kotlin.Boolean): ShellRoute
     
     companion object
 }
@@ -1946,12 +1951,17 @@ open class RouteProviderImpl: Disposable, AutoCloseable, RouteProvider
         }
     }
 
-    override fun `prepare`(`sampleRate`: kotlin.UInt, `channels`: kotlin.UShort, `bitsPerSample`: kotlin.UShort): ShellRoute {
+    
+    /**
+     * `integer` is true for integer PCM sources (WAV, FLAC, ALAC...), whose
+     * samples reach a 32-bit integer device exactly; false for float and
+     * lossy sources.
+     */override fun `prepare`(`sampleRate`: kotlin.UInt, `channels`: kotlin.UShort, `bitsPerSample`: kotlin.UShort, `integer`: kotlin.Boolean): ShellRoute {
             return FfiConverterTypeShellRoute.lift(
     callWithPointer {
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_method_routeprovider_prepare(
-        it, FfiConverterUInt.lower(`sampleRate`),FfiConverterUShort.lower(`channels`),FfiConverterUShort.lower(`bitsPerSample`),_status)
+        it, FfiConverterUInt.lower(`sampleRate`),FfiConverterUShort.lower(`channels`),FfiConverterUShort.lower(`bitsPerSample`),FfiConverterBoolean.lower(`integer`),_status)
 }
     }
     )
@@ -1970,13 +1980,14 @@ open class RouteProviderImpl: Disposable, AutoCloseable, RouteProvider
 // Put the implementation in an object so we don't pollute the top-level namespace
 internal object uniffiCallbackInterfaceRouteProvider {
     internal object `prepare`: UniffiCallbackInterfaceRouteProviderMethod0 {
-        override fun callback(`uniffiHandle`: Long,`sampleRate`: Int,`channels`: Short,`bitsPerSample`: Short,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+        override fun callback(`uniffiHandle`: Long,`sampleRate`: Int,`channels`: Short,`bitsPerSample`: Short,`integer`: Byte,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeRouteProvider.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`prepare`(
                     FfiConverterUInt.lift(`sampleRate`),
                     FfiConverterUShort.lift(`channels`),
                     FfiConverterUShort.lift(`bitsPerSample`),
+                    FfiConverterBoolean.lift(`integer`),
                 )
             }
             val writeReturn = { value: ShellRoute -> uniffiOutReturn.setValue(FfiConverterTypeShellRoute.lower(value)) }

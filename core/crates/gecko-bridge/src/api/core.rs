@@ -123,11 +123,23 @@ pub fn tick(elapsed_ms: u64) -> anyhow::Result<()> {
     })?)
 }
 
-/// Play a 10 s 24-bit 96 kHz tone: a hi-res output should show 96 kHz.
-pub fn play_hires_tone() -> anyhow::Result<()> {
+/// Play a 1 kHz test tone at `sample_rate` and `bits` (16, 24 or 32-bit
+/// integer): a hi-res output should switch to exactly that format. Tones
+/// above 192 kHz last 5 s (a 32-bit 768 kHz file is 6 MB a second).
+pub fn play_test_tone(sample_rate: u32, bits: u16) -> anyhow::Result<()> {
+    anyhow::ensure!(matches!(bits, 16 | 24 | 32), "bits must be 16, 24 or 32");
+    anyhow::ensure!(
+        (8_000..=1_536_000).contains(&sample_rate),
+        "sample rate must be 8 kHz to 1536 kHz"
+    );
     let core = Core::get()?;
-    let path = gecko_audio::testalbum::write_hires_tone(&core.data_dir().join("test-album"))?;
-    let track = TrackRef::new("test:tone-96k", None).with_uri(path.to_string_lossy());
+    let seconds = if sample_rate > 192_000 { 5 } else { 10 };
+    let dir = core.data_dir().join("test-tones");
+    // Keep only the tone being played; high-rate files are large.
+    let _ = std::fs::remove_dir_all(&dir);
+    let path = gecko_audio::testalbum::write_tone(&dir, sample_rate, bits, seconds)?;
+    let id = format!("test:tone-{}k-{bits}", sample_rate / 1000);
+    let track = TrackRef::new(id, None).with_uri(path.to_string_lossy());
     Ok(core.command(|p| p.set_queue(vec![track], 0))?)
 }
 

@@ -229,7 +229,11 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
             FilledButton(onPressed: () => _run(core.playTestAlbum), child: const Text('Play gapless test album')),
-            OutlinedButton(onPressed: () => _run(core.playHiresTone), child: const Text('24-bit 96 kHz tone')),
+            for (final (rate, bits) in const [(96000, 24), (192000, 24), (384000, 32), (768000, 32)])
+              OutlinedButton(
+                onPressed: () => _run(() => core.playTestTone(sampleRate: rate, bits: bits)),
+                child: Text('$bits-bit ${rate ~/ 1000} kHz tone'),
+              ),
             OutlinedButton(onPressed: () => _run(() => core.queueTestTracks(n: 10)), child: const Text('10 silent test tracks')),
           ]),
           const SizedBox(height: 8),

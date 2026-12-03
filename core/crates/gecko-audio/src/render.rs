@@ -42,7 +42,7 @@ pub struct Shared {
 }
 
 pub struct Renderer {
-    samples: rtrb::Consumer<f32>,
+    samples: rtrb::Consumer<u32>,
     markers: rtrb::Consumer<Marker>,
     shared: Arc<Shared>,
     channels: usize,
@@ -55,7 +55,7 @@ pub struct Renderer {
 
 /// The engine-side ends of the ring.
 pub struct RingWriter {
-    pub samples: rtrb::Producer<f32>,
+    pub samples: rtrb::Producer<u32>,
     pub markers: rtrb::Producer<Marker>,
 }
 
@@ -84,15 +84,16 @@ pub fn ring(rate: u32, channels: u16, seconds: f32, shared: Arc<Shared>) -> (Rin
 }
 
 impl Renderer {
-    /// Fill `out` (interleaved) with the next audio, or silence.
-    pub fn render(&mut self, out: &mut [f32]) {
+    /// Fill `out` (interleaved 32-bit words, see [`crate::SampleKind`]) with
+    /// the next audio, or silence (0 for both kinds).
+    pub fn render(&mut self, out: &mut [u32]) {
         #[cfg(debug_assertions)]
         assert_no_alloc::assert_no_alloc(|| self.render_inner(out));
         #[cfg(not(debug_assertions))]
         self.render_inner(out);
     }
 
-    fn render_inner(&mut self, out: &mut [f32]) {
+    fn render_inner(&mut self, out: &mut [u32]) {
         let s = &*self.shared;
 
         // Flush requested: drop everything queued before it.
@@ -115,7 +116,7 @@ impl Renderer {
         }
 
         if s.paused.load(Ordering::Acquire) {
-            out.fill(0.0);
+            out.fill(0);
             return;
         }
 
@@ -152,7 +153,7 @@ impl Renderer {
             s.drained.store(false, Ordering::Release);
         }
         if whole < out.len() {
-            out[whole..].fill(0.0);
+            out[whole..].fill(0);
             if s.input_done.load(Ordering::Acquire) && self.samples.slots() == 0 {
                 s.drained.store(true, Ordering::Release);
             } else if self.primed {

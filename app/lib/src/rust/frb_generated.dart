@@ -70,7 +70,7 @@ class GeckoCore
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1713222497;
+  int get rustContentHash => -1187530617;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -101,9 +101,12 @@ abstract class GeckoCoreApi extends BaseApi {
 
   String crateApiCorePing();
 
-  Future<void> crateApiCorePlayHiresTone();
-
   Future<void> crateApiCorePlayTestAlbum();
+
+  Future<void> crateApiCorePlayTestTone({
+    required int sampleRate,
+    required int bits,
+  });
 
   Future<void> crateApiCorePlayUri({required String uri});
 
@@ -334,33 +337,6 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
       const TaskConstMeta(debugName: "ping", argNames: []);
 
   @override
-  Future<void> crateApiCorePlayHiresTone() {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 8,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiCorePlayHiresToneConstMeta,
-        argValues: [],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiCorePlayHiresToneConstMeta =>
-      const TaskConstMeta(debugName: "play_hires_tone", argNames: []);
-
-  @override
   Future<void> crateApiCorePlayTestAlbum() {
     return handler.executeNormal(
       NormalTask(
@@ -369,7 +345,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 8,
             port: port_,
           );
         },
@@ -386,6 +362,40 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
 
   TaskConstMeta get kCrateApiCorePlayTestAlbumConstMeta =>
       const TaskConstMeta(debugName: "play_test_album", argNames: []);
+
+  @override
+  Future<void> crateApiCorePlayTestTone({
+    required int sampleRate,
+    required int bits,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_32(sampleRate, serializer);
+          sse_encode_u_16(bits, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 9,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiCorePlayTestToneConstMeta,
+        argValues: [sampleRate, bits],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCorePlayTestToneConstMeta => const TaskConstMeta(
+    debugName: "play_test_tone",
+    argNames: ["sampleRate", "bits"],
+  );
 
   @override
   Future<void> crateApiCorePlayUri({required String uri}) {
@@ -742,6 +752,12 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
+  int dco_decode_u_16(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
   int dco_decode_u_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
@@ -908,6 +924,12 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
+  int sse_decode_u_16(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint16();
+  }
+
+  @protected
   int sse_decode_u_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint32();
@@ -1058,6 +1080,12 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
     sse_encode_opt_box_autoadd_u_32(self.burstFrames, serializer);
     sse_encode_u_64(self.underruns, serializer);
     sse_encode_u_64(self.bufferedMs, serializer);
+  }
+
+  @protected
+  void sse_encode_u_16(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint16(self);
   }
 
   @protected

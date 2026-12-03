@@ -153,16 +153,28 @@ pub struct ShellRoute {
 /// each stream opens.
 #[uniffi::export(with_foreign)]
 pub trait RouteProvider: Send + Sync {
-    fn prepare(&self, sample_rate: u32, channels: u16, bits_per_sample: u16) -> ShellRoute;
+    /// `integer` is true for integer PCM sources (WAV, FLAC, ALAC...), whose
+    /// samples reach a 32-bit integer device exactly; false for float and
+    /// lossy sources.
+    fn prepare(
+        &self,
+        sample_rate: u32,
+        channels: u16,
+        bits_per_sample: u16,
+        integer: bool,
+    ) -> ShellRoute;
 }
 
 struct PolicyAdapter(Arc<dyn RouteProvider>);
 
 impl gecko_audio::RoutePolicy for PolicyAdapter {
     fn prepare(&self, spec: gecko_audio::StreamSpec) -> gecko_audio::RouteDecision {
-        let r = self
-            .0
-            .prepare(spec.sample_rate, spec.channels, spec.bits_per_sample);
+        let r = self.0.prepare(
+            spec.sample_rate,
+            spec.channels,
+            spec.bits_per_sample,
+            spec.kind == gecko_audio::SampleKind::Int,
+        );
         gecko_audio::RouteDecision {
             route: r.route,
             bit_perfect: r.bit_perfect,
