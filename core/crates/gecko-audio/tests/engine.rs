@@ -10,7 +10,7 @@ use assert_no_alloc::AllocDisabler;
 use gecko_audio::render::Renderer;
 use gecko_audio::{
     AudioEngine, Decoder, EngineEvent, NullOutput, Output, OutputInfo, RouteDecision, RoutePolicy,
-    SampleFormat, StreamSpec,
+    SampleFormat, SampleKind, StreamSpec,
 };
 use parking_lot::Mutex;
 
@@ -19,13 +19,13 @@ static ALLOC: AllocDisabler = AllocDisabler;
 
 /// Plays fast and records every sample the device would have played.
 struct CaptureOutput {
-    captured: Arc<Mutex<Vec<f32>>>,
+    captured: Arc<Mutex<Vec<u32>>>,
     stop: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
 impl CaptureOutput {
-    fn new() -> (Self, Arc<Mutex<Vec<f32>>>) {
+    fn new() -> (Self, Arc<Mutex<Vec<u32>>>) {
         let captured = Arc::new(Mutex::new(Vec::new()));
         (
             CaptureOutput {
@@ -49,7 +49,7 @@ impl Output for CaptureOutput {
         let stop = Arc::new(AtomicBool::new(false));
         self.stop = stop.clone();
         let captured = self.captured.clone();
-        let mut buf = vec![0.0f32; 512 * spec.channels as usize];
+        let mut buf = vec![0u32; 512 * spec.channels as usize];
         self.thread = Some(std::thread::spawn(move || {
             while !stop.load(Ordering::Acquire) {
                 r.render(&mut buf);
@@ -88,7 +88,7 @@ fn collect_until(engine: &AudioEngine, done: impl Fn(&EngineEvent) -> bool) -> V
     panic!("timed out; events so far: {out:?}");
 }
 
-fn decode_all(path: &std::path::Path) -> Vec<f32> {
+fn decode_all(path: &std::path::Path) -> Vec<u32> {
     let mut d = Decoder::open(path.to_str().unwrap()).unwrap();
     let mut out = Vec::new();
     while d.next_chunk(&mut out).unwrap() {}
@@ -144,14 +144,14 @@ fn gapless_album_is_sample_exact() {
     );
 
     // What the device got is exactly the three files back to back.
-    let expected: Vec<f32> = files.iter().flat_map(|f| decode_all(f)).collect();
+    let expected: Vec<u32> = files.iter().flat_map(|f| decode_all(f)).collect();
     let got = captured.lock().clone();
-    let first = got.iter().position(|&s| s != 0.0).unwrap();
+    let first = got.iter().position(|&s| s != 0).unwrap();
     let start = first - first % 2;
     // The tone starts at phase 0, so the first frame is silent in the file too.
     let got = &got[start.saturating_sub(2)..];
     let got = &got[..expected.len()];
-    let offset = if got[..2] == [0.0, 0.0] && expected[..2] == [0.0, 0.0] {
+    let offset = if got[..2] == [0, 0] && expected[..2] == [0, 0] {
         0
     } else {
         2
@@ -240,6 +240,7 @@ impl RoutePolicy for UsbPolicy {
             bit_perfect: spec.sample_rate == 44_100,
             reason: (spec.sample_rate != 44_100).then(|| "no mode at this rate".into()),
             format: SampleFormat::I16,
+            device: "Test DAC".into(),
         }
     }
 }
@@ -258,6 +259,7 @@ fn route_policy_reaches_the_status() {
         ("usb", true, "16-bit")
     );
     assert_eq!((s.source_rate, s.source_bits), (44_100, 16));
+    assert_eq!(s.device, "Test DAC");
 
     let hires = gecko_audio::testalbum::write_hires_tone(dir.path()).unwrap();
     engine.load(2, hires.to_str().unwrap(), 0);
@@ -274,4 +276,136 @@ fn i16_round_trip_is_exact() {
         let f = f32::from(v) / 32768.0;
         assert_eq!(gecko_audio::output::f32_to_i16(f), v);
     }
+}
+
+#[test]
+fn hires_tone_is_24_bit_96k_and_encodes_exactly() {
+    use gecko_audio::output::encode_samples;
+    let dir = tempfile::tempdir().unwrap();
+    let path = gecko_audio::testalbum::write_hires_tone(dir.path()).unwrap();
+    let raw = std::fs::read(&path).unwrap();
+    let mut d = Decoder::open(path.to_str().unwrap()).unwrap();
+    assert_eq!(
+        (
+            d.spec().sample_rate,
+            d.spec().bits_per_sample,
+            d.spec().kind
+        ),
+        (96_000, 24, SampleKind::Int)
+    );
+    let mut samples = Vec::new();
+    d.next_chunk(&mut samples).unwrap();
+    // Re-encode as 24-bit packed: identical to the file's own bytes.
+    let mut out = vec![0u8; samples.len() * 3];
+    encode_samples(SampleFormat::I24, SampleKind::Int, &samples, &mut out);
+    assert_eq!(&out[..], &raw[44..44 + out.len()]);
+    // 32-bit output carries the same 24 bits, shifted up.
+    let mut out32 = vec![0u8; samples.len() * 4];
+    encode_samples(SampleFormat::I32, SampleKind::Int, &samples, &mut out32);
+    for (i, b) in out32.chunks_exact(4).take(1000).enumerate() {
+        let file = i32::from_le_bytes([0, raw[44 + i * 3], raw[45 + i * 3], raw[46 + i * 3]]);
+        assert_eq!(i32::from_ne_bytes(b.try_into().unwrap()), file);
+    }
+}
+
+/// Every sample of a 32-bit integer file, as the file stores it.
+fn file_samples_i32(raw: &[u8]) -> Vec<i32> {
+    raw[44..]
+        .chunks_exact(4)
+        .map(|b| i32::from_le_bytes(b.try_into().unwrap()))
+        .collect()
+}
+
+#[test]
+fn i32_384k_is_bit_exact() {
+    use gecko_audio::output::encode_samples;
+    let dir = tempfile::tempdir().unwrap();
+    let path = gecko_audio::testalbum::write_tone(dir.path(), 384_000, 32, 1).unwrap();
+    let raw = std::fs::read(&path).unwrap();
+    let d = Decoder::open(path.to_str().unwrap()).unwrap();
+    assert_eq!(
+        (
+            d.spec().sample_rate,
+            d.spec().bits_per_sample,
+            d.spec().kind
+        ),
+        (384_000, 32, SampleKind::Int)
+    );
+    let words = decode_all(&path);
+    let file = file_samples_i32(&raw);
+    assert_eq!(words.len(), 384_000 * 2);
+    // The low 8 bits are really used, so a 24-bit (or f32) path would lose them.
+    assert!(file.iter().any(|s| s & 0xff != 0));
+    assert!(words.iter().zip(&file).all(|(&w, &f)| w as i32 == f));
+    // 32-bit device output is the file's bytes exactly.
+    let mut out = vec![0u8; words.len() * 4];
+    encode_samples(SampleFormat::I32, SampleKind::Int, &words, &mut out);
+    assert_eq!(&out[..], &raw[44..]);
+}
+
+#[test]
+fn narrowing_int_samples_rounds_and_clamps() {
+    use gecko_audio::output::encode_samples;
+    let words = [
+        i32::MAX as u32,
+        i32::MIN as u32,
+        0x0000_0180,
+        0xffff_ff7f_u32,
+    ];
+    let mut out = vec![0u8; words.len() * 3];
+    encode_samples(SampleFormat::I24, SampleKind::Int, &words, &mut out);
+    let got: Vec<i32> = out
+        .chunks_exact(3)
+        .map(|b| i32::from_le_bytes([0, b[0], b[1], b[2]]) >> 8)
+        .collect();
+    assert_eq!(got, vec![8_388_607, -8_388_608, 2, -1]);
+}
+
+struct I32Policy;
+
+impl RoutePolicy for I32Policy {
+    fn prepare(&self, _spec: StreamSpec) -> RouteDecision {
+        RouteDecision {
+            route: "usb".into(),
+            bit_perfect: true,
+            reason: None,
+            format: SampleFormat::I32,
+            device: "Test DAC (up to 768 kHz, 32-bit)".into(),
+        }
+    }
+}
+
+/// 32-bit 768 kHz goes through the whole engine at its own rate, and every
+/// sample the device gets is the file's own.
+#[test]
+fn i32_768k_plays_bit_exact_through_the_engine() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = gecko_audio::testalbum::write_tone(dir.path(), 768_000, 32, 1).unwrap();
+    let raw = std::fs::read(&path).unwrap();
+    let (out, captured) = CaptureOutput::new();
+    let engine = AudioEngine::new(Box::new(out));
+    engine.set_route_policy(Some(Arc::new(I32Policy)));
+    engine.load(1, path.to_str().unwrap(), 0);
+    let events = collect_until(&engine, |e| matches!(e, EngineEvent::Finished { .. }));
+    assert_eq!(progress_frames(&events), 768_000);
+    let s = engine.status();
+    assert_eq!(
+        (
+            s.sample_rate,
+            s.source_bits,
+            s.format.as_str(),
+            s.bit_perfect
+        ),
+        (768_000, 32, "32-bit", true)
+    );
+    let file = file_samples_i32(&raw);
+    let got = captured.lock().clone();
+    // The tone starts at 0; line up on the first non-zero sample.
+    let first_file = file.iter().position(|&s| s != 0).unwrap();
+    let first_got = got.iter().position(|&s| s != 0).unwrap();
+    let got = &got[first_got..first_got + file.len() - first_file];
+    assert!(got
+        .iter()
+        .zip(&file[first_file..])
+        .all(|(&w, &f)| w as i32 == f));
 }

@@ -142,33 +142,45 @@ pub struct ShellRoute {
     pub route: String,
     pub bit_perfect: bool,
     pub reason: Option<String>,
-    /// "float" or "i16".
+    /// "float", "i16", "i24" or "i32".
     pub format: String,
+    /// The output device and what it supports, for the output panel.
+    pub device: String,
 }
 
-/// Implemented in Kotlin: picks the output route (bit-perfect USB mixer
-/// attributes on Android 14+) right before each stream opens.
+/// Implemented in Kotlin: picks the output route and the device format
+/// (mixer attributes on Android 14+: bit-perfect or hi-res) right before
+/// each stream opens.
 #[uniffi::export(with_foreign)]
 pub trait RouteProvider: Send + Sync {
-    fn prepare(&self, sample_rate: u32, channels: u16, bits_per_sample: u16) -> ShellRoute;
+    /// `integer` is true for integer PCM sources (WAV, FLAC, ALAC...), whose
+    /// samples reach a 32-bit integer device exactly; false for float and
+    /// lossy sources.
+    fn prepare(
+        &self,
+        sample_rate: u32,
+        channels: u16,
+        bits_per_sample: u16,
+        integer: bool,
+    ) -> ShellRoute;
 }
 
 struct PolicyAdapter(Arc<dyn RouteProvider>);
 
 impl gecko_audio::RoutePolicy for PolicyAdapter {
     fn prepare(&self, spec: gecko_audio::StreamSpec) -> gecko_audio::RouteDecision {
-        let r = self
-            .0
-            .prepare(spec.sample_rate, spec.channels, spec.bits_per_sample);
+        let r = self.0.prepare(
+            spec.sample_rate,
+            spec.channels,
+            spec.bits_per_sample,
+            spec.kind == gecko_audio::SampleKind::Int,
+        );
         gecko_audio::RouteDecision {
             route: r.route,
             bit_perfect: r.bit_perfect,
             reason: r.reason,
-            format: if r.format == "i16" {
-                gecko_audio::SampleFormat::I16
-            } else {
-                gecko_audio::SampleFormat::F32
-            },
+            format: gecko_audio::SampleFormat::from_shell(&r.format),
+            device: r.device,
         }
     }
 }

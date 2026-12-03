@@ -658,7 +658,7 @@ internal interface UniffiCallbackInterfaceCoreListenerMethod0 : com.sun.jna.Call
     fun callback(`uniffiHandle`: Long,`json`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceRouteProviderMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`sampleRate`: Int,`channels`: Short,`bitsPerSample`: Short,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`sampleRate`: Int,`channels`: Short,`bitsPerSample`: Short,`integer`: Byte,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 @Structure.FieldOrder("onEvent", "uniffiFree")
 internal open class UniffiVTableCallbackInterfaceCoreListener(
@@ -920,7 +920,7 @@ fun uniffi_gecko_bridge_fn_free_routeprovider(`ptr`: Pointer,uniffi_out_err: Uni
 ): Unit
 fun uniffi_gecko_bridge_fn_init_callback_vtable_routeprovider(`vtable`: UniffiVTableCallbackInterfaceRouteProvider,
 ): Unit
-fun uniffi_gecko_bridge_fn_method_routeprovider_prepare(`ptr`: Pointer,`sampleRate`: Int,`channels`: Short,`bitsPerSample`: Short,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_gecko_bridge_fn_method_routeprovider_prepare(`ptr`: Pointer,`sampleRate`: Int,`channels`: Short,`bitsPerSample`: Short,`integer`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_install_android_code(`packageDir`: RustBuffer.ByValue,`officialKeyHex`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -1146,7 +1146,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_gecko_bridge_checksum_method_corelistener_on_event() != 53670.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_gecko_bridge_checksum_method_routeprovider_prepare() != 7443.toShort()) {
+    if (lib.uniffi_gecko_bridge_checksum_method_routeprovider_prepare() != 59216.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1848,19 +1848,26 @@ public object FfiConverterTypeCoreListener: FfiConverter<CoreListener, Pointer> 
 
 
 /**
- * Implemented in Kotlin: picks the output route (bit-perfect USB mixer
- * attributes on Android 14+) right before each stream opens.
+ * Implemented in Kotlin: picks the output route and the device format
+ * (mixer attributes on Android 14+: bit-perfect or hi-res) right before
+ * each stream opens.
  */
 public interface RouteProvider {
     
-    fun `prepare`(`sampleRate`: kotlin.UInt, `channels`: kotlin.UShort, `bitsPerSample`: kotlin.UShort): ShellRoute
+    /**
+     * `integer` is true for integer PCM sources (WAV, FLAC, ALAC...), whose
+     * samples reach a 32-bit integer device exactly; false for float and
+     * lossy sources.
+     */
+    fun `prepare`(`sampleRate`: kotlin.UInt, `channels`: kotlin.UShort, `bitsPerSample`: kotlin.UShort, `integer`: kotlin.Boolean): ShellRoute
     
     companion object
 }
 
 /**
- * Implemented in Kotlin: picks the output route (bit-perfect USB mixer
- * attributes on Android 14+) right before each stream opens.
+ * Implemented in Kotlin: picks the output route and the device format
+ * (mixer attributes on Android 14+: bit-perfect or hi-res) right before
+ * each stream opens.
  */
 open class RouteProviderImpl: Disposable, AutoCloseable, RouteProvider
 {
@@ -1944,12 +1951,17 @@ open class RouteProviderImpl: Disposable, AutoCloseable, RouteProvider
         }
     }
 
-    override fun `prepare`(`sampleRate`: kotlin.UInt, `channels`: kotlin.UShort, `bitsPerSample`: kotlin.UShort): ShellRoute {
+    
+    /**
+     * `integer` is true for integer PCM sources (WAV, FLAC, ALAC...), whose
+     * samples reach a 32-bit integer device exactly; false for float and
+     * lossy sources.
+     */override fun `prepare`(`sampleRate`: kotlin.UInt, `channels`: kotlin.UShort, `bitsPerSample`: kotlin.UShort, `integer`: kotlin.Boolean): ShellRoute {
             return FfiConverterTypeShellRoute.lift(
     callWithPointer {
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_method_routeprovider_prepare(
-        it, FfiConverterUInt.lower(`sampleRate`),FfiConverterUShort.lower(`channels`),FfiConverterUShort.lower(`bitsPerSample`),_status)
+        it, FfiConverterUInt.lower(`sampleRate`),FfiConverterUShort.lower(`channels`),FfiConverterUShort.lower(`bitsPerSample`),FfiConverterBoolean.lower(`integer`),_status)
 }
     }
     )
@@ -1968,13 +1980,14 @@ open class RouteProviderImpl: Disposable, AutoCloseable, RouteProvider
 // Put the implementation in an object so we don't pollute the top-level namespace
 internal object uniffiCallbackInterfaceRouteProvider {
     internal object `prepare`: UniffiCallbackInterfaceRouteProviderMethod0 {
-        override fun callback(`uniffiHandle`: Long,`sampleRate`: Int,`channels`: Short,`bitsPerSample`: Short,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+        override fun callback(`uniffiHandle`: Long,`sampleRate`: Int,`channels`: Short,`bitsPerSample`: Short,`integer`: Byte,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeRouteProvider.handleMap.get(uniffiHandle)
             val makeCall = { ->
                 uniffiObj.`prepare`(
                     FfiConverterUInt.lift(`sampleRate`),
                     FfiConverterUShort.lift(`channels`),
                     FfiConverterUShort.lift(`bitsPerSample`),
+                    FfiConverterBoolean.lift(`integer`),
                 )
             }
             val writeReturn = { value: ShellRoute -> uniffiOutReturn.setValue(FfiConverterTypeShellRoute.lower(value)) }
@@ -2082,9 +2095,13 @@ data class ShellRoute (
     var `bitPerfect`: kotlin.Boolean, 
     var `reason`: kotlin.String?, 
     /**
-     * "float" or "i16".
+     * "float", "i16", "i24" or "i32".
      */
-    var `format`: kotlin.String
+    var `format`: kotlin.String, 
+    /**
+     * The output device and what it supports, for the output panel.
+     */
+    var `device`: kotlin.String
 ) {
     
     companion object
@@ -2100,6 +2117,7 @@ public object FfiConverterTypeShellRoute: FfiConverterRustBuffer<ShellRoute> {
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
@@ -2107,7 +2125,8 @@ public object FfiConverterTypeShellRoute: FfiConverterRustBuffer<ShellRoute> {
             FfiConverterString.allocationSize(value.`route`) +
             FfiConverterBoolean.allocationSize(value.`bitPerfect`) +
             FfiConverterOptionalString.allocationSize(value.`reason`) +
-            FfiConverterString.allocationSize(value.`format`)
+            FfiConverterString.allocationSize(value.`format`) +
+            FfiConverterString.allocationSize(value.`device`)
     )
 
     override fun write(value: ShellRoute, buf: ByteBuffer) {
@@ -2115,6 +2134,7 @@ public object FfiConverterTypeShellRoute: FfiConverterRustBuffer<ShellRoute> {
             FfiConverterBoolean.write(value.`bitPerfect`, buf)
             FfiConverterOptionalString.write(value.`reason`, buf)
             FfiConverterString.write(value.`format`, buf)
+            FfiConverterString.write(value.`device`, buf)
     }
 }
 

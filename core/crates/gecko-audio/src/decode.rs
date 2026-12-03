@@ -1,11 +1,17 @@
 //! Decoding with Symphonia: FLAC, MP3, AAC/M4A, ALAC, Vorbis, WAV/AIFF PCM,
 //! ADPCM, Matroska/WebM containers.
 //!
-//! Output is interleaved `f32`. Gapless metadata (encoder delay and padding
-//! from LAME/iTunes headers) is honoured, so albums meant to run together do.
+//! Output is interleaved 32-bit words ([`SampleKind`]): integer sources
+//! (WAV/AIFF PCM, FLAC, ALAC, WavPack) as left-justified `i32`, so 16-, 24-
+//! and 32-bit samples pass through exactly; float and lossy sources as `f32`
+//! bits. Gapless metadata (encoder delay and padding from LAME/iTunes
+//! headers) is honoured, so albums meant to run together do.
 
 use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
+use symphonia::core::codecs::{
+    DecoderOptions, CODEC_TYPE_NULL, CODEC_TYPE_PCM_F32BE, CODEC_TYPE_PCM_F32LE,
+    CODEC_TYPE_PCM_F64BE, CODEC_TYPE_PCM_F64LE,
+};
 use symphonia::core::errors::Error as SymError;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
@@ -31,6 +37,17 @@ pub enum DecodeError {
     Seek(String),
 }
 
+/// What the 32-bit words in the pipeline hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SampleKind {
+    /// `f32` bits, full scale ±1.0 (lossy and float sources).
+    #[default]
+    Float,
+    /// `i32` left-justified to full 32-bit scale (integer PCM sources).
+    /// A 16-bit sample `s` is `s << 16`, a 24-bit one `s << 8`.
+    Int,
+}
+
 /// Sample format of a decoded stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StreamSpec {
@@ -38,6 +55,12 @@ pub struct StreamSpec {
     pub channels: u16,
     /// Bits per sample of the source (16, 24, 32), 0 if not known (lossy).
     pub bits_per_sample: u16,
+    pub kind: SampleKind,
+}
+
+enum Buf {
+    Float(SampleBuffer<f32>),
+    Int(SampleBuffer<i32>),
 }
 
 pub struct Decoder {
@@ -47,7 +70,7 @@ pub struct Decoder {
     spec: StreamSpec,
     /// Total frames after gapless trimming, if the container says.
     total_frames: Option<u64>,
-    buf: Option<SampleBuffer<f32>>,
+    buf: Option<Buf>,
     /// Frames still to drop after an accurate seek landed early.
     skip_frames: u64,
 }
@@ -89,6 +112,18 @@ impl Decoder {
         // Some decoders only learn the layout from the first packet; fall
         // back to stereo and correct it then.
         let channels = channels.unwrap_or(2);
+        let float_pcm = [
+            CODEC_TYPE_PCM_F32LE,
+            CODEC_TYPE_PCM_F32BE,
+            CODEC_TYPE_PCM_F64LE,
+            CODEC_TYPE_PCM_F64BE,
+        ]
+        .contains(&params.codec);
+        // Lossless integer codecs report their bit depth; lossy ones do not.
+        let kind = match params.bits_per_sample {
+            Some(b) if b > 0 && !float_pcm => SampleKind::Int,
+            _ => SampleKind::Float,
+        };
         let total_frames = params.n_frames.map(|n| {
             n.saturating_sub(u64::from(params.delay.unwrap_or(0)))
                 .saturating_sub(u64::from(params.padding.unwrap_or(0)))
@@ -101,6 +136,7 @@ impl Decoder {
                 sample_rate,
                 channels,
                 bits_per_sample: params.bits_per_sample.unwrap_or(0) as u16,
+                kind,
             },
             total_frames,
             buf: None,
@@ -117,9 +153,9 @@ impl Decoder {
             .map(|f| f * 1000 / u64::from(self.spec.sample_rate.max(1)))
     }
 
-    /// Append the next chunk of interleaved samples to `out`. Returns
-    /// `Ok(false)` at the end of the stream.
-    pub fn next_chunk(&mut self, out: &mut Vec<f32>) -> Result<bool, DecodeError> {
+    /// Append the next chunk of interleaved 32-bit words (see
+    /// [`SampleKind`]) to `out`. Returns `Ok(false)` at the end of the stream.
+    pub fn next_chunk(&mut self, out: &mut Vec<u32>) -> Result<bool, DecodeError> {
         loop {
             let packet = match self.format.next_packet() {
                 Ok(p) => p,
@@ -154,14 +190,23 @@ impl Decoder {
             }
             let channels = spec.channels.count();
             self.spec.channels = channels as u16;
-            let buf = match &mut self.buf {
-                Some(b) if b.capacity() >= frames * channels => b,
-                _ => self
-                    .buf
-                    .insert(SampleBuffer::new(decoded.capacity() as u64, spec)),
+            let fits = match &self.buf {
+                Some(Buf::Float(b)) => {
+                    self.spec.kind == SampleKind::Float && b.capacity() >= frames * channels
+                }
+                Some(Buf::Int(b)) => {
+                    self.spec.kind == SampleKind::Int && b.capacity() >= frames * channels
+                }
+                None => false,
             };
-            buf.copy_interleaved_ref(decoded);
-            let samples = buf.samples();
+            if !fits {
+                let cap = decoded.capacity() as u64;
+                self.buf = Some(match self.spec.kind {
+                    SampleKind::Float => Buf::Float(SampleBuffer::new(cap, spec)),
+                    SampleKind::Int => Buf::Int(SampleBuffer::new(cap, spec)),
+                });
+            }
+            let buf = self.buf.as_mut().expect("buffer just set");
 
             // Gapless: some decoders (MP3) trim delay/padding themselves.
             // If this one did not, the packet is longer than its duration
@@ -182,7 +227,17 @@ impl Decoder {
                 self.skip_frames -= drop as u64;
             }
             if start < end {
-                out.extend_from_slice(&samples[start * channels..end * channels]);
+                let range = start * channels..end * channels;
+                match buf {
+                    Buf::Float(b) => {
+                        b.copy_interleaved_ref(decoded);
+                        out.extend(b.samples()[range].iter().map(|s| s.to_bits()));
+                    }
+                    Buf::Int(b) => {
+                        b.copy_interleaved_ref(decoded);
+                        out.extend(b.samples()[range].iter().map(|&s| s as u32));
+                    }
+                }
                 return Ok(true);
             }
         }
@@ -228,6 +283,7 @@ pub(crate) mod tests {
                 sample_rate: 44_100,
                 channels: 2,
                 bits_per_sample: 16,
+                kind: SampleKind::Int,
             }
         );
         assert_eq!(d.duration_ms(), Some(1000));

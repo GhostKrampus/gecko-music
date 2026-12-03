@@ -70,7 +70,7 @@ class GeckoCore
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1713222497;
+  int get rustContentHash => -1187530617;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -101,9 +101,12 @@ abstract class GeckoCoreApi extends BaseApi {
 
   String crateApiCorePing();
 
-  Future<void> crateApiCorePlayHiresTone();
-
   Future<void> crateApiCorePlayTestAlbum();
+
+  Future<void> crateApiCorePlayTestTone({
+    required int sampleRate,
+    required int bits,
+  });
 
   Future<void> crateApiCorePlayUri({required String uri});
 
@@ -334,33 +337,6 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
       const TaskConstMeta(debugName: "ping", argNames: []);
 
   @override
-  Future<void> crateApiCorePlayHiresTone() {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 8,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiCorePlayHiresToneConstMeta,
-        argValues: [],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiCorePlayHiresToneConstMeta =>
-      const TaskConstMeta(debugName: "play_hires_tone", argNames: []);
-
-  @override
   Future<void> crateApiCorePlayTestAlbum() {
     return handler.executeNormal(
       NormalTask(
@@ -369,7 +345,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 8,
             port: port_,
           );
         },
@@ -386,6 +362,40 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
 
   TaskConstMeta get kCrateApiCorePlayTestAlbumConstMeta =>
       const TaskConstMeta(debugName: "play_test_album", argNames: []);
+
+  @override
+  Future<void> crateApiCorePlayTestTone({
+    required int sampleRate,
+    required int bits,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_32(sampleRate, serializer);
+          sse_encode_u_16(bits, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 9,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiCorePlayTestToneConstMeta,
+        argValues: [sampleRate, bits],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCorePlayTestToneConstMeta => const TaskConstMeta(
+    debugName: "play_test_tone",
+    argNames: ["sampleRate", "bits"],
+  );
 
   @override
   Future<void> crateApiCorePlayUri({required String uri}) {
@@ -722,22 +732,29 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   OutputInfo dco_decode_output_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 12)
-      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return OutputInfo(
       backend: dco_decode_String(arr[0]),
       route: dco_decode_String(arr[1]),
       bitPerfect: dco_decode_bool(arr[2]),
       reason: dco_decode_opt_String(arr[3]),
       format: dco_decode_String(arr[4]),
-      sourceRate: dco_decode_u_32(arr[5]),
-      sourceBits: dco_decode_u_32(arr[6]),
-      sampleRate: dco_decode_u_32(arr[7]),
-      channels: dco_decode_u_32(arr[8]),
-      burstFrames: dco_decode_opt_box_autoadd_u_32(arr[9]),
-      underruns: dco_decode_u_64(arr[10]),
-      bufferedMs: dco_decode_u_64(arr[11]),
+      device: dco_decode_String(arr[5]),
+      sourceRate: dco_decode_u_32(arr[6]),
+      sourceBits: dco_decode_u_32(arr[7]),
+      sampleRate: dco_decode_u_32(arr[8]),
+      channels: dco_decode_u_32(arr[9]),
+      burstFrames: dco_decode_opt_box_autoadd_u_32(arr[10]),
+      underruns: dco_decode_u_64(arr[11]),
+      bufferedMs: dco_decode_u_64(arr[12]),
     );
+  }
+
+  @protected
+  int dco_decode_u_16(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
   }
 
   @protected
@@ -881,6 +898,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
     var var_bitPerfect = sse_decode_bool(deserializer);
     var var_reason = sse_decode_opt_String(deserializer);
     var var_format = sse_decode_String(deserializer);
+    var var_device = sse_decode_String(deserializer);
     var var_sourceRate = sse_decode_u_32(deserializer);
     var var_sourceBits = sse_decode_u_32(deserializer);
     var var_sampleRate = sse_decode_u_32(deserializer);
@@ -894,6 +912,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
       bitPerfect: var_bitPerfect,
       reason: var_reason,
       format: var_format,
+      device: var_device,
       sourceRate: var_sourceRate,
       sourceBits: var_sourceBits,
       sampleRate: var_sampleRate,
@@ -902,6 +921,12 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
       underruns: var_underruns,
       bufferedMs: var_bufferedMs,
     );
+  }
+
+  @protected
+  int sse_decode_u_16(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint16();
   }
 
   @protected
@@ -1047,6 +1072,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
     sse_encode_bool(self.bitPerfect, serializer);
     sse_encode_opt_String(self.reason, serializer);
     sse_encode_String(self.format, serializer);
+    sse_encode_String(self.device, serializer);
     sse_encode_u_32(self.sourceRate, serializer);
     sse_encode_u_32(self.sourceBits, serializer);
     sse_encode_u_32(self.sampleRate, serializer);
@@ -1054,6 +1080,12 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
     sse_encode_opt_box_autoadd_u_32(self.burstFrames, serializer);
     sse_encode_u_64(self.underruns, serializer);
     sse_encode_u_64(self.bufferedMs, serializer);
+  }
+
+  @protected
+  void sse_encode_u_16(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint16(self);
   }
 
   @protected

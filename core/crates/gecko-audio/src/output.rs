@@ -1,8 +1,8 @@
 //! Output backends. The engine hands a backend a [`Renderer`] and the stream
 //! format; the backend calls `render` from its audio thread.
 //!
-//! * [`aaudio::AAudioOutput`] on Android: shared (mixer) mode, float samples.
-//!   Bit-perfect and exclusive paths come in phase 2.
+//! * [`aaudio::AAudioOutput`] on Android: AAudio in the format the route
+//!   policy picked (float, 16-, 24- or 32-bit integer) at the source's rate.
 //! * [`NullOutput`] everywhere: a timer thread that consumes audio at real
 //!   time (or faster), for tests and CI.
 
@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::decode::StreamSpec;
+use crate::decode::{SampleKind, StreamSpec};
 use crate::render::Renderer;
 
 /// Sample format handed to the device.
@@ -18,19 +18,105 @@ use crate::render::Renderer;
 pub enum SampleFormat {
     #[default]
     F32,
-    /// 16-bit integers: used for bit-perfect output of 16-bit sources when
-    /// the device mixer has no float bit-perfect mode. Exact for them, since
-    /// 16-bit samples survive the trip through f32 unchanged.
+    /// 16-bit integers. Exact for 16-bit sources.
     I16,
+    /// 24-bit integers packed in 3 bytes. Exact for 16- and 24-bit sources.
+    I24,
+    /// 32-bit integers. Exact for every integer source, 32-bit included:
+    /// integer samples travel the pipeline as `i32` and are copied as is.
+    I32,
 }
 
 impl SampleFormat {
     pub fn name(self) -> &'static str {
         match self {
-            SampleFormat::F32 => "float",
+            SampleFormat::F32 => "32-bit float",
             SampleFormat::I16 => "16-bit",
+            SampleFormat::I24 => "24-bit",
+            SampleFormat::I32 => "32-bit",
         }
     }
+
+    /// Parse the shell's names: "float", "i16", "i24", "i32".
+    pub fn from_shell(name: &str) -> Self {
+        match name {
+            "i16" => SampleFormat::I16,
+            "i24" => SampleFormat::I24,
+            "i32" => SampleFormat::I32,
+            _ => SampleFormat::F32,
+        }
+    }
+
+    pub fn bytes_per_sample(self) -> usize {
+        match self {
+            SampleFormat::I16 => 2,
+            SampleFormat::I24 => 3,
+            SampleFormat::F32 | SampleFormat::I32 => 4,
+        }
+    }
+}
+
+/// Whether `format` takes the pipeline's words unchanged, so the device
+/// buffer can be filled directly with no conversion.
+pub fn is_native(format: SampleFormat, kind: SampleKind) -> bool {
+    matches!(
+        (format, kind),
+        (SampleFormat::F32, SampleKind::Float) | (SampleFormat::I32, SampleKind::Int)
+    )
+}
+
+/// Write pipeline words (`kind`) into `out` (raw device bytes) in `format`.
+///
+/// Integer sources: 32-bit output is a straight copy; 24- and 16-bit output
+/// is exact for sources of that depth or less (deeper ones are rounded).
+/// Float sources: integer conversions are the exact inverse of the
+/// decoder's scaling.
+pub fn encode_samples(format: SampleFormat, kind: SampleKind, src: &[u32], out: &mut [u8]) {
+    let n = format.bytes_per_sample();
+    for (&w, o) in src.iter().zip(out.chunks_exact_mut(n)) {
+        match kind {
+            SampleKind::Int => {
+                let v = w as i32;
+                match format {
+                    SampleFormat::F32 => {
+                        o.copy_from_slice(&((v as f64 / 2_147_483_648.0) as f32).to_ne_bytes())
+                    }
+                    SampleFormat::I16 => o.copy_from_slice(&(narrow(v, 16) as i16).to_ne_bytes()),
+                    SampleFormat::I24 => o.copy_from_slice(&narrow(v, 8).to_le_bytes()[..3]),
+                    SampleFormat::I32 => o.copy_from_slice(&v.to_ne_bytes()),
+                }
+            }
+            SampleKind::Float => {
+                let s = f32::from_bits(w);
+                match format {
+                    SampleFormat::F32 => o.copy_from_slice(&s.to_ne_bytes()),
+                    SampleFormat::I16 => o.copy_from_slice(&f32_to_i16(s).to_ne_bytes()),
+                    SampleFormat::I24 => o.copy_from_slice(&f32_to_i24(s).to_le_bytes()[..3]),
+                    SampleFormat::I32 => o.copy_from_slice(&f32_to_i32(s).to_ne_bytes()),
+                }
+            }
+        }
+    }
+}
+
+/// A left-justified `i32` shifted down by `shift` bits, rounded to nearest
+/// and clamped. Exact (no rounding needed) when the low bits are zero.
+fn narrow(v: i32, shift: u32) -> i32 {
+    let max = (i32::MAX >> shift) as i64;
+    ((v as i64 + (1 << (shift - 1))) >> shift).min(max) as i32
+}
+
+/// Exact inverse of the decoder's 24-bit scaling (x / 2^23).
+pub fn f32_to_i24(s: f32) -> i32 {
+    (s * 8_388_608.0).round().clamp(-8_388_608.0, 8_388_607.0) as i32
+}
+
+/// Exact inverse of the decoder's 32-bit scaling (x / 2^31) for every value
+/// an f32 can hold.
+pub fn f32_to_i32(s: f32) -> i32 {
+    (f64::from(s) * 2_147_483_648.0)
+        .round()
+        .clamp(-2_147_483_648.0, 2_147_483_647.0) as i32
 }
 
 /// How the shell routes a stream, decided before each output opens.
@@ -43,6 +129,8 @@ pub struct RouteDecision {
     /// Why not bit-perfect, in words for the output panel.
     pub reason: Option<String>,
     pub format: SampleFormat,
+    /// The output device's name and what it can do, for the panel.
+    pub device: String,
 }
 
 /// Implemented by the platform shell (Android: USB mixer attributes).
@@ -129,7 +217,7 @@ impl Output for NullOutput {
             as usize)
             .max(1);
         let period = self.period;
-        let mut buf = vec![0.0f32; frames * spec.channels as usize];
+        let mut buf = vec![0u32; frames * spec.channels as usize];
         self.thread = Some(
             std::thread::Builder::new()
                 .name("gecko-null-output".into())
@@ -174,14 +262,15 @@ pub mod aaudio {
         AudioStream, AudioStreamBuilder,
     };
 
-    use super::{f32_to_i16, Output, OutputInfo, SampleFormat};
+    use super::{encode_samples, is_native, Output, OutputInfo, SampleFormat};
     use crate::decode::StreamSpec;
     use crate::render::Renderer;
 
     const SCRATCH_FRAMES: usize = 1024;
 
-    /// AAudio in shared (mixer) mode. The system resamples to the device
-    /// rate if needed; phase 2 adds exclusive and USB bit-perfect paths.
+    /// AAudio in shared mode, opened at the source's rate in the format the
+    /// route policy chose (with mixer attributes set, the system passes it
+    /// through at that rate, bit-perfect where the device allows).
     #[derive(Default)]
     pub struct AAudioOutput {
         stream: Option<AudioStream>,
@@ -200,12 +289,18 @@ pub mod aaudio {
             self.close();
             let channels = spec.channels as usize;
             // Scratch for integer output, allocated here, never in the callback.
-            let mut scratch = vec![0.0f32; SCRATCH_FRAMES * channels];
+            let mut scratch = vec![0u32; SCRATCH_FRAMES * channels];
+            let kind = spec.kind;
+            let native = is_native(format, kind);
+            let bytes = format.bytes_per_sample();
             let stream = AudioStreamBuilder::new()?
                 .direction(AudioDirection::Output)
                 .format(match format {
                     SampleFormat::F32 => AudioFormat::PCM_Float,
                     SampleFormat::I16 => AudioFormat::PCM_I16,
+                    // AAUDIO_FORMAT_PCM_I24_PACKED and _I32 (API 31).
+                    SampleFormat::I24 => AudioFormat::from(3),
+                    SampleFormat::I32 => AudioFormat::from(4),
                 })
                 .channel_count(spec.channels as i32)
                 .sample_rate(spec.sample_rate as i32)
@@ -213,24 +308,21 @@ pub mod aaudio {
                 .performance_mode(AudioPerformanceMode::PowerSaving)
                 .data_callback(Box::new(move |_stream, data, num_frames| {
                     let len = num_frames.max(0) as usize * channels;
-                    match format {
-                        SampleFormat::F32 => {
-                            // SAFETY: AAudio gives num_frames frames of f32.
-                            let out =
-                                unsafe { std::slice::from_raw_parts_mut(data as *mut f32, len) };
-                            renderer.render(out);
-                        }
-                        SampleFormat::I16 => {
-                            // SAFETY: AAudio gives num_frames frames of i16.
-                            let out =
-                                unsafe { std::slice::from_raw_parts_mut(data as *mut i16, len) };
-                            for block in out.chunks_mut(scratch.len()) {
-                                let tmp = &mut scratch[..block.len()];
-                                renderer.render(tmp);
-                                for (o, s) in block.iter_mut().zip(tmp.iter()) {
-                                    *o = f32_to_i16(*s);
-                                }
-                            }
+                    if native {
+                        // The device format is the pipeline's own (f32 bits
+                        // or i32): fill the buffer directly, untouched.
+                        // SAFETY: AAudio gives num_frames frames of 4-byte
+                        // samples, suitably aligned.
+                        let out = unsafe { std::slice::from_raw_parts_mut(data as *mut u32, len) };
+                        renderer.render(out);
+                    } else {
+                        // SAFETY: AAudio gives num_frames frames of `bytes`-byte samples.
+                        let out =
+                            unsafe { std::slice::from_raw_parts_mut(data as *mut u8, len * bytes) };
+                        for block in out.chunks_mut(scratch.len() * bytes) {
+                            let tmp = &mut scratch[..block.len() / bytes];
+                            renderer.render(tmp);
+                            encode_samples(format, kind, tmp, block);
                         }
                     }
                     AudioCallbackResult::Continue

@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1713222497;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1187530617;
 
 // Section: executor
 
@@ -293,40 +293,6 @@ fn wire__crate__api__core__ping_impl(
         },
     )
 }
-fn wire__crate__api__core__play_hires_tone_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "play_hires_tone",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            deserializer.end();
-            move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::core::play_hires_tone()?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
-            }
-        },
-    )
-}
 fn wire__crate__api__core__play_test_album_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -354,6 +320,43 @@ fn wire__crate__api__core__play_test_album_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::core::play_test_album()?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__core__play_test_tone_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "play_test_tone",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_sample_rate = <u32>::sse_decode(&mut deserializer);
+            let api_bits = <u16>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok =
+                            crate::api::core::play_test_tone(api_sample_rate, api_bits)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -791,6 +794,7 @@ impl SseDecode for crate::api::core::OutputInfo {
         let mut var_bitPerfect = <bool>::sse_decode(deserializer);
         let mut var_reason = <Option<String>>::sse_decode(deserializer);
         let mut var_format = <String>::sse_decode(deserializer);
+        let mut var_device = <String>::sse_decode(deserializer);
         let mut var_sourceRate = <u32>::sse_decode(deserializer);
         let mut var_sourceBits = <u32>::sse_decode(deserializer);
         let mut var_sampleRate = <u32>::sse_decode(deserializer);
@@ -804,6 +808,7 @@ impl SseDecode for crate::api::core::OutputInfo {
             bit_perfect: var_bitPerfect,
             reason: var_reason,
             format: var_format,
+            device: var_device,
             source_rate: var_sourceRate,
             source_bits: var_sourceBits,
             sample_rate: var_sampleRate,
@@ -812,6 +817,13 @@ impl SseDecode for crate::api::core::OutputInfo {
             underruns: var_underruns,
             buffered_ms: var_bufferedMs,
         };
+    }
+}
+
+impl SseDecode for u16 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        deserializer.cursor.read_u16::<NativeEndian>().unwrap()
     }
 }
 
@@ -863,8 +875,8 @@ fn pde_ffi_dispatcher_primary_impl(
         4 => wire__crate__api__core__native_spike_impl(port, ptr, rust_vec_len, data_len),
         5 => wire__crate__api__core__next_impl(port, ptr, rust_vec_len, data_len),
         6 => wire__crate__api__core__output_info_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__core__play_hires_tone_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__core__play_test_album_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__core__play_test_album_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__core__play_test_tone_impl(port, ptr, rust_vec_len, data_len),
         10 => wire__crate__api__core__play_uri_impl(port, ptr, rust_vec_len, data_len),
         11 => wire__crate__api__core__previous_impl(port, ptr, rust_vec_len, data_len),
         12 => wire__crate__api__core__queue_test_tracks_impl(port, ptr, rust_vec_len, data_len),
@@ -929,6 +941,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::core::OutputInfo {
             self.bit_perfect.into_into_dart().into_dart(),
             self.reason.into_into_dart().into_dart(),
             self.format.into_into_dart().into_dart(),
+            self.device.into_into_dart().into_dart(),
             self.source_rate.into_into_dart().into_dart(),
             self.source_bits.into_into_dart().into_dart(),
             self.sample_rate.into_into_dart().into_dart(),
@@ -1042,6 +1055,7 @@ impl SseEncode for crate::api::core::OutputInfo {
         <bool>::sse_encode(self.bit_perfect, serializer);
         <Option<String>>::sse_encode(self.reason, serializer);
         <String>::sse_encode(self.format, serializer);
+        <String>::sse_encode(self.device, serializer);
         <u32>::sse_encode(self.source_rate, serializer);
         <u32>::sse_encode(self.source_bits, serializer);
         <u32>::sse_encode(self.sample_rate, serializer);
@@ -1049,6 +1063,13 @@ impl SseEncode for crate::api::core::OutputInfo {
         <Option<u32>>::sse_encode(self.burst_frames, serializer);
         <u64>::sse_encode(self.underruns, serializer);
         <u64>::sse_encode(self.buffered_ms, serializer);
+    }
+}
+
+impl SseEncode for u16 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        serializer.cursor.write_u16::<NativeEndian>(self).unwrap();
     }
 }
 

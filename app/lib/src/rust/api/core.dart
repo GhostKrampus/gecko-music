@@ -44,9 +44,14 @@ Future<void> seek({required BigInt positionMs}) =>
 Future<void> tick({required BigInt elapsedMs}) =>
     GeckoCore.instance.api.crateApiCoreTick(elapsedMs: elapsedMs);
 
-/// Play a 10 s 96 kHz tone: a USB DAC should show 96 kHz.
-Future<void> playHiresTone() =>
-    GeckoCore.instance.api.crateApiCorePlayHiresTone();
+/// Play a 1 kHz test tone at `sample_rate` and `bits` (16, 24 or 32-bit
+/// integer): a hi-res output should switch to exactly that format. Tones
+/// above 192 kHz last 5 s (a 32-bit 768 kHz file is 6 MB a second).
+Future<void> playTestTone({required int sampleRate, required int bits}) =>
+    GeckoCore.instance.api.crateApiCorePlayTestTone(
+      sampleRate: sampleRate,
+      bits: bits,
+    );
 
 Future<OutputInfo> outputInfo() =>
     GeckoCore.instance.api.crateApiCoreOutputInfo();
@@ -145,6 +150,7 @@ class OutputInfo {
   final bool bitPerfect;
   final String? reason;
   final String format;
+  final String device;
   final int sourceRate;
   final int sourceBits;
   final int sampleRate;
@@ -159,6 +165,7 @@ class OutputInfo {
     required this.bitPerfect,
     this.reason,
     required this.format,
+    required this.device,
     required this.sourceRate,
     required this.sourceBits,
     required this.sampleRate,
@@ -175,6 +182,7 @@ class OutputInfo {
       bitPerfect.hashCode ^
       reason.hashCode ^
       format.hashCode ^
+      device.hashCode ^
       sourceRate.hashCode ^
       sourceBits.hashCode ^
       sampleRate.hashCode ^
@@ -193,6 +201,7 @@ class OutputInfo {
           bitPerfect == other.bitPerfect &&
           reason == other.reason &&
           format == other.format &&
+          device == other.device &&
           sourceRate == other.sourceRate &&
           sourceBits == other.sourceBits &&
           sampleRate == other.sampleRate &&
