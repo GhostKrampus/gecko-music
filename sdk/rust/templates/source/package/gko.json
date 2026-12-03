@@ -1,0 +1,38 @@
+{
+  "gko": 1,
+  "id": "com.example.source",
+  "name": "Example Source",
+  "version": "0.1.0",
+  "api": "gko:host@0.1",
+  "description": "Your server's music in Gecko.",
+  "capabilities": [
+    "library.source",
+    "stream.resolve"
+  ],
+  "permissions": [
+    "network"
+  ],
+  "native": {
+    "android-aarch64": "libgko_template_source.so"
+  },
+  "settings": [
+    {
+      "id": "server",
+      "type": "url",
+      "label": "Server address",
+      "required": true
+    },
+    {
+      "id": "token",
+      "type": "password",
+      "label": "API token",
+      "secret": true,
+      "required": true
+    }
+  ],
+  "actions": {
+    "test": "Test connection",
+    "sync": "Sync library"
+  },
+  "author": "You"
+}

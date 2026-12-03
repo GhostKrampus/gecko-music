@@ -25,7 +25,7 @@ const blockTypes = {
   'text', 'title', 'artist', 'album', 'time', 'quality',
   'cover', 'image', 'shape', 'path', 'icon',
   'button', 'controls', 'progress',
-  'meter', 'spectrum', 'queue',
+  'meter', 'spectrum', 'queue', 'lyrics',
   'shader', 'blur', 'use',
   // Built-in GPU effects (mesh gradient, film grain).
   'effect',

@@ -23,6 +23,9 @@ class MainActivity : FlutterActivity() {
     private var pendingPermission: MethodChannel.Result? = null
     private var shaders: PlayerShaders? = null
 
+    /** A browser login waiting for its redirect to gecko://auth/<package>. */
+    private var pendingLogin: Pair<String, MethodChannel.Result>? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         useTopRefreshRate()
@@ -47,6 +50,17 @@ class MainActivity : FlutterActivity() {
             window.attributes = window.attributes.also { it.preferredDisplayModeId = best.modeId }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val data = intent.data?.toString() ?: return
+        val (redirect, result) = pendingLogin ?: return
+        if (data.startsWith(redirect)) {
+            pendingLogin = null
+            result.success(data)
+        }
+    }
+
 
     override fun onStart() {
         super.onStart()
@@ -73,6 +87,25 @@ class MainActivity : FlutterActivity() {
         shaders = PlayerShaders(flutterEngine.renderer).also {
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.gecko/shaders").setMethodCallHandler(it)
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.gecko/secrets")
+            .setMethodCallHandler(SecretVault(applicationContext))
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.gecko/auth")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "login") return@setMethodCallHandler result.notImplemented()
+                val url = call.argument<String>("url")
+                val redirect = call.argument<String>("redirect")
+                if (url == null || redirect == null || !(url.startsWith("https://") || url.startsWith("http://"))) {
+                    return@setMethodCallHandler result.error("auth", "bad login address", null)
+                }
+                pendingLogin?.second?.success(null)
+                pendingLogin = redirect to result
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (e: Exception) {
+                    pendingLogin = null
+                    result.error("auth", "No browser to log in with", null)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.gecko/shell")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

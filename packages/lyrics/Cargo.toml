@@ -1,0 +1,19 @@
+[package]
+name = "gko-lyrics"
+description = "Official Lyrics package: word-synced lyrics from files next to your music, embedded tags and LRCLIB."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "gko_lyrics"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gko-sdk.workspace = true
+serde_json.workspace = true
+lofty = "0.22"
+
+[dev-dependencies]
+tempfile.workspace = true

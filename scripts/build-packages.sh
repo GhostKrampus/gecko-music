@@ -8,8 +8,9 @@
 #   packages/players/<name>/          data-only players (copied as they are)
 #   packages/widgets/<name>/          home-screen widgets (data only)
 #   packages/screens/, look/, look-*/ the main screens and looks (data only)
-#   packages/local-library/package/   gko.json + the arm64 library from
-#                                     scripts/build-native.sh (release)
+#   packages/<native>/package/        native packages (local-library, navidrome,
+#                                     lyrics…): gko.json + the arm64 library
+#                                     from scripts/build-native.sh (release)
 #
 # Output: <out-dir>/<id>-<version>.gko for each package and
 # <out-dir>/index.json listing them with download URLs under base-url.
@@ -53,13 +54,18 @@ for src in packages/screens/ packages/look/ packages/look-*/; do
   pack "$STAGE/$name"
 done
 
-LIB=target/aarch64-linux-android/release/libgko_local_library.so
-if [ -f "$LIB" ]; then
-  cp -r packages/local-library/package "$STAGE/local-library"
-  cp "$LIB" "$STAGE/local-library/"
-  pack "$STAGE/local-library"
-else
-  echo "skipping local-library: $LIB not built (run scripts/build-native.sh release)" >&2
-fi
+for dir in packages/*/; do
+  [ -f "$dir/Cargo.toml" ] && [ -f "$dir/package/gko.json" ] || continue
+  name=$(basename "$dir")
+  lib=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["native"]["android-aarch64"])' "$dir/package/gko.json")
+  LIB="target/aarch64-linux-android/release/$lib"
+  if [ -f "$LIB" ]; then
+    cp -r "$dir/package" "$STAGE/$name"
+    cp "$LIB" "$STAGE/$name/"
+    pack "$STAGE/$name"
+  else
+    echo "skipping $name: $LIB not built (run scripts/build-native.sh release)" >&2
+  fi
+done
 
 $GKO index "$OUT" "$BASE"

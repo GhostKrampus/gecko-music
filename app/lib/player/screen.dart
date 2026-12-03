@@ -309,6 +309,9 @@ class CoreSource implements PlayerSource {
         bits: s.bitsPerSample,
         dsdRate: s.dsdRate,
         durationMs: s.durationMs?.toInt(),
+        uri: s.uri,
+        source: s.source,
+        sourceId: s.sourceId,
       );
 
   Future<void> _refreshSongs() async {

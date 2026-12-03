@@ -1,0 +1,11 @@
+{
+  "gko": 1,
+  "id": "app.gecko.player-lyrics",
+  "name": "Lyrics",
+  "version": "1.0.0",
+  "api": "gko:host@0.1",
+  "description": "Lyrics take the whole screen and follow the singer word by word. Tap a line to jump to it.",
+  "capabilities": ["ui.player"],
+  "player": "player.json",
+  "author": "Gecko"
+}

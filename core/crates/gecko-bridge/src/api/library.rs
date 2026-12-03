@@ -122,6 +122,11 @@ pub struct SongInfo {
     pub bits_per_sample: Option<u32>,
     pub dsd_rate: Option<u32>,
     pub duration_ms: Option<u64>,
+    /// What the player opens (path, URL or `gko://` link).
+    pub uri: Option<String>,
+    /// The package the track came from and its id there.
+    pub source: Option<String>,
+    pub source_id: Option<String>,
 }
 
 /// The song playing, the one before it and the next `ahead` in play order.
@@ -149,6 +154,9 @@ fn song_info(core: &Core, art_dir: &str, t: &gecko_core::TrackRef) -> SongInfo {
             bits_per_sample: r.bits_per_sample,
             dsd_rate: r.dsd_rate,
             duration_ms: t.duration_ms.or(r.duration_ms),
+            uri: Some(r.uri),
+            source: Some(r.source_package),
+            source_id: Some(r.source_id),
         },
         None => SongInfo {
             id: t.id.clone(),
@@ -162,6 +170,9 @@ fn song_info(core: &Core, art_dir: &str, t: &gecko_core::TrackRef) -> SongInfo {
             bits_per_sample: None,
             dsd_rate: None,
             duration_ms: t.duration_ms,
+            uri: t.uri.clone(),
+            source: None,
+            source_id: None,
         },
     }
 }

@@ -169,12 +169,14 @@ pub fn parse_media(text: &str, base: &str) -> io::Result<Media> {
                         iv: attr(&a, "IV").and_then(hex_iv),
                     })
                 }
-                other => return Err(io::Error::new(
-                    io::ErrorKind::Unsupported,
-                    format!(
+                other => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::Unsupported,
+                        format!(
                         "this stream is DRM protected ({other}); play it in the service's own app"
                     ),
-                )),
+                    ))
+                }
             };
         } else if let Some(v) = line.strip_prefix("#EXT-X-MAP:") {
             let a = attrs(v);

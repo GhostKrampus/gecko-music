@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `artwork_dir_path`, `local_library`, `song_info`
+// These functions are ignored because they are not marked as `pub`: `artwork_dir_path`, `song_info`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
 
 /// Scan `roots` with the Local Library package (an unpacked, signed .gko
@@ -267,6 +267,13 @@ class SongInfo {
   final int? dsdRate;
   final BigInt? durationMs;
 
+  /// What the player opens (path, URL or `gko://` link).
+  final String? uri;
+
+  /// The package the track came from and its id there.
+  final String? source;
+  final String? sourceId;
+
   const SongInfo({
     required this.id,
     required this.title,
@@ -279,6 +286,9 @@ class SongInfo {
     this.bitsPerSample,
     this.dsdRate,
     this.durationMs,
+    this.uri,
+    this.source,
+    this.sourceId,
   });
 
   @override
@@ -293,7 +303,10 @@ class SongInfo {
       sampleRate.hashCode ^
       bitsPerSample.hashCode ^
       dsdRate.hashCode ^
-      durationMs.hashCode;
+      durationMs.hashCode ^
+      uri.hashCode ^
+      source.hashCode ^
+      sourceId.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -310,5 +323,8 @@ class SongInfo {
           sampleRate == other.sampleRate &&
           bitsPerSample == other.bitsPerSample &&
           dsdRate == other.dsdRate &&
-          durationMs == other.durationMs;
+          durationMs == other.durationMs &&
+          uri == other.uri &&
+          source == other.source &&
+          sourceId == other.sourceId;
 }

@@ -2,6 +2,8 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../packages/packages.dart';
+import '../packages/settings_page.dart';
 import '../src/rust/api/store.dart' as rs;
 import '../ui/theme.dart';
 import 'store.dart';
@@ -32,6 +34,7 @@ class _StoreScreenState extends State<StoreScreen> {
     setState(() => _error = null);
     try {
       _installed = await GkoStore.installed();
+      await Packages.instance.refresh();
     } catch (e) {
       _error = 'Could not read installed packages: $e';
     }
@@ -48,6 +51,12 @@ class _StoreScreenState extends State<StoreScreen> {
     }
   }
 
+  void _openSettings(String id) {
+    final m = Packages.instance.byId(id);
+    if (m == null) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PackageSettingsPage(package: m)));
+  }
+
   rs.StorePackage? _have(String id) => _installed.where((p) => p.id == id).firstOrNull;
 
   Future<void> _run(String id, Future<void> Function() job, String done) async {
@@ -56,6 +65,7 @@ class _StoreScreenState extends State<StoreScreen> {
     try {
       await job();
       _installed = await GkoStore.installed();
+      await Packages.instance.refresh();
       messenger.showSnackBar(SnackBar(content: Text(done)));
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('$e')));
@@ -129,10 +139,14 @@ class _StoreScreenState extends State<StoreScreen> {
                           leading: const Icon(Icons.inventory_2_outlined),
                           title: Text(p.name),
                           subtitle: Text('${p.id} · ${p.version} · not in the store'),
-                          trailing: TextButton(
-                            onPressed: _busy.contains(p.id) ? null : () => _run(p.id, () => GkoStore.remove(p.id), 'Removed ${p.name}'),
-                            child: const Text('Remove'),
-                          ),
+                          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                            if (Packages.instance.byId(p.id)?.hasSettings ?? false)
+                              IconButton(tooltip: 'Settings', icon: const Icon(Icons.tune_rounded), onPressed: () => _openSettings(p.id)),
+                            TextButton(
+                              onPressed: _busy.contains(p.id) ? null : () => _run(p.id, () => GkoStore.remove(p.id), 'Removed ${p.name}'),
+                              child: const Text('Remove'),
+                            ),
+                          ]),
                         ),
                     ],
                   ),
@@ -183,6 +197,12 @@ class _StoreScreenState extends State<StoreScreen> {
           : Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (have != null && (Packages.instance.byId(e.id)?.hasSettings ?? false))
+                  IconButton(
+                    tooltip: 'Settings',
+                    icon: const Icon(Icons.tune_rounded),
+                    onPressed: () => _openSettings(e.id),
+                  ),
                 if (have != null)
                   IconButton(
                     tooltip: 'Remove',
@@ -191,7 +211,12 @@ class _StoreScreenState extends State<StoreScreen> {
                   ),
                 if (have == null || update)
                   FilledButton(
-                    onPressed: () => _run(e.id, () async => GkoStore.install(e), '${update ? 'Updated' : 'Installed'} ${e.name}'),
+                    onPressed: () async {
+                      await _run(e.id, () async => GkoStore.install(e), '${update ? 'Updated' : 'Installed'} ${e.name}');
+                      // A new package that needs a login or a server: ask now.
+                      final m = Packages.instance.byId(e.id);
+                      if (!update && mounted && m != null && (m.login != null || m.settings.any((f) => f.required))) _openSettings(e.id);
+                    },
                     child: Text(update ? 'Update' : 'Install'),
                   ),
               ],

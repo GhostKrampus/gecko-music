@@ -976,6 +976,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gko-lyrics"
+version = "0.1.0"
+dependencies = [
+ "gko-sdk",
+ "lofty",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "gko-navidrome"
 version = "0.1.0"
 dependencies = [
@@ -994,6 +1004,38 @@ dependencies = [
  "serde",
  "serde_json",
  "ureq",
+]
+
+[[package]]
+name = "gko-template-lyrics"
+version = "0.1.0"
+dependencies = [
+ "gko-sdk",
+ "serde_json",
+]
+
+[[package]]
+name = "gko-template-scrobbler"
+version = "0.1.0"
+dependencies = [
+ "gko-sdk",
+ "serde_json",
+]
+
+[[package]]
+name = "gko-template-service"
+version = "0.1.0"
+dependencies = [
+ "gko-sdk",
+ "serde_json",
+]
+
+[[package]]
+name = "gko-template-source"
+version = "0.1.0"
+dependencies = [
+ "gko-sdk",
+ "serde_json",
 ]
 
 [[package]]

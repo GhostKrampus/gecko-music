@@ -10,6 +10,8 @@
 //! gko index <dir> <base-url>             write <dir>/index.json for the .gko files in <dir>
 //! gko install <file.gko> <store-dir> <public-key-hex>...   verify and unpack
 //! gko new widget <dir> <id> [name]       start a home-screen widget package
+//! gko new source|service|lyrics|scrobbler <dir> <id> [name]
+//!                                      start a native package (Rust, gko-sdk)
 //! ```
 //!
 //! `new`, `build`, `test`, `doctor`, `pack` and `run` arrive in phase 3.
@@ -115,6 +117,15 @@ fn main() -> Result<()> {
             new_widget(Path::new(dir), id, &name)?;
             println!("made {dir}: edit widget.json, then preview it with scripts/widget-preview.sh {dir}");
         }
+        ["new", kind @ ("source" | "service" | "lyrics" | "scrobbler"), dir, id, rest @ ..] => {
+            let name = if rest.is_empty() {
+                "My Package".to_string()
+            } else {
+                rest.join(" ")
+            };
+            new_native(kind, Path::new(dir), id, &name)?;
+            println!("made {dir}: cargo test there, then build for phones with cargo ndk -t arm64-v8a build --release (see docs/sdk.md)");
+        }
         _ => {
             eprintln!("usage: gko keygen|pubkey|sign|verify|pack|index|install|call|new ... (see source header)");
             std::process::exit(2);
@@ -169,19 +180,98 @@ fn write_index(dir: &Path, base: &str) -> Result<usize> {
     Ok(entries.len())
 }
 
+/// Native starters in sdk/rust/templates, built in: (lib.rs, gko.json).
+const NATIVE_TEMPLATES: [(&str, &str, &str); 4] = [
+    (
+        "source",
+        include_str!("../../../sdk/rust/templates/source/src/lib.rs"),
+        include_str!("../../../sdk/rust/templates/source/package/gko.json"),
+    ),
+    (
+        "service",
+        include_str!("../../../sdk/rust/templates/service/src/lib.rs"),
+        include_str!("../../../sdk/rust/templates/service/package/gko.json"),
+    ),
+    (
+        "lyrics",
+        include_str!("../../../sdk/rust/templates/lyrics/src/lib.rs"),
+        include_str!("../../../sdk/rust/templates/lyrics/package/gko.json"),
+    ),
+    (
+        "scrobbler",
+        include_str!("../../../sdk/rust/templates/scrobbler/src/lib.rs"),
+        include_str!("../../../sdk/rust/templates/scrobbler/package/gko.json"),
+    ),
+];
+
+fn check_id(id: &str) -> Result<()> {
+    let ok = !id.is_empty()
+        && id.contains('.')
+        && id.chars().all(|c| {
+            c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-' || c == '_'
+        });
+    if !ok {
+        bail!("the id must be lower case and dotted, like com.you.my-package");
+    }
+    Ok(())
+}
+
+/// A native package crate: Cargo.toml, src/lib.rs and package/gko.json.
+fn new_native(kind: &str, dir: &Path, id: &str, name: &str) -> Result<()> {
+    check_id(id)?;
+    if dir.exists() && std::fs::read_dir(dir)?.next().is_some() {
+        bail!("{} is not empty", dir.display());
+    }
+    let (_, lib, manifest) = NATIVE_TEMPLATES
+        .iter()
+        .find(|t| t.0 == kind)
+        .expect("known kind");
+    let example = format!("com.example.{kind}");
+    let crate_name = id.rsplit('.').next().unwrap_or("package").replace('_', "-");
+    let lib_name = crate_name.replace('-', "_");
+    std::fs::create_dir_all(dir.join("src"))?;
+    std::fs::create_dir_all(dir.join("package"))?;
+    std::fs::write(dir.join("src/lib.rs"), lib.replace(&example, id))?;
+    let mut m: serde_json::Value = serde_json::from_str(manifest)?;
+    m["id"] = id.into();
+    m["name"] = name.into();
+    m["native"] = serde_json::json!({ "android-aarch64": format!("lib{lib_name}.so") });
+    std::fs::write(
+        dir.join("package/gko.json"),
+        serde_json::to_string_pretty(&m)? + "\n",
+    )?;
+    std::fs::write(
+        dir.join("Cargo.toml"),
+        format!(
+            r#"[package]
+name = "{crate_name}"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "{lib_name}"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gko-sdk = {{ git = "https://github.com/GhostKrampus/gecko-music" }}
+serde_json = "1"
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"
+"#
+        ),
+    )?;
+    Ok(())
+}
+
 /// The starter widget in sdk/widgets/template, built in.
 const WIDGET_TEMPLATE: &str = include_str!("../../../sdk/widgets/template/widget.json");
 const WIDGET_README: &str = include_str!("../../../sdk/widgets/template/README.md");
 
 fn new_widget(dir: &Path, id: &str, name: &str) -> Result<()> {
-    let ok_id = !id.is_empty()
-        && id.contains('.')
-        && id.chars().all(|c| {
-            c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-' || c == '_'
-        });
-    if !ok_id {
-        bail!("the id must be lower case and dotted, like com.you.my-widget");
-    }
+    check_id(id)?;
     if dir.exists() && std::fs::read_dir(dir)?.next().is_some() {
         bail!("{} is not empty", dir.display());
     }

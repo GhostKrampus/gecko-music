@@ -1,0 +1,65 @@
+{
+  "format": "gecko.player/1",
+  "name": "Lyrics",
+  "author": "Gecko",
+  "description": "Lyrics take the whole screen and follow the singer word by word. Tap a line to jump to it.",
+  "colors": {
+    "background": "#0B0B0C",
+    "ink": "#FFFFFF",
+    "inkSoft": "#FFFFFF@0.62",
+    "accent": "$coverLight"
+  },
+  "settings": [
+    { "id": "align", "type": "select", "label": "Lines", "default": "start", "options": [
+      { "value": "start", "label": "Left" },
+      { "value": "center", "label": "Centred" }
+    ] },
+    { "id": "size", "type": "slider", "label": "Text size", "min": 20, "max": 40, "default": 30, "step": 1 },
+    { "id": "blur", "type": "toggle", "label": "Soften lines away from the singer", "default": true },
+    { "id": "glow", "type": "toggle", "label": "Glow on the word being sung", "default": true }
+  ],
+  "background": {
+    "type": "stack",
+    "children": [
+      { "type": "box", "inset": true, "background": { "cover": true, "blur": 120, "dim": 0.62 }, "enter": "fade 900ms onSong" }
+    ]
+  },
+  "root": {
+    "type": "column",
+    "padding": [12, 22, 20, 22],
+    "gap": 12,
+    "children": [
+      {
+        "type": "row",
+        "gap": 12,
+        "children": [
+          { "type": "cover", "width": 48, "corner": 8, "shadow": false },
+          {
+            "type": "column",
+            "align": "start",
+            "gap": 2,
+            "flex": 1,
+            "children": [
+              { "type": "title", "size": 16, "weight": "bold", "lines": 1 },
+              { "type": "artist", "size": 14, "color": "$inkSoft" }
+            ]
+          },
+          { "type": "button", "action": "close" }
+        ]
+      },
+      {
+        "type": "lyrics",
+        "flex": 1,
+        "size": "=setting.size",
+        "weight": "heavy",
+        "align": "=setting.align",
+        "blur": "=setting.blur",
+        "glow": "=setting.glow",
+        "empty": "No lyrics for this song",
+        "anchor": 0.3
+      },
+      { "type": "progress", "style": "line", "times": true },
+      { "type": "controls" }
+    ]
+  }
+}

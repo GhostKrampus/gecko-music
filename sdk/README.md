@@ -1,10 +1,17 @@
 # sdk
 
-The .gko SDK lands here in phase 3: the WIT host API (`sdk/wit/`), the
-`gko-sdk` crate with `#[gko::package]`, `gko-bindgen`, and templates.
+Everything you need to build `.gko` packages.
 
-The phase 0 native ABI lives in `core/crates/gko-abi` and is the seed for the
-generated C-ABI table.
+## Native packages (Rust)
+
+[rust/gko-sdk](rust/gko-sdk) is the SDK for native packages: library
+sources, streaming services (HTTP, HTTPS, HLS, DASH), browse and search,
+browser logins, word-synced lyrics and scrobblers.
+[rust/templates](rust/templates) has a working starter for each kind; `gko
+new source|service|lyrics|scrobbler` copies one. Reference:
+[docs/sdk.md](../docs/sdk.md) and [docs/lyrics.md](../docs/lyrics.md).
+
+The C ABI under it lives in `core/crates/gko-abi`.
 
 ## Widgets
 

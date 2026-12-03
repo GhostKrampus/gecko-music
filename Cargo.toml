@@ -8,8 +8,13 @@ members = [
     "core/crates/gecko-audio",
     "packages/hello-native",
     "packages/local-library",
+    "packages/lyrics",
     "packages/navidrome",
     "sdk/rust/gko-sdk",
+    "sdk/rust/templates/source",
+    "sdk/rust/templates/service",
+    "sdk/rust/templates/lyrics",
+    "sdk/rust/templates/scrobbler",
     "tools/gko",
     "tools/uniffi-bindgen",
 ]

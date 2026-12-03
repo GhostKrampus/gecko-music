@@ -1,0 +1,21 @@
+{
+  "gko": 1,
+  "id": "app.gecko.lyrics",
+  "name": "Lyrics",
+  "version": "0.1.0",
+  "api": "gko:host@0.1",
+  "description": "Synced lyrics that follow the singer word by word: from .ttml and .lrc files next to your music, lyrics in the file's tags, and LRCLIB online.",
+  "capabilities": ["lyrics.source"],
+  "permissions": ["network", "storage.audio"],
+  "native": {
+    "android-aarch64": "libgko_lyrics.so"
+  },
+  "settings": [
+    { "id": "online", "type": "toggle", "label": "Look up lyrics online", "help": "Asks LRCLIB (lrclib.net) for lyrics your files don't have. Sends the song's title, artist, album and length.", "default": true },
+    { "id": "prefer", "type": "select", "label": "Prefer", "default": "words", "options": [
+      { "value": "words", "label": "Word-synced first" },
+      { "value": "local", "label": "My files first" }
+    ] }
+  ],
+  "author": "Gecko"
+}

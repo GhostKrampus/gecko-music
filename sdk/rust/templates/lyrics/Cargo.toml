@@ -1,0 +1,15 @@
+[package]
+name = "gko-template-lyrics"
+description = "Starter for a lyrics package (copied by `gko new lyrics`)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "gko_template_lyrics"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gko-sdk.workspace = true
+serde_json.workspace = true
