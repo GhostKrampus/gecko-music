@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'library_screen.dart';
 import 'player/screen.dart';
+import 'shell/android_auto_card.dart';
 import 'store/store_screen.dart';
 import 'src/rust/api/core.dart' as core;
 import 'src/rust/frb_generated.dart';
@@ -240,6 +241,7 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          const AndroidAutoCard(),
           Text(core.ping(), style: text.titleMedium),
           const SizedBox(height: 8),
           if (s != null) ...[
