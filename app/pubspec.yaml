@@ -59,6 +59,15 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  # Gecko's own display font, for the app's built-in screens (setup,
+  # store, sheets). Packages bring their own fonts.
+  fonts:
+    - family: GeckoDisplay
+      fonts:
+        - asset: assets/fonts/Unbounded.ttf
+  shaders:
+    - shaders/mesh.frag
+    - shaders/grain.frag
   assets:
     - assets/spike/hello-native/
     - assets/spike/hello-dex/

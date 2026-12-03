@@ -448,7 +448,11 @@ class Motion extends StatefulWidget {
   final PlayerLive live;
   final Map<String, Object?> keyframes;
   final Widget child;
-  const Motion({super.key, required this.node, required this.live, required this.keyframes, required this.child});
+
+  /// Names for conditions and expressions; the player's own by default
+  /// (screens add their vars, tab and scroll).
+  final Lookup? lookup;
+  const Motion({super.key, required this.node, required this.live, required this.keyframes, required this.child, this.lookup});
 
   @override
   State<Motion> createState() => _MotionState();
@@ -542,7 +546,7 @@ class _MotionState extends State<Motion> with TickerProviderStateMixin {
 
   bool _holds(String cond) {
     try {
-      return Expr.holds(cond, widget.live.lookup);
+      return Expr.holds(cond, widget.lookup ?? widget.live.lookup);
     } on FormatException {
       return false;
     }
@@ -577,7 +581,7 @@ class _MotionState extends State<Motion> with TickerProviderStateMixin {
   }
 
   Pose _pose() {
-    final look = widget.live.lookup;
+    final look = widget.lookup ?? widget.live.lookup;
     final c = widget.live.clocks;
     final p = Pose();
     spec.base.forEach(p.set);

@@ -15,6 +15,7 @@ import '../src/rust/api/core.dart' as core;
 import '../src/rust/api/library.dart' as lib;
 import '../store/store.dart';
 import '../store/store_screen.dart';
+import '../ui/theme.dart';
 import 'data.dart';
 import 'host.dart';
 import 'model.dart';
@@ -80,10 +81,7 @@ class _GeckoHomeState extends State<GeckoHome> {
 
   Future<Map<String, Object?>> _facts() async {
     final scanner = LibraryScanner.instance;
-    final out = <String, Object?>{
-      'scanning': scanner.scanning,
-      'scanStatus': scanner.status,
-    };
+    final out = <String, Object?>{'scanning': scanner.scanning, 'scanStatus': scanner.status};
     try {
       final c = await lib.libraryCounts();
       out['library.tracks'] = c.tracks.toInt();
@@ -166,10 +164,12 @@ class _GeckoHomeState extends State<GeckoHome> {
     final s = LibraryScanner.instance;
     await s.scan();
     if (s.needsPackage && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: const Text('Scanning uses the Local Library package.'),
-        action: SnackBarAction(label: 'Get it', onPressed: () => _app('store', 'Library')),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Scanning uses the Local Library package.'),
+          action: SnackBarAction(label: 'Get it', onPressed: () => _app('store', 'Library')),
+        ),
+      );
     } else if (s.status.isNotEmpty) {
       _toast(s.status);
     }
@@ -213,48 +213,51 @@ class _GeckoHomeState extends State<GeckoHome> {
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (context) => ListView(shrinkWrap: true, children: [
-        const ListTile(title: Text('Screens')),
-        for (final s in screens)
+      builder: (context) => ListView(
+        shrinkWrap: true,
+        children: [
+          const ListTile(title: Text('Screens')),
+          for (final s in screens)
+            ListTile(
+              leading: Icon(s.id == _pkg?.id ? Icons.radio_button_checked : Icons.radio_button_off),
+              title: Text(s.name),
+              subtitle: Text(s.origin == 'folder' ? 'Your own · ${s.dir}' : s.id),
+              onTap: () async {
+                Navigator.pop(context);
+                await ScreensStore.use(screens: s.id);
+                await _reload();
+              },
+            ),
+          const ListTile(title: Text('Look')),
           ListTile(
-            leading: Icon(s.id == _pkg?.id ? Icons.radio_button_checked : Icons.radio_button_off),
-            title: Text(s.name),
-            subtitle: Text(s.origin == 'folder' ? 'Your own · ${s.dir}' : s.id),
+            leading: Icon(_pkg?.lookId == null ? Icons.radio_button_checked : Icons.radio_button_off),
+            title: const Text('The screens\' own colours'),
             onTap: () async {
               Navigator.pop(context);
-              await ScreensStore.use(screens: s.id);
+              await ScreensStore.use(look: 'none');
               await _reload();
             },
           ),
-        const ListTile(title: Text('Look')),
-        ListTile(
-          leading: Icon(_pkg?.lookId == null ? Icons.radio_button_checked : Icons.radio_button_off),
-          title: const Text('The screens\' own colours'),
-          onTap: () async {
-            Navigator.pop(context);
-            await ScreensStore.use(look: 'none');
-            await _reload();
-          },
-        ),
-        for (final l in looks)
+          for (final l in looks)
+            ListTile(
+              leading: Icon(l.id == _pkg?.lookId ? Icons.radio_button_checked : Icons.radio_button_off),
+              title: Text(l.name),
+              onTap: () async {
+                Navigator.pop(context);
+                await ScreensStore.use(look: l.id);
+                await _reload();
+              },
+            ),
           ListTile(
-            leading: Icon(l.id == _pkg?.lookId ? Icons.radio_button_checked : Icons.radio_button_off),
-            title: Text(l.name),
-            onTap: () async {
+            leading: const Icon(Icons.storefront_outlined),
+            title: const Text('More in the store'),
+            onTap: () {
               Navigator.pop(context);
-              await ScreensStore.use(look: l.id);
-              await _reload();
+              _app('store', 'Screens');
             },
           ),
-        ListTile(
-          leading: const Icon(Icons.storefront_outlined),
-          title: const Text('More in the store'),
-          onTap: () {
-            Navigator.pop(context);
-            _app('store', 'Screens');
-          },
-        ),
-      ]),
+        ],
+      ),
     );
   }
 
@@ -268,7 +271,9 @@ class _GeckoHomeState extends State<GeckoHome> {
   Widget build(BuildContext context) {
     final pkg = _pkg, data = _data;
     if (_loading && pkg == null) {
-      return const Scaffold(backgroundColor: Color(0xFF0B0D0C), body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(
+        body: GeckoBackdrop(child: Center(child: CircularProgressIndicator())),
+      );
     }
     if (pkg != null && data != null) {
       return ScreensView(
@@ -281,86 +286,138 @@ class _GeckoHomeState extends State<GeckoHome> {
         onPlay: _play,
       );
     }
-    return _RecoveryHome(
-      error: _error,
-      settingUp: _settingUp,
-      setupStatus: _setupStatus,
-      onAction: (verb) => _app(verb, ''),
-    );
+    return RecoveryHome(error: _error, settingUp: _settingUp, setupStatus: _setupStatus, onAction: (verb) => _app(verb, ''));
   }
 }
 
 /// Built in, so the app always works: set up, the store, players, the
 /// classic library list and the developer screen.
-class _RecoveryHome extends StatelessWidget {
+class RecoveryHome extends StatelessWidget {
   final String? error;
   final bool settingUp;
   final String setupStatus;
   final void Function(String verb) onAction;
-  const _RecoveryHome({required this.error, required this.settingUp, required this.setupStatus, required this.onAction});
+  const RecoveryHome({super.key, required this.error, required this.settingUp, required this.setupStatus, required this.onAction});
 
   @override
   Widget build(BuildContext context) {
-    const lime = Color(0xFFC8F25A);
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      backgroundColor: const Color(0xFF0B0D0C),
-      body: SafeArea(
-        child: ListView(padding: const EdgeInsets.all(20), children: [
-          const AndroidAutoCard(),
-          Text('Gecko', style: text.displaySmall?.copyWith(fontWeight: FontWeight.w700, color: const Color(0xFFECEFEA))),
-          const SizedBox(height: 6),
-          Text('The player for audiophiles. Everything beyond playback is a package you choose.', style: text.bodyLarge?.copyWith(color: const Color(0xFFA9B1A7))),
-          const SizedBox(height: 24),
-          if (error != null)
-            Card(
-              color: const Color(0xFF2A1414),
-              child: Padding(padding: const EdgeInsets.all(14), child: Text(error!, style: const TextStyle(color: Color(0xFFFFB4AB), fontSize: 13))),
-            ),
-          Card(
-            color: const Color(0xFF121513),
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Set up Gecko', style: text.titleLarge?.copyWith(color: const Color(0xFFECEFEA))),
-                const SizedBox(height: 6),
-                const Text(
-                  'Installs the Gecko screens and look, Local Library to find the music on this phone, and the Signal player. '
-                  'You can swap any of them later.',
-                  style: TextStyle(color: Color(0xFFA9B1A7)),
+      body: GeckoBackdrop(
+        child: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 28, 20, 28),
+            children: [
+              const AndroidAutoCard(),
+              Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(color: GeckoColors.iris, shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'WELCOME',
+                    style: TextStyle(fontFamily: 'monospace', fontSize: 11, letterSpacing: 2.4, fontWeight: FontWeight.w700, color: GeckoColors.iris),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              ShaderMask(
+                blendMode: BlendMode.srcIn,
+                shaderCallback: const LinearGradient(
+                  colors: [GeckoColors.ink, GeckoColors.ink, GeckoColors.iris, GeckoColors.rose],
+                  stops: [0, 0.4, 0.8, 1],
+                ).createShader,
+                child: Text('Gecko', style: text.displayLarge?.copyWith(fontSize: 64, height: 1, color: Colors.white)),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'The player for audiophiles. Bit-perfect at its core, and everything beyond playback is a package you choose.',
+                style: text.bodyLarge?.copyWith(color: GeckoColors.inkSoft, height: 1.45),
+              ),
+              const SizedBox(height: 28),
+              if (error != null) ...[
+                GlassPanel(
+                  padding: const EdgeInsets.all(14),
+                  child: Text(error!, style: const TextStyle(color: GeckoColors.danger, fontSize: 13)),
                 ),
-                const SizedBox(height: 14),
-                Row(children: [
-                  FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: lime, foregroundColor: const Color(0xFF0B0D0C)),
-                    onPressed: settingUp || trustedKeys.isEmpty ? null : () => onAction('setup'),
-                    child: Text(settingUp ? 'Setting up…' : 'Set up in one tap'),
-                  ),
-                  const SizedBox(width: 12),
-                  if (settingUp) const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-                ]),
-                if (setupStatus.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text(setupStatus, style: const TextStyle(color: Color(0xFF6E766D)))),
-                if (trustedKeys.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 10),
-                    child: Text('This build has no signing key, so it can\'t install packages. Use a CI build.', style: TextStyle(color: Color(0xFFFFB454))),
-                  ),
-              ]),
-            ),
+                const SizedBox(height: 12),
+              ],
+              GlassPanel(
+                padding: const EdgeInsets.all(22),
+                radius: 30,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(gradient: GeckoColors.gradient, borderRadius: BorderRadius.circular(17)),
+                      child: const Icon(Icons.auto_awesome_rounded, color: GeckoColors.onAccent, size: 26),
+                    ),
+                    const SizedBox(height: 16),
+                    Text('Set up Gecko', style: text.headlineSmall),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Installs the Gecko screens and look, Local Library to find the music on this phone, and the Signal player. '
+                      'You can swap any of them later.',
+                      style: TextStyle(color: GeckoColors.inkSoft, height: 1.45),
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: GradientButton(
+                            label: settingUp ? 'Setting up…' : 'Set up in one tap',
+                            icon: Icons.bolt_rounded,
+                            onPressed: settingUp || trustedKeys.isEmpty ? null : () => onAction('setup'),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        if (settingUp) const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.5)),
+                      ],
+                    ),
+                    if (setupStatus.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(
+                          setupStatus,
+                          style: const TextStyle(color: GeckoColors.muted, fontFamily: 'monospace', fontSize: 12),
+                        ),
+                      ),
+                    if (trustedKeys.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 12),
+                        child: Text('This build has no signing key, so it can\'t install packages. Use a CI build.', style: TextStyle(color: GeckoColors.warn)),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              GlassPanel(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Column(
+                  children: [
+                    for (final (icon, title, verb) in const [
+                      (Icons.storefront_rounded, 'Store', 'store'),
+                      (Icons.graphic_eq_rounded, 'Players', 'players'),
+                      (Icons.library_music_rounded, 'Library list', 'libraryClassic'),
+                      (Icons.tune_rounded, 'Output and developer tools', 'debug'),
+                    ])
+                      ListTile(
+                        leading: Icon(icon),
+                        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                        trailing: const Icon(Icons.chevron_right_rounded, color: GeckoColors.muted),
+                        onTap: () => onAction(verb),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          for (final (icon, title, verb) in const [
-            (Icons.storefront_outlined, 'Store', 'store'),
-            (Icons.graphic_eq, 'Players', 'players'),
-            (Icons.library_music_outlined, 'Library list', 'libraryClassic'),
-            (Icons.tune, 'Output and developer tools', 'debug'),
-          ])
-            ListTile(
-              leading: Icon(icon, color: const Color(0xFFA9B1A7)),
-              title: Text(title, style: const TextStyle(color: Color(0xFFECEFEA))),
-              onTap: () => onAction(verb),
-            ),
-        ]),
+        ),
       ),
     );
   }

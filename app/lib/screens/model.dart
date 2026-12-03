@@ -23,7 +23,11 @@ class ScreenDef {
 
   /// Draw the `bottom` block (navigation, mini player) under it.
   final bool bottom;
-  ScreenDef(this.name, this.title, this.root, this.background, this.data, this.bottom);
+
+  /// How the screen arrives when opened: `zoom` (default), `slide`,
+  /// `rise` or `fade`.
+  final String transition;
+  ScreenDef(this.name, this.title, this.root, this.background, this.data, this.bottom, [this.transition = 'zoom']);
 }
 
 /// A tab of the navigation bar.
@@ -45,9 +49,17 @@ class ScreensDoc {
   final String start;
   final List<NavTab> tabs;
   final Map<String, Object?>? bottomRaw;
+
+  /// Drawn behind every screen, and stays put while screens change (a
+  /// living backdrop). Screens with their own `background` cover it.
+  final Map<String, Object?>? backgroundRaw;
+
+  /// The bottom block floats over the screens (they scroll under it)
+  /// instead of sitting below them.
+  final bool bottomFloats;
   final Map<String, Object?> raw;
 
-  ScreensDoc._(this.name, this.doc, this.screens, this.start, this.tabs, this.bottomRaw, this.raw);
+  ScreensDoc._(this.name, this.doc, this.screens, this.start, this.tabs, this.bottomRaw, this.backgroundRaw, this.bottomFloats, this.raw);
 
   List<String> get warnings => doc.warnings;
 
@@ -79,6 +91,7 @@ class ScreensDoc {
         m['background'] is Map ? (m['background'] as Map).cast<String, Object?>() : null,
         m['data']?.toString(),
         m['bottom'] != false,
+        (m['transition'] ?? 'zoom').toString(),
       );
     }
     final start = (json['start'] ?? screens.keys.first).toString();
@@ -92,6 +105,7 @@ class ScreensDoc {
       }
     }
     final bottom = json['bottom'] is Map ? (json['bottom'] as Map).cast<String, Object?>() : null;
+    final backdrop = json['background'] is Map ? (json['background'] as Map).cast<String, Object?>() : null;
 
     // One block document for everything, so styles and components are
     // shared and every screen is checked when the file loads.
@@ -105,11 +119,12 @@ class ScreensDoc {
         'children': [
           for (final s in screens.values) ...[s.root, ?s.background],
           ?bottom,
+          ?backdrop,
         ],
       },
     };
     final doc = PlayerDoc.parse(jsonEncode(synthetic));
-    return ScreensDoc._((json['name'] ?? 'Screens').toString(), doc, screens, start, tabs, bottom, json);
+    return ScreensDoc._((json['name'] ?? 'Screens').toString(), doc, screens, start, tabs, bottom, backdrop, json['bottomFloats'] == true, json);
   }
 }
 

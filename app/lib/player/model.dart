@@ -27,6 +27,8 @@ const blockTypes = {
   'button', 'controls', 'progress',
   'meter', 'spectrum', 'queue',
   'shader', 'blur', 'use',
+  // Built-in GPU effects (mesh gradient, film grain).
+  'effect',
   // Screens (gecko.screens/1): rows from the library, and a text field.
   'list', 'field',
 };

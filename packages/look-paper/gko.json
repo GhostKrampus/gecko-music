@@ -2,10 +2,12 @@
   "gko": 1,
   "id": "app.gecko.look-paper",
   "name": "Paper",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "api": "gko:host@0.1",
-  "description": "A light look: warm paper, ink and moss green.",
-  "capabilities": ["ui.look"],
+  "description": "Warm paper white with iris and rose.",
+  "capabilities": [
+    "ui.look"
+  ],
   "look": "look.json",
   "author": "Gecko"
 }

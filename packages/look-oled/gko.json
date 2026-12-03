@@ -1,0 +1,13 @@
+{
+  "gko": 1,
+  "id": "app.gecko.look-oled",
+  "name": "OLED",
+  "version": "2.0.0",
+  "api": "gko:host@0.1",
+  "description": "True black for OLED screens, colours from the cover.",
+  "capabilities": [
+    "ui.look"
+  ],
+  "look": "look.json",
+  "author": "Gecko"
+}
