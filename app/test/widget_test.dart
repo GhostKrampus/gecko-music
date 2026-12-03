@@ -13,6 +13,8 @@ void main() {
       state: 'idle',
       queueLen: 0,
       positionMs: BigInt.zero,
+      shuffle: false,
+      repeat: 'off',
     );
     expect(s.state, 'idle');
   });

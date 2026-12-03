@@ -5,7 +5,7 @@ use std::sync::Arc;
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use parking_lot::Mutex;
 
-use crate::player::PlaybackState;
+use crate::player::{PlaybackState, RepeatMode};
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
@@ -25,6 +25,10 @@ pub enum CoreEvent {
     },
     Position {
         position_ms: u64,
+    },
+    ModesChanged {
+        shuffle: bool,
+        repeat: RepeatMode,
     },
 }
 

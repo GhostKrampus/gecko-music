@@ -70,7 +70,7 @@ class GeckoCore
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 988644521;
+  int get rustContentHash => 795647642;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -104,6 +104,10 @@ abstract class GeckoCoreApi extends BaseApi {
   Future<void> crateApiCoreQueueTestTracks({required int n});
 
   Future<void> crateApiCoreSeek({required BigInt positionMs});
+
+  Future<void> crateApiCoreSetRepeat({required String mode});
+
+  Future<void> crateApiCoreSetShuffle({required bool enabled});
 
   Future<CoreStatus> crateApiCoreStartCore({required String dataDir});
 
@@ -378,6 +382,62 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
       const TaskConstMeta(debugName: "seek", argNames: ["positionMs"]);
 
   @override
+  Future<void> crateApiCoreSetRepeat({required String mode}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(mode, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 10,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiCoreSetRepeatConstMeta,
+        argValues: [mode],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreSetRepeatConstMeta =>
+      const TaskConstMeta(debugName: "set_repeat", argNames: ["mode"]);
+
+  @override
+  Future<void> crateApiCoreSetShuffle({required bool enabled}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_bool(enabled, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 11,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiCoreSetShuffleConstMeta,
+        argValues: [enabled],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreSetShuffleConstMeta =>
+      const TaskConstMeta(debugName: "set_shuffle", argNames: ["enabled"]);
+
+  @override
   Future<CoreStatus> crateApiCoreStartCore({required String dataDir}) {
     return handler.executeNormal(
       NormalTask(
@@ -387,7 +447,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 12,
             port: port_,
           );
         },
@@ -415,7 +475,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 13,
             port: port_,
           );
         },
@@ -442,7 +502,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 14,
             port: port_,
           );
         },
@@ -479,11 +539,23 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
+  bool dco_decode_bool(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as bool;
+  }
+
+  @protected
+  int dco_decode_box_autoadd_u_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
   CoreStatus dco_decode_core_status(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return CoreStatus(
       version: dco_decode_String(arr[0]),
       startedBy: dco_decode_String(arr[1]),
@@ -491,7 +563,10 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
       trackCount: dco_decode_u_64(arr[3]),
       state: dco_decode_String(arr[4]),
       queueLen: dco_decode_u_32(arr[5]),
-      positionMs: dco_decode_u_64(arr[6]),
+      index: dco_decode_opt_box_autoadd_u_32(arr[6]),
+      positionMs: dco_decode_u_64(arr[7]),
+      shuffle: dco_decode_bool(arr[8]),
+      repeat: dco_decode_String(arr[9]),
     );
   }
 
@@ -499,6 +574,12 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_u_32(raw);
   }
 
   @protected
@@ -548,6 +629,18 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
+  bool sse_decode_bool(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint8() != 0;
+  }
+
+  @protected
+  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_u_32(deserializer));
+  }
+
+  @protected
   CoreStatus sse_decode_core_status(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_version = sse_decode_String(deserializer);
@@ -556,7 +649,10 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
     var var_trackCount = sse_decode_u_64(deserializer);
     var var_state = sse_decode_String(deserializer);
     var var_queueLen = sse_decode_u_32(deserializer);
+    var var_index = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_positionMs = sse_decode_u_64(deserializer);
+    var var_shuffle = sse_decode_bool(deserializer);
+    var var_repeat = sse_decode_String(deserializer);
     return CoreStatus(
       version: var_version,
       startedBy: var_startedBy,
@@ -564,7 +660,10 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
       trackCount: var_trackCount,
       state: var_state,
       queueLen: var_queueLen,
+      index: var_index,
       positionMs: var_positionMs,
+      shuffle: var_shuffle,
+      repeat: var_repeat,
     );
   }
 
@@ -573,6 +672,17 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_u_32(deserializer));
+    } else {
+      return null;
+    }
   }
 
   @protected
@@ -602,12 +712,6 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   int sse_decode_i_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getInt32();
-  }
-
-  @protected
-  bool sse_decode_bool(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getUint8() != 0;
   }
 
   @protected
@@ -643,6 +747,18 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
+  void sse_encode_bool(bool self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint8(self ? 1 : 0);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self, serializer);
+  }
+
+  @protected
   void sse_encode_core_status(CoreStatus self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.version, serializer);
@@ -651,7 +767,10 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
     sse_encode_u_64(self.trackCount, serializer);
     sse_encode_String(self.state, serializer);
     sse_encode_u_32(self.queueLen, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.index, serializer);
     sse_encode_u_64(self.positionMs, serializer);
+    sse_encode_bool(self.shuffle, serializer);
+    sse_encode_String(self.repeat, serializer);
   }
 
   @protected
@@ -662,6 +781,16 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_u_32(self, serializer);
+    }
   }
 
   @protected
@@ -691,11 +820,5 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   void sse_encode_i_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putInt32(self);
-  }
-
-  @protected
-  void sse_encode_bool(bool self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putUint8(self ? 1 : 0);
   }
 }
