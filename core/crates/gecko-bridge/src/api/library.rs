@@ -257,3 +257,50 @@ pub fn library_now_playing(ahead: u32) -> anyhow::Result<NowPlaying> {
         upcoming: next.iter().map(|t| song_info(&core, &art_dir, t)).collect(),
     })
 }
+
+/// Play a node shuffled, from a random track ("Shuffle all").
+pub fn library_shuffle(node_id: String) -> anyhow::Result<()> {
+    crate::kotlin::shell_play_node(node_id, 0, true).map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+/// The whole queue in play order and the playing entry's place in it.
+pub struct QueueInfo {
+    pub songs: Vec<SongInfo>,
+    pub index: Option<u32>,
+}
+
+pub fn library_queue() -> anyhow::Result<QueueInfo> {
+    let core = Core::get()?;
+    let art_dir = artwork_dir_path(&core);
+    let (queue, index) = {
+        let p = core.player();
+        (p.queue().to_vec(), p.index())
+    };
+    Ok(QueueInfo {
+        songs: queue
+            .iter()
+            .map(|t| song_info(&core, &art_dir, t))
+            .collect(),
+        index: index.map(|i| i as u32),
+    })
+}
+
+/// How big the library is, for headers and stats.
+pub struct LibraryCounts {
+    pub tracks: u64,
+    pub albums: u64,
+    pub artists: u64,
+    /// Tracks above CD quality (more than 16-bit or 48 kHz, or DSD).
+    pub hires: u64,
+}
+
+pub fn library_counts() -> anyhow::Result<LibraryCounts> {
+    let core = Core::get()?;
+    let lib = core.library();
+    Ok(LibraryCounts {
+        tracks: lib.track_count()?,
+        albums: lib.album_count()?,
+        artists: lib.artist_count()?,
+        hires: lib.hires_count()?,
+    })
+}

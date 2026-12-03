@@ -1,0 +1,18 @@
+{
+  "format": "gecko.look/1",
+  "name": "Paper",
+  "colors": {
+    "background": "#F4F3EE",
+    "panel": "#FFFFFF",
+    "raised": "#E9E8E1",
+    "line": "#DCDBD3",
+    "ink": "#151815",
+    "inkSoft": "#4A504A",
+    "inkFaint": "#9A9F98",
+    "muted": "#7D837C",
+    "accent": "#3E7D1E",
+    "onAccent": "#FFFFFF",
+    "good": "#2E7D32",
+    "warn": "#B26A00"
+  }
+}

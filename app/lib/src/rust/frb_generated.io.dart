@@ -54,6 +54,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   double dco_decode_f_32(dynamic raw);
 
   @protected
+  LibraryCounts dco_decode_library_counts(dynamic raw);
+
+  @protected
   LibraryNode dco_decode_library_node(dynamic raw);
 
   @protected
@@ -91,6 +94,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   OutputInfo dco_decode_output_info(dynamic raw);
+
+  @protected
+  QueueInfo dco_decode_queue_info(dynamic raw);
 
   @protected
   ScanSummary dco_decode_scan_summary(dynamic raw);
@@ -149,6 +155,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   double sse_decode_f_32(SseDeserializer deserializer);
 
   @protected
+  LibraryCounts sse_decode_library_counts(SseDeserializer deserializer);
+
+  @protected
   LibraryNode sse_decode_library_node(SseDeserializer deserializer);
 
   @protected
@@ -188,6 +197,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   OutputInfo sse_decode_output_info(SseDeserializer deserializer);
+
+  @protected
+  QueueInfo sse_decode_queue_info(SseDeserializer deserializer);
 
   @protected
   ScanSummary sse_decode_scan_summary(SseDeserializer deserializer);
@@ -256,6 +268,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   void sse_encode_f_32(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_library_counts(LibraryCounts self, SseSerializer serializer);
+
+  @protected
   void sse_encode_library_node(LibraryNode self, SseSerializer serializer);
 
   @protected
@@ -305,6 +320,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   void sse_encode_output_info(OutputInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_queue_info(QueueInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_scan_summary(ScanSummary self, SseSerializer serializer);

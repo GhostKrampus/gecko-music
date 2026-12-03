@@ -179,7 +179,7 @@ class CoreSource implements PlayerSource {
 
   CoreSource() {
     _events = core.coreEvents().listen((e) {
-      if (e.contains('track_changed') || e.contains('queue') || e.contains('library_changed')) _refreshSongs();
+      if (e.contains('track-changed') || e.contains('queue') || e.contains('library-changed')) _refreshSongs();
       _refreshStatus();
     });
     _status = Timer.periodic(const Duration(milliseconds: 500), (_) => _refreshStatus());

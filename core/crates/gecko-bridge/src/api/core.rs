@@ -264,3 +264,8 @@ pub fn set_repeat(mode: String) -> anyhow::Result<()> {
         Ok(())
     })?)
 }
+
+/// Jump to an entry of the queue (play order).
+pub fn play_index(index: u32) -> anyhow::Result<()> {
+    Ok(Core::get()?.command(|p| p.play_index(index as usize))?)
+}

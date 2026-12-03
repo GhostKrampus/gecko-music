@@ -1,0 +1,13 @@
+{
+  "gko": 1,
+  "id": "app.gecko.look",
+  "name": "Gecko Look",
+  "version": "1.0.0",
+  "api": "gko:host@0.1",
+  "description": "Graphite and lime: Gecko's own colours.",
+  "capabilities": [
+    "ui.look"
+  ],
+  "look": "look.json",
+  "author": "Gecko"
+}

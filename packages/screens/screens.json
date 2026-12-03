@@ -1,0 +1,410 @@
+{
+  "format": "gecko.screens/1",
+  "name": "Gecko Screens",
+  "author": "Gecko",
+  "description": "Home, Library, albums, artists, search, the queue and settings.",
+  "start": "home",
+  "fonts": {
+    "display": "fonts/SpaceGrotesk.ttf",
+    "body": "fonts/Inter.ttf",
+    "mono": "fonts/JetBrainsMono.ttf"
+  },
+  "colors": {
+    "background": "#0B0D0C",
+    "panel": "#121513",
+    "raised": "#181C19",
+    "line": "#1F2420",
+    "ink": "#ECEFEA",
+    "inkSoft": "#A9B1A7",
+    "muted": "#6E766D",
+    "accent": "#C8F25A",
+    "onAccent": "#0B0D0C"
+  },
+  "settings": [
+    { "id": "albumsAs", "type": "select", "label": "Albums show as", "default": "grid",
+      "options": [ { "value": "grid", "label": "Grid" }, { "value": "list", "label": "List" } ] },
+    { "id": "badges", "type": "toggle", "label": "Quality badges on covers", "default": true },
+    { "id": "mini", "type": "toggle", "label": "Mini player", "default": true },
+    { "id": "labels", "type": "toggle", "label": "Tab labels", "default": true }
+  ],
+  "styles": {
+    ".h1": { "font": "display", "size": 30, "weight": 700, "color": "$ink" },
+    ".h2": { "font": "display", "size": 20, "weight": 650, "color": "$ink" },
+    ".eyebrow": { "font": "mono", "size": 11, "color": "$accent", "spacing": 1.6, "upper": true },
+    ".mono": { "font": "mono", "size": 11, "color": "$muted", "spacing": 0.6 },
+    ".name": { "size": 15, "weight": 600, "color": "$ink" },
+    ".sub": { "size": 13, "weight": 400, "color": "$inkSoft" },
+    ".card": { "background": "$panel", "border": 1, "borderColor": "$line", "corner": 16, "padding": 14 },
+    ".row": { "padding": [8, 20, 8, 20] },
+    ".chip": { "background": "$raised", "corner": 999, "padding": [6, 14, 6, 14], "size": 13, "weight": 600, "color": "$inkSoft" },
+    ".chipOn": { "background": "$accent", "color": "$onAccent" },
+    ".pill": { "background": "$accent", "color": "$onAccent", "corner": 999, "height": 44, "padding": [0, 20, 0, 20] },
+    ".ghost": { "background": "$raised", "color": "$ink", "corner": 999, "height": 44, "padding": [0, 20, 0, 20] },
+    ".badge": { "font": "mono", "size": 10, "weight": 600, "color": "$onAccent", "background": "$accent", "corner": 6, "padding": [2, 6, 2, 6] },
+    ".soft-badge": { "font": "mono", "size": 10, "color": "$inkSoft", "background": "$raised", "corner": 6, "padding": [2, 6, 2, 6] }
+  },
+  "components": {
+    "topbar": { "type": "row", "padding": [4, 8, 4, 8], "align": "center", "children": [
+      { "type": "button", "icon": "back", "action": "close", "size": 44, "color": "$ink" },
+      { "type": "space", "grow": true }
+    ] },
+    "albumTile": { "type": "column", "align": "start", "gap": 6, "tap": "open:album?id={item.id}", "children": [
+      { "type": "stack", "children": [
+        { "type": "cover", "source": "item", "size": 1, "corner": 12, "shadow": false },
+        { "type": "text", "text": "{item.quality}", "class": "badge", "top": 8, "left": 8,
+          "when": "setting.badges && item.hires" }
+      ] },
+      { "type": "text", "text": "{item.title}", "class": "name", "size": 14 },
+      { "type": "text", "text": "{item.subtitle}", "class": "sub", "size": 12 }
+    ] },
+    "trackRow": { "type": "row", "class": "row", "gap": 14, "align": "center", "children": [
+      { "type": "column", "align": "start", "gap": 2, "flex": 1, "children": [
+        { "type": "text", "text": "{item.title}", "class": "name",
+          "color": "=item.entry == songId ? '$accent' : '$ink'" },
+        { "type": "row", "gap": 8, "children": [
+          { "type": "text", "text": "{item.quality}", "class": "{=item.hires ? 'badge' : 'soft-badge'}", "when": "item.quality" },
+          { "type": "text", "text": "{item.subtitle}", "class": "sub" }
+        ] }
+      ] },
+      { "type": "text", "text": "{item.duration}", "class": "mono" }
+    ] },
+    "sectionHead": { "type": "row", "padding": [0, 20, 0, 20], "align": "center", "children": [
+      { "type": "text", "class": "h2" },
+      { "type": "space", "grow": true }
+    ] }
+  },
+
+  "tabs": [
+    { "screen": "home", "label": "Home", "icon": "home" },
+    { "screen": "library", "label": "Library", "icon": "library" },
+    { "screen": "search", "label": "Search", "icon": "search" },
+    { "screen": "settings", "label": "Settings", "icon": "settings" }
+  ],
+
+  "bottom": { "type": "column", "background": "$background", "children": [
+    { "type": "box", "when": "hasSong && setting.mini", "margin": [0, 10, 6, 10], "padding": [8, 8, 8, 8],
+      "background": "$panel", "border": 1, "borderColor": "$line", "corner": 16, "tap": "player",
+      "enter": { "preset": "rise", "duration": 300 },
+      "children": [
+        { "type": "row", "gap": 12, "align": "center", "children": [
+          { "type": "cover", "width": 44, "corner": 10, "shadow": false },
+          { "type": "column", "align": "start", "gap": 2, "flex": 1, "children": [
+            { "type": "text", "text": "{title}", "class": "name", "size": 14 },
+            { "type": "text", "text": "{artist}", "class": "sub", "size": 12 }
+          ] },
+          { "type": "text", "text": "{quality}", "class": "{=hires ? 'badge' : 'soft-badge'}", "when": "quality" },
+          { "type": "button", "icon": "queue", "action": "open:queue", "size": 40, "color": "$inkSoft" },
+          { "type": "button", "action": "playPause", "size": 44, "background": "$accent", "color": "$onAccent" }
+        ] },
+        { "type": "progress", "style": "line", "height": 2, "color": "$accent", "track": "$line", "margin": [8, 4, 0, 4] }
+      ] },
+    { "type": "shape", "height": 1, "width": "fill", "fill": "$line" },
+    { "type": "row", "justify": "around", "padding": [6, 8, 8, 8], "children": [
+      { "type": "button", "action": "tab:home", "direction": "column", "gap": 4, "width": 76, "height": 54, "corner": 14,
+        "children": [
+          { "type": "icon", "icon": "home", "size": 24, "color": "=tab == 'home' ? '$accent' : '$muted'" },
+          { "type": "text", "text": "Home", "size": 11, "weight": 600, "when": "setting.labels", "color": "=tab == 'home' ? '$ink' : '$muted'" }
+        ] },
+      { "type": "button", "action": "tab:library", "direction": "column", "gap": 4, "width": 76, "height": 54, "corner": 14,
+        "children": [
+          { "type": "icon", "icon": "library", "size": 24, "color": "=tab == 'library' ? '$accent' : '$muted'" },
+          { "type": "text", "text": "Library", "size": 11, "weight": 600, "when": "setting.labels", "color": "=tab == 'library' ? '$ink' : '$muted'" }
+        ] },
+      { "type": "button", "action": "tab:search", "direction": "column", "gap": 4, "width": 76, "height": 54, "corner": 14,
+        "children": [
+          { "type": "icon", "icon": "search", "size": 24, "color": "=tab == 'search' ? '$accent' : '$muted'" },
+          { "type": "text", "text": "Search", "size": 11, "weight": 600, "when": "setting.labels", "color": "=tab == 'search' ? '$ink' : '$muted'" }
+        ] },
+      { "type": "button", "action": "tab:settings", "direction": "column", "gap": 4, "width": 76, "height": 54, "corner": 14,
+        "children": [
+          { "type": "icon", "icon": "settings", "size": 24, "color": "=tab == 'settings' ? '$accent' : '$muted'" },
+          { "type": "text", "text": "Settings", "size": 11, "weight": 600, "when": "setting.labels", "color": "=tab == 'settings' ? '$ink' : '$muted'" }
+        ] }
+    ] }
+  ] },
+
+  "screens": {
+    "home": {
+      "title": "Home",
+      "root": { "type": "scroll", "children": [
+        { "type": "column", "padding": [16, 0, 24, 0], "gap": 22, "children": [
+          { "type": "row", "padding": [0, 20, 0, 12], "align": "center", "children": [
+            { "type": "column", "align": "start", "gap": 2, "flex": 1, "children": [
+              { "type": "text", "text": "Gecko", "class": "eyebrow" },
+              { "type": "text", "text": "Your music", "class": "h1" }
+            ] },
+            { "type": "button", "icon": "store", "action": "store", "size": 44, "color": "$inkSoft" }
+          ] },
+
+          { "type": "box", "class": "card", "margin": [0, 20, 0, 20], "tap": "player", "when": "hasSong", "children": [
+            { "type": "row", "gap": 14, "align": "center", "children": [
+              { "type": "cover", "width": 64, "corner": 12, "shadow": false },
+              { "type": "column", "align": "start", "gap": 4, "flex": 1, "children": [
+                { "type": "text", "text": "Now playing", "class": "eyebrow" },
+                { "type": "text", "text": "{title}", "class": "name" },
+                { "type": "text", "text": "{signal}", "class": "mono", "color": "=bitPerfect ? 'good' : '$muted'" }
+              ] }
+            ] }
+          ] },
+
+          { "type": "box", "class": "card", "margin": [0, 20, 0, 20], "gap": 10, "when": "library.empty", "children": [
+            { "type": "text", "text": "Your library is empty", "class": "h2" },
+            { "type": "text", "text": "{=hasLocalLibrary ? 'Scan this phone for music. Files stay where they are.' : 'Local Library finds the music on this phone. Get it from the store, then scan.'}", "class": "sub", "lines": 3 },
+            { "type": "text", "text": "{scanStatus}", "class": "mono", "when": "scanStatus", "lines": 2 },
+            { "type": "row", "gap": 10, "children": [
+              { "type": "button", "text": "{=scanning ? 'Scanning…' : 'Scan this phone'}", "icon": "refresh", "action": "scan", "class": "pill", "corner": 999, "when": "hasLocalLibrary" },
+              { "type": "button", "text": "Get Local Library", "icon": "store", "action": "store:Library", "class": "pill", "corner": 999, "when": "!hasLocalLibrary" }
+            ] }
+          ] },
+
+          { "type": "column", "gap": 14, "when": "!library.empty", "children": [
+            { "type": "row", "padding": [0, 20, 0, 20], "gap": 10, "children": [
+              { "type": "column", "class": "card", "align": "start", "gap": 2, "flex": 1, "padding": 12, "children": [
+                { "type": "text", "text": "{library.tracks}", "font": "display", "size": 22, "weight": 700, "color": "$ink" },
+                { "type": "text", "text": "tracks", "class": "mono" }
+              ] },
+              { "type": "column", "class": "card", "align": "start", "gap": 2, "flex": 1, "padding": 12, "children": [
+                { "type": "text", "text": "{library.albums}", "font": "display", "size": 22, "weight": 700, "color": "$ink" },
+                { "type": "text", "text": "albums", "class": "mono" }
+              ] },
+              { "type": "column", "class": "card", "align": "start", "gap": 2, "flex": 1, "padding": 12, "children": [
+                { "type": "text", "text": "{library.hires}", "font": "display", "size": 22, "weight": 700, "color": "$accent" },
+                { "type": "text", "text": "hi-res", "class": "mono" }
+              ] }
+            ] },
+            { "type": "row", "padding": [0, 20, 0, 20], "gap": 10, "children": [
+              { "type": "button", "text": "Shuffle all", "icon": "shuffle", "action": "shuffleNode:tracks", "class": "pill", "corner": 999 },
+              { "type": "button", "text": "Albums", "icon": "grid", "action": "tab:library", "class": "ghost", "corner": 999 }
+            ] }
+          ] },
+
+          { "type": "column", "gap": 12, "when": "!library.empty", "children": [
+            { "type": "use", "component": "sectionHead", "children": [
+              { "type": "text", "text": "Recently added", "class": "h2" },
+              { "type": "space", "grow": true }
+            ] },
+            { "type": "list", "source": "library:recent", "direction": "row", "height": 214, "gap": 14, "limit": 20,
+              "padding": [0, 20, 0, 20],
+              "item": { "type": "column", "width": 148, "align": "start", "gap": 6, "tap": "open:album?id={item.id}", "children": [
+                { "type": "stack", "children": [
+                  { "type": "cover", "source": "item", "width": 148, "corner": 12, "shadow": false },
+                  { "type": "text", "text": "{item.quality}", "class": "badge", "top": 8, "left": 8, "when": "setting.badges && item.hires" }
+                ] },
+                { "type": "text", "text": "{item.title}", "class": "name", "size": 14 },
+                { "type": "text", "text": "{item.subtitle}", "class": "sub", "size": 12 }
+              ] } }
+          ] },
+
+          { "type": "column", "gap": 12, "when": "!library.empty", "children": [
+            { "type": "use", "component": "sectionHead", "children": [
+              { "type": "text", "text": "Artists", "class": "h2" },
+              { "type": "space", "grow": true }
+            ] },
+            { "type": "list", "source": "library:artists", "direction": "row", "height": 150, "gap": 14, "limit": 30,
+              "padding": [0, 20, 0, 20],
+              "item": { "type": "column", "width": 104, "gap": 8, "tap": "open:artist?id={item.id}", "children": [
+                { "type": "cover", "source": "item", "width": 104, "shape": "circle", "shadow": false },
+                { "type": "text", "text": "{item.title}", "class": "name", "size": 13, "textAlign": "center" }
+              ] } }
+          ] }
+        ] }
+      ] }
+    },
+
+    "library": {
+      "title": "Library",
+      "root": { "type": "column", "children": [
+        { "type": "row", "padding": [16, 20, 10, 12], "align": "center", "children": [
+          { "type": "text", "text": "Library", "class": "h1", "flex": 1 },
+          { "type": "button", "icon": "refresh", "action": "scan", "size": 44, "color": "$inkSoft" }
+        ] },
+        { "type": "row", "padding": [0, 20, 12, 20], "gap": 8, "children": [
+          { "type": "text", "text": "Albums", "tap": "var:section=albums", "class": "chip {=(section || 'albums') == 'albums' ? 'chipOn' : ''}" },
+          { "type": "text", "text": "Artists", "tap": "var:section=artists", "class": "chip {=section == 'artists' ? 'chipOn' : ''}" },
+          { "type": "text", "text": "Tracks", "tap": "var:section=tracks", "class": "chip {=section == 'tracks' ? 'chipOn' : ''}" }
+        ] },
+        { "type": "text", "text": "{scanStatus}", "class": "mono", "padding": [0, 20, 8, 20], "when": "scanning" },
+
+        { "type": "list", "grow": true, "when": "(section || 'albums') == 'albums' && setting.albumsAs == 'grid'",
+          "source": "library:albums", "itemWidth": 180, "itemAspect": 0.72, "gap": 16, "padding": [4, 20, 20, 20],
+          "item": { "type": "use", "component": "albumTile" },
+          "empty": { "type": "text", "text": "No albums yet. Scan from Home.", "class": "sub", "padding": 20 } },
+
+        { "type": "list", "grow": true, "when": "(section || 'albums') == 'albums' && setting.albumsAs == 'list'",
+          "source": "library:albums", "padding": [0, 0, 20, 0],
+          "item": { "type": "row", "class": "row", "gap": 14, "align": "center", "tap": "open:album?id={item.id}", "children": [
+            { "type": "cover", "source": "item", "width": 56, "corner": 8, "shadow": false },
+            { "type": "column", "align": "start", "gap": 2, "flex": 1, "children": [
+              { "type": "text", "text": "{item.title}", "class": "name" },
+              { "type": "text", "text": "{item.subtitle}", "class": "sub" }
+            ] },
+            { "type": "text", "text": "{item.quality}", "class": "{=item.hires ? 'badge' : 'soft-badge'}", "when": "item.quality" }
+          ] } },
+
+        { "type": "list", "grow": true, "when": "section == 'artists'", "source": "library:artists", "padding": [0, 0, 20, 0],
+          "item": { "type": "row", "class": "row", "gap": 14, "align": "center", "tap": "open:artist?id={item.id}", "children": [
+            { "type": "cover", "source": "item", "width": 52, "shape": "circle", "shadow": false },
+            { "type": "column", "align": "start", "gap": 2, "flex": 1, "children": [
+              { "type": "text", "text": "{item.title}", "class": "name" },
+              { "type": "text", "text": "{item.subtitle}", "class": "sub" }
+            ] },
+            { "type": "icon", "icon": "chevron", "color": "$muted" }
+          ] } },
+
+        { "type": "list", "grow": true, "when": "section == 'tracks'", "source": "library:tracks", "padding": [0, 0, 20, 0],
+          "header": { "type": "row", "padding": [0, 20, 8, 20], "children": [
+            { "type": "button", "text": "Shuffle all", "icon": "shuffle", "action": "shuffleNode:tracks", "class": "pill", "corner": 999 }
+          ] },
+          "item": { "type": "use", "component": "trackRow", "tap": "playNode:tracks@{index}" } }
+      ] }
+    },
+
+    "album": {
+      "title": "Album",
+      "data": "library:{param.id}",
+      "background": { "type": "box", "inset": true, "background": { "cover": "page", "blur": 80, "dim": 0.72 } },
+      "root": { "type": "column", "children": [
+        { "type": "use", "component": "topbar" },
+        { "type": "list", "grow": true, "source": "library:{param.id}", "padding": [0, 0, 24, 0],
+          "header": { "type": "column", "gap": 10, "padding": [0, 20, 16, 20], "children": [
+            { "type": "cover", "source": "page", "width": 240, "corner": 16 },
+            { "type": "text", "text": "{page.title}", "class": "h1", "size": 26, "textAlign": "center", "lines": 2 },
+            { "type": "text", "text": "{page.subtitle}", "class": "sub", "textAlign": "center", "lines": 2 },
+            { "type": "text", "text": "{page.quality}", "class": "{=page.hires ? 'badge' : 'soft-badge'}", "when": "page.quality" },
+            { "type": "row", "gap": 10, "justify": "center", "children": [
+              { "type": "button", "text": "Play", "icon": "play", "action": "playNode:{param.id}", "class": "pill", "corner": 999 },
+              { "type": "button", "text": "Shuffle", "icon": "shuffle", "action": "shuffleNode:{param.id}", "class": "ghost", "corner": 999 }
+            ] }
+          ] },
+          "item": { "type": "row", "class": "row", "gap": 14, "align": "center", "tap": "playNode:{param.id}@{index}", "children": [
+            { "type": "text", "text": "{number}", "class": "mono", "width": 22,
+              "color": "=item.entry == songId ? '$accent' : '$muted'" },
+            { "type": "column", "align": "start", "gap": 2, "flex": 1, "children": [
+              { "type": "text", "text": "{item.title}", "class": "name", "color": "=item.entry == songId ? '$accent' : '$ink'" },
+              { "type": "text", "text": "{item.quality}", "class": "mono", "when": "item.quality" }
+            ] },
+            { "type": "text", "text": "{item.duration}", "class": "mono" }
+          ] } }
+      ] }
+    },
+
+    "artist": {
+      "title": "Artist",
+      "data": "library:{param.id}",
+      "root": { "type": "column", "children": [
+        { "type": "use", "component": "topbar" },
+        { "type": "list", "grow": true, "source": "library:{param.id}", "itemWidth": 180, "itemAspect": 0.72, "gap": 16,
+          "padding": [0, 20, 24, 20],
+          "header": { "type": "column", "align": "start", "gap": 10, "padding": [0, 20, 18, 20], "children": [
+            { "type": "row", "gap": 16, "align": "center", "children": [
+              { "type": "cover", "source": "page", "width": 96, "shape": "circle", "shadow": false },
+              { "type": "column", "align": "start", "gap": 4, "flex": 1, "children": [
+                { "type": "text", "text": "Artist", "class": "eyebrow" },
+                { "type": "text", "text": "{page.title}", "class": "h1", "lines": 2 },
+                { "type": "text", "text": "{page.total} albums", "class": "mono" }
+              ] }
+            ] },
+            { "type": "row", "gap": 10, "children": [
+              { "type": "button", "text": "Play", "icon": "play", "action": "playNode:{param.id}", "class": "pill", "corner": 999 },
+              { "type": "button", "text": "Shuffle", "icon": "shuffle", "action": "shuffleNode:{param.id}", "class": "ghost", "corner": 999 }
+            ] }
+          ] },
+          "item": { "type": "use", "component": "albumTile" } }
+      ] }
+    },
+
+    "search": {
+      "title": "Search",
+      "root": { "type": "column", "align": "stretch", "children": [
+        { "type": "text", "text": "Search", "class": "h1", "padding": [16, 20, 10, 20] },
+        { "type": "box", "margin": [0, 20, 10, 20], "padding": [6, 4, 6, 4], "background": "$panel", "border": 1, "borderColor": "$line", "corner": 14,
+          "children": [ { "type": "field", "bind": "query", "hint": "Artists, albums, songs", "icon": "search" } ] },
+        { "type": "list", "grow": true, "source": "search:{query}", "padding": [0, 0, 20, 0],
+          "item": { "type": "row", "class": "row", "gap": 14, "align": "center",
+            "tap": "{=item.kind == 'track' ? 'playNode:' + item.id : 'open:' + item.kind + '?id=' + item.id}",
+            "children": [
+              { "type": "cover", "source": "item", "width": 48, "corner": "=item.kind == 'artist' ? 24 : 8", "shadow": false },
+              { "type": "column", "align": "start", "gap": 2, "flex": 1, "children": [
+                { "type": "text", "text": "{item.title}", "class": "name" },
+                { "type": "text", "text": "{=item.kind == 'artist' ? 'Artist' : item.subtitle}", "class": "sub" }
+              ] },
+              { "type": "text", "text": "{item.quality}", "class": "{=item.hires ? 'badge' : 'soft-badge'}", "when": "item.quality" }
+            ] },
+          "empty": { "type": "text", "text": "Nothing found for “{query}”.", "class": "sub", "padding": 20 } }
+      ] }
+    },
+
+    "queue": {
+      "title": "Queue",
+      "root": { "type": "column", "children": [
+        { "type": "row", "padding": [4, 8, 4, 20], "align": "center", "children": [
+          { "type": "button", "icon": "back", "action": "close", "size": 44, "color": "$ink" },
+          { "type": "text", "text": "Queue", "class": "h2", "flex": 1 },
+          { "type": "button", "action": "shuffle", "size": 44, "color": "$inkSoft", "activeColor": "$accent" },
+          { "type": "button", "action": "repeat", "size": 44, "color": "$inkSoft", "activeColor": "$accent" }
+        ] },
+        { "type": "list", "grow": true, "source": "queue", "padding": [0, 0, 20, 0],
+          "item": { "type": "row", "class": "row", "gap": 14, "align": "center", "tap": "playQueue:{item.index}",
+            "background": "=item.current ? '$raised' : null",
+            "children": [
+              { "type": "cover", "source": "item", "width": 44, "corner": 8, "shadow": false },
+              { "type": "column", "align": "start", "gap": 2, "flex": 1, "children": [
+                { "type": "text", "text": "{item.title}", "class": "name", "color": "=item.current ? '$accent' : '$ink'" },
+                { "type": "text", "text": "{item.artist}", "class": "sub" }
+              ] },
+              { "type": "text", "text": "{item.duration}", "class": "mono" }
+            ] },
+          "empty": { "type": "text", "text": "Nothing queued. Play an album or a track.", "class": "sub", "padding": 20 } }
+      ] }
+    },
+
+    "settings": {
+      "title": "Settings",
+      "root": { "type": "scroll", "children": [
+        { "type": "column", "padding": [16, 20, 24, 20], "gap": 10, "align": "stretch", "children": [
+          { "type": "text", "text": "Settings", "class": "h1", "margin": [0, 0, 8, 0] },
+          { "type": "text", "text": "Look and feel", "class": "eyebrow" },
+          { "type": "row", "class": "card", "gap": 14, "align": "center", "tap": "players", "children": [
+            { "type": "icon", "icon": "vinyl", "color": "$accent" },
+            { "type": "column", "align": "start", "flex": 1, "gap": 2, "children": [
+              { "type": "text", "text": "Now Playing player", "class": "name" },
+              { "type": "text", "text": "Pick the player, make your own", "class": "sub" } ] },
+            { "type": "icon", "icon": "chevron", "color": "$muted" } ] },
+          { "type": "row", "class": "card", "gap": 14, "align": "center", "tap": "looks", "children": [
+            { "type": "icon", "icon": "palette", "color": "$accent" },
+            { "type": "column", "align": "start", "flex": 1, "gap": 2, "children": [
+              { "type": "text", "text": "Screens and look", "class": "name" },
+              { "type": "text", "text": "Swap these screens or their colours", "class": "sub" } ] },
+            { "type": "icon", "icon": "chevron", "color": "$muted" } ] },
+          { "type": "row", "class": "card", "gap": 14, "align": "center", "tap": "customise", "children": [
+            { "type": "icon", "icon": "tune", "color": "$accent" },
+            { "type": "column", "align": "start", "flex": 1, "gap": 2, "children": [
+              { "type": "text", "text": "Customise these screens", "class": "name" },
+              { "type": "text", "text": "Album grid or list, badges, mini player, tab labels", "class": "sub" } ] },
+            { "type": "icon", "icon": "chevron", "color": "$muted" } ] },
+
+          { "type": "text", "text": "Library", "class": "eyebrow", "margin": [12, 0, 0, 0] },
+          { "type": "row", "class": "card", "gap": 14, "align": "center", "tap": "scan", "children": [
+            { "type": "icon", "icon": "refresh", "color": "$accent" },
+            { "type": "column", "align": "start", "flex": 1, "gap": 2, "children": [
+              { "type": "text", "text": "{=scanning ? 'Scanning…' : 'Rescan this phone'}", "class": "name" },
+              { "type": "text", "text": "{=scanStatus || (library.tracks + ' tracks in your library')}", "class": "sub", "lines": 2 } ] } ] },
+          { "type": "row", "class": "card", "gap": 14, "align": "center", "tap": "store", "children": [
+            { "type": "icon", "icon": "store", "color": "$accent" },
+            { "type": "column", "align": "start", "flex": 1, "gap": 2, "children": [
+              { "type": "text", "text": "Store", "class": "name" },
+              { "type": "text", "text": "Sources, players, screens and more", "class": "sub" } ] },
+            { "type": "icon", "icon": "chevron", "color": "$muted" } ] },
+
+          { "type": "text", "text": "Sound", "class": "eyebrow", "margin": [12, 0, 0, 0] },
+          { "type": "row", "class": "card", "gap": 14, "align": "center", "tap": "debug", "children": [
+            { "type": "icon", "icon": "usb", "color": "$accent" },
+            { "type": "column", "align": "start", "flex": 1, "gap": 2, "children": [
+              { "type": "text", "text": "Output", "class": "name" },
+              { "type": "text", "text": "{=hasSong ? signal : 'Route, format, bit-perfect status and test tones'}", "class": "sub", "lines": 2 } ] },
+            { "type": "icon", "icon": "chevron", "color": "$muted" } ] }
+        ] }
+      ] }
+    }
+  }
+}

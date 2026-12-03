@@ -243,6 +243,16 @@ impl Library {
         self.count("SELECT COUNT(*) FROM albums")
     }
 
+    /// Tracks above CD quality: more than 16-bit or 48 kHz, or DSD.
+    pub fn hires_count(&self) -> rusqlite::Result<u64> {
+        self.conn.query_row(
+            "SELECT COUNT(*) FROM tracks WHERE COALESCE(dsd_rate, 0) > 0
+                OR COALESCE(bits_per_sample, 0) > 16 OR COALESCE(sample_rate, 0) > 48000",
+            [],
+            |r| r.get::<_, i64>(0).map(|n| n as u64),
+        )
+    }
+
     pub fn artist_count(&self) -> rusqlite::Result<u64> {
         self.count("SELECT COUNT(*) FROM artists")
     }

@@ -27,7 +27,13 @@ const blockTypes = {
   'button', 'controls', 'progress',
   'meter', 'spectrum', 'queue',
   'shader', 'blur', 'use',
+  // Screens (gecko.screens/1): rows from the library, and a text field.
+  'list', 'field',
 };
+
+/// Fields of a `list` block that hold block templates, built per row (or
+/// once, for the header) with the row's fields in scope.
+const listTemplateKeys = {'item', 'header', 'empty'};
 
 /// Fields that stay `"=expr"` strings for the renderer to evaluate on every
 /// frame (the pose) or per use (shader uniforms).
@@ -320,6 +326,10 @@ class ResolvedPlayer {
     return PlayerTree(root, bg, b.count);
   }
 
+  /// Build one part of the file (a list's row template, a screen) with its
+  /// own lookup.
+  PNode buildPart(Map<String, Object?> raw, Lookup look, String where) => _Builder(this, look).node(raw, where, 0);
+
   /// Build with [look] and collect problems: bad expressions, unknown
   /// types, missing keyframes. Throws on the first hard error.
   void check(Lookup look, List<String> warnings) {
@@ -335,6 +345,12 @@ class ResolvedPlayer {
         if (v is String && v.startsWith('=') && livePropKeys.contains(e.key)) _parseOrThrow(v.trimLeft().substring(1), '${n.where}.${e.key}');
       }
       n.children.forEach(walk);
+      if (n.type == 'list') {
+        for (final k in listTemplateKeys) {
+          final t = n.props[k];
+          if (t is Map) walk(buildPart(t.cast<String, Object?>(), look, '${n.where}.$k'));
+        }
+      }
     }
 
     walk(tree.root);
@@ -447,6 +463,13 @@ class _Builder {
         } on FormatException catch (err) {
           throw PlayerError(err.message, '$where.${e.key}');
         }
+      }
+    }
+
+    // A list's row templates stay raw: each row is built with its own fields.
+    if (type == 'list') {
+      for (final k in listTemplateKeys) {
+        if (own[k] is Map) props[k] = own[k];
       }
     }
 

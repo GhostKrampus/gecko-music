@@ -1,0 +1,18 @@
+{
+  "format": "gecko.look/1",
+  "name": "Gecko Look",
+  "colors": {
+    "background": "#0B0D0C",
+    "panel": "#121513",
+    "raised": "#181C19",
+    "line": "#1F2420",
+    "ink": "#ECEFEA",
+    "inkSoft": "#A9B1A7",
+    "inkFaint": "#59605A",
+    "muted": "#6E766D",
+    "accent": "#C8F25A",
+    "onAccent": "#0B0D0C",
+    "good": "#8BE28B",
+    "warn": "#FFB454"
+  }
+}

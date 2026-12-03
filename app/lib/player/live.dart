@@ -165,7 +165,11 @@ class PlayerHooks {
   final void Function(String id, Object? value)? setSetting;
   final void Function(String event)? event;
   final void Function(String name)? open;
-  const PlayerHooks({this.close, this.customise, this.setSetting, this.event, this.open});
+
+  /// Actions the player itself doesn't know (screens add navigation and
+  /// library actions here). Returns whether it was handled.
+  final Future<bool> Function(String verb, String arg)? action;
+  const PlayerHooks({this.close, this.customise, this.setSetting, this.event, this.open, this.action});
 }
 
 class PlayerLive extends ChangeNotifier {
@@ -313,6 +317,8 @@ class PlayerLive extends ChangeNotifier {
         return song?.artist ?? '';
       case 'album':
         return song?.album ?? '';
+      case 'songId':
+        return song?.id ?? '';
       case 'quality':
         return song?.quality ?? '';
       case 'elapsed':
@@ -360,6 +366,8 @@ class PlayerLive extends ChangeNotifier {
   static Object? _songField(PSong? s, String f) {
     if (s == null) return null;
     switch (f) {
+      case 'id':
+        return s.id;
       case 'title':
         return s.title;
       case 'artist':
@@ -490,7 +498,7 @@ class PlayerLive extends ChangeNotifier {
       case 'cycle':
         hooks.setSetting?.call(arg, _cycleMarker);
       default:
-        return false;
+        return await hooks.action?.call(verb, arg) ?? false;
     }
     return true;
   }
