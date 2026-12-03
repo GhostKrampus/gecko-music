@@ -458,12 +458,16 @@ class ScreensViewState extends State<ScreensView> with SingleTickerProviderState
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) back();
       },
-      child: AnnotatedRegion<SystemUiOverlayStyle>(
+      // One shared backdrop read for every frosted panel (the floating bar,
+      // top bars): much cheaper than each blurring on its own.
+      child: BackdropGroup(
+        child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: background.computeLuminance() > 0.5 ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
         child: Scaffold(
           backgroundColor: background,
           body: DefaultTextStyle(style: TextStyle(color: scope.ink(), fontFamily: scope.font('body')), child: body),
         ),
+      ),
       ),
     );
   }
@@ -491,12 +495,15 @@ class _ScreenRoute extends PageRoute<void> {
   String? get barrierLabel => null;
   @override
   bool get maintainState => true;
+  // Opaque: once a screen has arrived, the ones under it stop building,
+  // painting and ticking. Its transparent parts show the shared backdrop,
+  // which sits outside the navigator.
   @override
-  bool get opaque => false;
+  bool get opaque => true;
   @override
-  Duration get transitionDuration => Duration(milliseconds: _page.transition == 'tab' ? 320 : 520);
+  Duration get transitionDuration => Duration(milliseconds: _page.transition == 'tab' ? 200 : 340);
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 380);
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 260);
 
   @override
   Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) => _page.builder(context);
@@ -509,10 +516,10 @@ class _ScreenRoute extends PageRoute<void> {
 
 /// How a screen comes in ([a]) and steps back when another covers it ([b]).
 Widget screenTransition(String kind, Animation<double> a, Animation<double> b, Widget child) {
-  final enter = CurvedAnimation(parent: a, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+  final enter = CurvedAnimation(parent: a, curve: Curves.easeOutQuart, reverseCurve: Curves.easeInCubic);
   final fadeIn = CurvedAnimation(
     parent: a,
-    curve: const Interval(0, 0.6, curve: Curves.easeOut),
+    curve: const Interval(0, 0.5, curve: Curves.easeOut),
   );
   // Covered screens recede: fade back and grow slightly, as if left behind.
   final out = CurvedAnimation(parent: b, curve: Curves.easeInOutCubic);
@@ -552,7 +559,7 @@ Widget screenTransition(String kind, Animation<double> a, Animation<double> b, W
   }
   return FadeTransition(
     opacity: fadeIn,
-    child: ScaleTransition(scale: Tween(begin: 0.92, end: 1.0).animate(enter), child: covered(child)),
+    child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(enter), child: covered(child)),
   );
 }
 

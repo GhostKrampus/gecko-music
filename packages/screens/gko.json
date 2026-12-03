@@ -2,7 +2,7 @@
   "gko": 1,
   "id": "app.gecko.screens",
   "name": "Gecko Screens",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "api": "gko:host@0.1",
   "description": "Gecko's main screens on a living backdrop that takes its colours from what is playing: Home, Library, albums, artists, search, the queue and settings, with a floating mini player.",
   "capabilities": [
