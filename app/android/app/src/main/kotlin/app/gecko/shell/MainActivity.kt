@@ -85,20 +85,35 @@ class MainActivity : FlutterActivity() {
             Manifest.permission.READ_EXTERNAL_STORAGE
         }
 
+    /**
+     * Music files, plus (Android 13+) images so folder covers such as
+     * folder.jpg can be read. Only music access is required to scan.
+     */
+    private val libraryPermissions: List<String>
+        get() = if (Build.VERSION.SDK_INT >= 33) {
+            listOf(audioPermission, Manifest.permission.READ_MEDIA_IMAGES)
+        } else {
+            listOf(audioPermission)
+        }
+
     private fun requestAudioPermission(result: MethodChannel.Result) {
-        if (checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED) {
+        val missing = libraryPermissions.filter {
+            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) {
             result.success(true)
             return
         }
         pendingPermission?.success(false)
         pendingPermission = result
-        requestPermissions(arrayOf(audioPermission), AUDIO_PERMISSION_REQUEST)
+        requestPermissions(missing.toTypedArray(), AUDIO_PERMISSION_REQUEST)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == AUDIO_PERMISSION_REQUEST) {
-            pendingPermission?.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+            val audioGranted = checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED
+            pendingPermission?.success(audioGranted)
             pendingPermission = null
         }
     }

@@ -3,6 +3,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Reading music files for the Local Library package. -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <!-- Folder cover images (folder.jpg, cover.png) next to the music. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />

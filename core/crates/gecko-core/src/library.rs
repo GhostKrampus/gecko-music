@@ -273,14 +273,16 @@ impl Library {
     }
 
     /// `(mtime, file_size)` of every track `package` has, by source id, so
-    /// a scanner can skip files that have not changed.
+    /// a scanner can skip files that have not changed. Tracks without cover
+    /// art are left out, so each scan looks for a cover again (one may have
+    /// been added, or become readable).
     pub fn known_files(
         &self,
         package: &str,
     ) -> rusqlite::Result<std::collections::HashMap<String, (i64, u64)>> {
         let mut stmt = self.conn.prepare(
             "SELECT source_id, COALESCE(mtime, 0), COALESCE(file_size, 0)
-             FROM tracks WHERE source_package = ?1",
+             FROM tracks WHERE source_package = ?1 AND artwork IS NOT NULL",
         )?;
         let rows = stmt.query_map([package], |r| {
             Ok((
@@ -902,6 +904,7 @@ mod tests {
             bits_per_sample: Some(24),
             mtime: Some(1),
             file_size: Some(100),
+            artwork: Some("c.jpg".into()),
             ..Default::default()
         }
     }
