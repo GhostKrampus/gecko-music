@@ -207,7 +207,8 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
             _row('Started by', s.startedBy),
             _row('Library schema', '${s.librarySchema} · ${s.trackCount} tracks'),
             _row('State', s.state),
-            _row('Queue', '${s.queueLen} tracks'),
+            _row('Queue', s.index == null ? '${s.queueLen} tracks' : 'track ${s.index! + 1} of ${s.queueLen}'),
+            _row('Shuffle · repeat', '${s.shuffle ? 'on' : 'off'} · ${s.repeat}'),
             _row('Position', '${(s.positionMs.toInt() / 1000).toStringAsFixed(1)} s'),
           ],
           if (_error != null)
@@ -217,10 +218,20 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
             ),
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            FilledButton(onPressed: () => _run(() => core.queueTestTracks(n: 3)), child: const Text('Queue 3 test tracks')),
+            FilledButton(onPressed: () => _run(() => core.queueTestTracks(n: 10)), child: const Text('Queue 10 test tracks')),
             OutlinedButton(onPressed: () => _run(core.previous), child: const Text('Previous')),
             OutlinedButton(onPressed: () => _run(core.toggle), child: const Text('Play / pause')),
             OutlinedButton(onPressed: () => _run(core.next), child: const Text('Next')),
+            OutlinedButton(
+              onPressed: () => _run(() => core.setShuffle(enabled: !(s?.shuffle ?? false))),
+              child: const Text('Shuffle'),
+            ),
+            OutlinedButton(
+              onPressed: () => _run(() => core.setRepeat(
+                    mode: const {'off': 'all', 'all': 'one', 'one': 'off'}[s?.repeat] ?? 'off',
+                  )),
+              child: const Text('Repeat'),
+            ),
           ]),
           const Divider(height: 32),
           Text('Native .gko spike', style: text.titleMedium),

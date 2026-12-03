@@ -39,7 +39,10 @@ pub struct CoreStatus {
     pub track_count: u64,
     pub state: PlaybackState,
     pub queue_len: usize,
+    pub index: Option<usize>,
     pub position_ms: u64,
+    pub shuffle: bool,
+    pub repeat: RepeatMode,
 }
 
 pub struct Core {
@@ -109,7 +112,10 @@ impl Core {
             track_count: library.track_count()?,
             state: player.state(),
             queue_len: player.queue().len(),
+            index: player.index(),
             position_ms: player.position_ms(),
+            shuffle: player.shuffle(),
+            repeat: player.repeat(),
         })
     }
 

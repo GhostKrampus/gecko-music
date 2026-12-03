@@ -3,7 +3,7 @@
 //! `cd app && flutter_rust_bridge_codegen generate`.
 
 use flutter_rust_bridge::frb;
-use gecko_core::{Core, CoreConfig, TrackRef};
+use gecko_core::{Core, CoreConfig, RepeatMode, TrackRef};
 
 use crate::frb_generated::StreamSink;
 
@@ -15,7 +15,12 @@ pub struct CoreStatus {
     pub track_count: u64,
     pub state: String,
     pub queue_len: u32,
+    /// Index of the current track in play order, if any.
+    pub index: Option<u32>,
     pub position_ms: u64,
+    pub shuffle: bool,
+    /// "off", "one" or "all".
+    pub repeat: String,
 }
 
 fn status_of(core: &Core) -> anyhow::Result<CoreStatus> {
@@ -30,7 +35,13 @@ fn status_of(core: &Core) -> anyhow::Result<CoreStatus> {
             .unwrap_or("unknown")
             .to_string(),
         queue_len: s.queue_len as u32,
+        index: s.index.map(|i| i as u32),
         position_ms: s.position_ms,
+        shuffle: s.shuffle,
+        repeat: serde_json::to_value(s.repeat)?
+            .as_str()
+            .unwrap_or("off")
+            .to_string(),
     })
 }
 
@@ -132,4 +143,21 @@ pub fn native_spike(
     input_json: String,
 ) -> anyhow::Result<String> {
     crate::spike::load_and_call(&package_dir, &official_key_hex, &method, &input_json)
+}
+
+pub fn set_shuffle(enabled: bool) -> anyhow::Result<()> {
+    Core::get()?.player().set_shuffle(enabled);
+    Ok(())
+}
+
+/// `mode` is "off", "one" or "all".
+pub fn set_repeat(mode: String) -> anyhow::Result<()> {
+    let mode = match mode.as_str() {
+        "off" => RepeatMode::Off,
+        "one" => RepeatMode::One,
+        "all" => RepeatMode::All,
+        other => anyhow::bail!("unknown repeat mode {other:?}"),
+    };
+    Core::get()?.player().set_repeat(mode);
+    Ok(())
 }

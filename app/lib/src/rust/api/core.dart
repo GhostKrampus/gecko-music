@@ -51,6 +51,13 @@ Future<String> nativeSpike({
   inputJson: inputJson,
 );
 
+Future<void> setShuffle({required bool enabled}) =>
+    GeckoCore.instance.api.crateApiCoreSetShuffle(enabled: enabled);
+
+/// `mode` is "off", "one" or "all".
+Future<void> setRepeat({required String mode}) =>
+    GeckoCore.instance.api.crateApiCoreSetRepeat(mode: mode);
+
 /// Mirror of `gecko_core::CoreStatus` for Dart.
 class CoreStatus {
   final String version;
@@ -59,7 +66,14 @@ class CoreStatus {
   final BigInt trackCount;
   final String state;
   final int queueLen;
+
+  /// Index of the current track in play order, if any.
+  final int? index;
   final BigInt positionMs;
+  final bool shuffle;
+
+  /// "off", "one" or "all".
+  final String repeat;
 
   const CoreStatus({
     required this.version,
@@ -68,7 +82,10 @@ class CoreStatus {
     required this.trackCount,
     required this.state,
     required this.queueLen,
+    this.index,
     required this.positionMs,
+    required this.shuffle,
+    required this.repeat,
   });
 
   @override
@@ -79,7 +96,10 @@ class CoreStatus {
       trackCount.hashCode ^
       state.hashCode ^
       queueLen.hashCode ^
-      positionMs.hashCode;
+      index.hashCode ^
+      positionMs.hashCode ^
+      shuffle.hashCode ^
+      repeat.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -92,5 +112,8 @@ class CoreStatus {
           trackCount == other.trackCount &&
           state == other.state &&
           queueLen == other.queueLen &&
-          positionMs == other.positionMs;
+          index == other.index &&
+          positionMs == other.positionMs &&
+          shuffle == other.shuffle &&
+          repeat == other.repeat;
 }
