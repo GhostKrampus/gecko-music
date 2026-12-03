@@ -120,6 +120,7 @@ class _StoreScreenState extends State<StoreScreen> {
     return ListTile(
       leading: Icon(switch (e.kind) {
         'Players' => Icons.graphic_eq,
+        'Screens' => Icons.palette_outlined,
         'Library' => Icons.library_music_outlined,
         'Sources' => Icons.cloud_outlined,
         'Lyrics' => Icons.lyrics_outlined,

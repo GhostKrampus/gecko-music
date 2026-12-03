@@ -9,6 +9,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'data.dart';
 import 'expr.dart';
 import 'live.dart';
 import 'model.dart';
@@ -57,9 +58,35 @@ class PScope {
   final bool dev;
   final Map<String, String> fonts;
 
-  PScope({required this.live, required this.player, required this.files, required this.palette, this.dev = false, this.fonts = const {}});
+  /// Rows for `list` blocks (screens only).
+  final ScreenData? data;
 
-  Lookup get look => live.lookup;
+  /// Text typed in `field` blocks, by their `bind` name (screens only).
+  final void Function(String name, String value)? onInput;
+  final Lookup? _look;
+
+  PScope({
+    required this.live,
+    required this.player,
+    required this.files,
+    required this.palette,
+    this.dev = false,
+    this.fonts = const {},
+    this.data,
+    this.onInput,
+    Lookup? look,
+    // A named parameter can't be private, so it can't initialise `_look` itself.
+    // ignore: prefer_initializing_formals
+  }) : _look = look;
+
+  /// The same scope with another lookup (a list row's `item.*` in front).
+  PScope withLook(Lookup look) =>
+      PScope(live: live, player: player, files: files, palette: palette, dev: dev, fonts: fonts, data: data, onInput: onInput, look: look);
+
+  Lookup get look => _look ?? live.lookup;
+
+  /// Run a tap action, with `{name}` templates filled from this scope.
+  Future<bool> run(String action) => live.run(fillTemplate(action, look));
   Map<String, Object?> get keyframes => player.keyframes;
 
   Color? token(String name) => _token(name, 0);
@@ -269,7 +296,7 @@ Widget _placed(PNode c, PScope s, PAxis axis, bool bounded) {
   return child;
 }
 
-bool _shrinks(PNode c) => const {'text', 'title', 'artist', 'album', 'quality', 'column', 'progress', 'spectrum', 'queue', 'box'}.contains(c.type);
+bool _shrinks(PNode c) => const {'text', 'title', 'artist', 'album', 'quality', 'column', 'progress', 'spectrum', 'queue', 'box', 'field'}.contains(c.type);
 
 class _Block extends StatelessWidget {
   final PNode n;
@@ -305,6 +332,8 @@ class _Block extends StatelessWidget {
       'queue' => _queue(context),
       'shader' => _shader(context),
       'blur' => _blur(context),
+      'list' => ListBlock(n: n, s: s, axis: axis),
+      'field' => _FieldBlock(n: n, s: s, style: _style(context, 16, FontWeight.w500, s.ink())),
       _ => const SizedBox.shrink(),
     };
     w = _decorate(context, w);
@@ -314,8 +343,8 @@ class _Block extends StatelessWidget {
     if ((tap != null || long != null) && n.type != 'button') {
       w = GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: tap == null ? null : () => s.live.run(tap),
-        onLongPress: long == null ? null : () => s.live.run(long),
+        onTap: tap == null ? null : () => s.run(tap),
+        onLongPress: long == null ? null : () => s.run(long),
         child: w,
       );
     }
@@ -363,7 +392,8 @@ class _Block extends StatelessWidget {
 
   /// background / gradient / cover-art / picture, border, shadow, glass, padding.
   Widget _decorate(BuildContext context, Widget w) {
-    final padding = insetsOf(n['padding']);
+    // A button's padding sits inside its own background (see _button).
+    final padding = n.type == 'button' ? null : insetsOf(n['padding']);
     final glassV = n['glass'];
     // Buttons paint their own background (with the tap ripple), unless glass.
     final bg = n.type == 'button' && (glassV == null || glassV == false) ? null : n['background'];
@@ -483,6 +513,10 @@ class _Block extends StatelessWidget {
   }
 
   PSong? _songFor(Object? which) {
+    if (which == 'item' || which == 'page') {
+      final art = s.data?.artworkPath(s.look('$which.artwork'));
+      return PSong(id: '', title: '', artwork: art);
+    }
     final snap = s.live.snap;
     return switch (which) {
       'next' => snap.upcoming.firstOrNull,
@@ -570,7 +604,10 @@ class _Block extends StatelessWidget {
       letterSpacing: n.num('spacing', -10, 40),
       height: n.num('lineHeight', 0.5, 4),
       fontStyle: n.flag('italic') ? FontStyle.italic : FontStyle.normal,
-      fontFamily: s.font(n.str('font')),
+      // Without a font of its own, text uses the package's `body` font.
+      fontFamily: s.font(n.str('font') ?? (s.fonts.containsKey('body') ? 'body' : null)),
+      // Package fonts are often variable fonts: pick the weight on the axis.
+      fontVariations: (s.font(n.str('font') ?? 'body') ?? '').startsWith('gko-') ? [ui.FontVariation.weight(_weight(n['weight'], weight).value.toDouble())] : null,
       fontFeatures: n.flag('tabular') ? const [ui.FontFeature.tabularFigures()] : null,
       shadows: sh == null || sh == false
           ? null
@@ -843,6 +880,8 @@ class _Block extends StatelessWidget {
         ]);
       }
     }
+    final inner = insetsOf(n['padding']);
+    if (inner != null) content = Padding(padding: inner, child: content);
     final hasBox = n.children.isNotEmpty || n.has('text') || n.has('width') || n.has('height');
     final w = sizeOf(n['width'], context), h = sizeOf(n['height'], context);
     final circle = !n.has('corner');
@@ -855,8 +894,8 @@ class _Block extends StatelessWidget {
         type: MaterialType.transparency,
         child: InkWell(
           customBorder: RoundedRectangleBorder(borderRadius: radius ?? BorderRadius.zero),
-          onTap: action == null ? null : () => s.live.run(action),
-          onLongPress: n.has('longPress') ? () => s.live.run(n.str('longPress')!) : null,
+          onTap: action == null ? null : () => s.run(action),
+          onLongPress: n.has('longPress') ? () => s.run(n.str('longPress')!) : null,
           child: Ink(
             decoration: BoxDecoration(color: n.has('background') && !n.has('glass') ? bg : null, borderRadius: radius),
             child: SizedBox(
@@ -1084,6 +1123,21 @@ IconData? iconNamed(String? name) => switch (name) {
       'music' => Icons.music_note_rounded,
       'radio' => Icons.radio_rounded,
       'vinyl' => Icons.album_outlined,
+      'home' => Icons.home_rounded,
+      'library' => Icons.library_music_rounded,
+      'grid' => Icons.grid_view_rounded,
+      'list' => Icons.view_list_rounded,
+      'folder' => Icons.folder_outlined,
+      'store' => Icons.storefront_rounded,
+      'refresh' => Icons.refresh_rounded,
+      'chevron' => Icons.chevron_right_rounded,
+      'person' => Icons.person_outline_rounded,
+      'palette' => Icons.palette_outlined,
+      'history' => Icons.history_rounded,
+      'add' => Icons.add_rounded,
+      'car' => Icons.directions_car_outlined,
+      'code' => Icons.code_rounded,
+      'info' => Icons.info_outline_rounded,
       _ => null,
     };
 
@@ -1573,4 +1627,248 @@ class _SpectrumPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SpectrumPainter old) => true;
+}
+
+// ---------------------------------------------------------------- screens
+
+/// `list`: rows from a data source, each drawn from the `item` template
+/// with the row's fields as `item.<field>` (and `index`). Lazy when it has
+/// room to scroll: only the rows on screen are built, and pages load as
+/// they come into view. `direction: "row"` scrolls sideways (a shelf);
+/// `columns` or `itemWidth` make a grid.
+class ListBlock extends StatefulWidget {
+  final PNode n;
+  final PScope s;
+  final PAxis axis;
+  const ListBlock({super.key, required this.n, required this.s, required this.axis});
+
+  @override
+  State<ListBlock> createState() => _ListBlockState();
+}
+
+class _ListBlockState extends State<ListBlock> {
+  static const _page = 100;
+  final Map<int, Map<String, Object?>> _rows = {};
+  final Set<int> _loading = {};
+  int? _total;
+  String _source = '';
+  int _gen = 0;
+  ScreenData? _data;
+
+  PNode get n => widget.n;
+  PScope get s => widget.s;
+
+  int get _limit => n.num('limit', 1, 100000)?.round() ?? 100000;
+
+  @override
+  void initState() {
+    super.initState();
+    _source = _sourceNow();
+    _attach();
+    _reset();
+  }
+
+  String _sourceNow() => fillTemplate(n.str('source') ?? '', s.look).trim();
+
+  void _attach() {
+    _data?.changes.removeListener(_onChanged);
+    _data = s.data;
+    _data?.changes.addListener(_onChanged);
+  }
+
+  @override
+  void didUpdateWidget(ListBlock old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.s.data, s.data)) _attach();
+    final src = _sourceNow();
+    if (src != _source) {
+      _source = src;
+      _reset();
+    }
+  }
+
+  void _onChanged() => _reset(keep: true);
+
+  /// Start over. [keep]: leave the old rows up until the new ones arrive,
+  /// so a library update doesn't flash.
+  void _reset({bool keep = false}) {
+    _gen++;
+    _loading.clear();
+    if (!keep) {
+      _rows.clear();
+      _total = null;
+    }
+    _load(0, replace: keep);
+  }
+
+  Future<void> _load(int page, {bool replace = false}) async {
+    final data = s.data;
+    if (data == null || _source.isEmpty || !_loading.add(page)) return;
+    final gen = _gen;
+    try {
+      final p = await data.load(_source, page * _page, _page);
+      if (!mounted || gen != _gen) return;
+      setState(() {
+        if (replace) _rows.clear();
+        for (final (i, row) in p.items.indexed) {
+          _rows[page * _page + i] = row;
+        }
+        _total = p.total;
+      });
+    } on Object {
+      if (mounted && gen == _gen) setState(() => _total ??= 0);
+    } finally {
+      if (gen == _gen) _loading.remove(page);
+    }
+  }
+
+  @override
+  void dispose() {
+    _data?.changes.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  Lookup _rowLook(Map<String, Object?> row, int i) => (name) {
+        if (name.startsWith('item.')) return row[name.substring(5)];
+        if (name == 'index') return i;
+        if (name == 'number') return i + 1;
+        if (name == 'first') return i == 0;
+        return s.look(name);
+      };
+
+  Widget _part(String key, Lookup look, PAxis axis) {
+    final raw = n[key];
+    if (raw is! Map) return const SizedBox.shrink();
+    try {
+      final node = s.player.buildPart(raw.cast<String, Object?>(), look, '${n.where}.$key');
+      return buildBlock(node, s.withLook(look), axis, bounded: false);
+    } on PlayerError catch (e) {
+      return s.dev ? Text('$e', style: const TextStyle(color: Color(0xFFFFB4AB), fontSize: 11)) : const SizedBox.shrink();
+    }
+  }
+
+  Widget _row(int i, PAxis axis) {
+    final row = _rows[i];
+    if (row == null) {
+      _load(i ~/ _page);
+      return SizedBox(height: n.num('itemHeight', 0, 1000) ?? 56);
+    }
+    return _part('item', _rowLook(row, i), axis);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final horizontal = n.str('direction') == 'row';
+    final count = math.min(_total ?? 0, _limit);
+    final gap = n.num('gap', 0, 200) ?? 0;
+    final pad = insetsOf(n['padding']) ?? EdgeInsets.zero;
+    final columns = n.num('columns', 1, 12)?.round();
+    final itemWidth = n.num('itemWidth', 40, 1000);
+    final grid = !horizontal && (columns != null && columns > 1 || itemWidth != null);
+    final aspect = n.num('itemAspect', 0.1, 10) ?? 0.75;
+    final header = n['header'] is Map ? _part('header', s.look, PAxis.column) : null;
+    final empty = _total == 0 && n['empty'] is Map ? _part('empty', s.look, PAxis.column) : null;
+    final scroll = n.flag('scroll', true);
+    final axis = horizontal ? PAxis.row : PAxis.column;
+
+    return LayoutBuilder(builder: (context, c) {
+      final bounded = horizontal ? c.hasBoundedWidth : c.hasBoundedHeight;
+      // With no room to scroll in (inside a scroll or an unsized column),
+      // every row is laid out: keep those lists short with `limit`.
+      final lazy = scroll && bounded;
+      final itemGrid = grid
+          ? (columns != null && itemWidth == null
+              ? SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: columns, mainAxisSpacing: gap, crossAxisSpacing: gap, childAspectRatio: aspect)
+              : SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: itemWidth ?? 180, mainAxisSpacing: gap, crossAxisSpacing: gap, childAspectRatio: aspect))
+          : null;
+      final Widget body;
+      if (itemGrid != null) {
+        body = SliverGrid(delegate: SliverChildBuilderDelegate((_, i) => _row(i, PAxis.stack), childCount: count), gridDelegate: itemGrid);
+      } else {
+        body = SliverList(
+          delegate: SliverChildBuilderDelegate((_, i) {
+            final w = _row(i, axis);
+            if (gap <= 0 || i == count - 1) return w;
+            return Padding(padding: horizontal ? EdgeInsets.only(right: gap) : EdgeInsets.only(bottom: gap), child: w);
+          }, childCount: count),
+        );
+      }
+      final view = CustomScrollView(
+        scrollDirection: horizontal ? Axis.horizontal : Axis.vertical,
+        shrinkWrap: !lazy,
+        physics: lazy ? null : const NeverScrollableScrollPhysics(),
+        slivers: [
+          if (header != null) SliverToBoxAdapter(child: header),
+          SliverPadding(padding: pad, sliver: body),
+          if (empty != null) SliverToBoxAdapter(child: empty),
+        ],
+      );
+      if (horizontal && !c.hasBoundedHeight) {
+        // A shelf needs a height: its own, or a row's.
+        return SizedBox(height: n.num('height', 20, 2000) ?? 200, child: view);
+      }
+      return view;
+    });
+  }
+}
+
+/// `field`: a text box. What is typed goes to the screen under the
+/// `bind` name (read it back as that name, for example `{query}` in a
+/// list's `source`).
+class _FieldBlock extends StatefulWidget {
+  final PNode n;
+  final PScope s;
+  final TextStyle style;
+  const _FieldBlock({required this.n, required this.s, required this.style});
+
+  @override
+  State<_FieldBlock> createState() => _FieldBlockState();
+}
+
+class _FieldBlockState extends State<_FieldBlock> {
+  late final TextEditingController _text = TextEditingController(text: widget.s.look(widget.n.str('bind') ?? 'query')?.toString() ?? '');
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = widget.n, s = widget.s;
+    final hintColor = s.color(n['hintColor']) ?? s.token('inkFaint');
+    final icon = n.str('icon');
+    return TextField(
+      controller: _text,
+      autofocus: n.flag('autofocus'),
+      style: widget.style,
+      cursorColor: s.token('accent'),
+      textInputAction: TextInputAction.search,
+      onChanged: (v) => s.onInput?.call(n.str('bind') ?? 'query', v),
+      decoration: InputDecoration(
+        isDense: true,
+        border: InputBorder.none,
+        hintText: n.str('hint') ?? n.str('placeholder'),
+        hintStyle: widget.style.copyWith(color: hintColor),
+        prefixIcon: icon == null ? null : Icon(_fieldIcon(icon), color: hintColor, size: (widget.style.fontSize ?? 16) + 4),
+        suffixIcon: _text.text.isEmpty
+            ? null
+            : IconButton(
+                icon: Icon(Icons.close_rounded, color: hintColor),
+                onPressed: () {
+                  _text.clear();
+                  s.onInput?.call(n.str('bind') ?? 'query', '');
+                  setState(() {});
+                },
+              ),
+      ),
+    );
+  }
+
+  static IconData _fieldIcon(String name) => switch (name) {
+        'search' => Icons.search_rounded,
+        'filter' => Icons.filter_list_rounded,
+        _ => Icons.edit_outlined,
+      };
 }

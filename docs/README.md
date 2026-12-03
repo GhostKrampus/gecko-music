@@ -2,6 +2,8 @@
 
 - [players.md](players.md): the player format (`gecko.player/1`), for making
   your own Now Playing screens as `.gko` packages.
+- [screens.md](screens.md): the screens format (`gecko.screens/1`) and
+  looks, for replacing every main screen with your own package.
 - [system.md](system.md): the notification, lockscreen, Bluetooth buttons,
   resuming and Android Auto.
 - [packages.md](packages.md): `.gko` files, signing, the Store and where

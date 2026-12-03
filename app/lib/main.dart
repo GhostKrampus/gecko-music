@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'library_screen.dart';
 import 'player/screen.dart';
+import 'screens/home.dart';
 import 'shell/android_auto_card.dart';
 import 'store/store_screen.dart';
 import 'src/rust/api/core.dart' as core;
@@ -41,7 +42,7 @@ class GeckoDebugApp extends StatelessWidget {
           brightness: Brightness.dark,
         ),
       ),
-      home: const DebugPlayerScreen(),
+      home: GeckoHome(debug: (_) => const DebugPlayerScreen()),
     );
   }
 }

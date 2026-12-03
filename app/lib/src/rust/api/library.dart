@@ -53,6 +53,47 @@ Future<void> libraryPlay({required String nodeId, required int start}) =>
 Future<NowPlaying> libraryNowPlaying({required int ahead}) =>
     GeckoCore.instance.api.crateApiLibraryLibraryNowPlaying(ahead: ahead);
 
+/// Play a node shuffled, from a random track ("Shuffle all").
+Future<void> libraryShuffle({required String nodeId}) =>
+    GeckoCore.instance.api.crateApiLibraryLibraryShuffle(nodeId: nodeId);
+
+Future<QueueInfo> libraryQueue() =>
+    GeckoCore.instance.api.crateApiLibraryLibraryQueue();
+
+Future<LibraryCounts> libraryCounts() =>
+    GeckoCore.instance.api.crateApiLibraryLibraryCounts();
+
+/// How big the library is, for headers and stats.
+class LibraryCounts {
+  final BigInt tracks;
+  final BigInt albums;
+  final BigInt artists;
+
+  /// Tracks above CD quality (more than 16-bit or 48 kHz, or DSD).
+  final BigInt hires;
+
+  const LibraryCounts({
+    required this.tracks,
+    required this.albums,
+    required this.artists,
+    required this.hires,
+  });
+
+  @override
+  int get hashCode =>
+      tracks.hashCode ^ albums.hashCode ^ artists.hashCode ^ hires.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LibraryCounts &&
+          runtimeType == other.runtimeType &&
+          tracks == other.tracks &&
+          albums == other.albums &&
+          artists == other.artists &&
+          hires == other.hires;
+}
+
 class LibraryNode {
   final String id;
   final String title;
@@ -143,6 +184,25 @@ class NowPlaying {
           current == other.current &&
           previous == other.previous &&
           upcoming == other.upcoming;
+}
+
+/// The whole queue in play order and the playing entry's place in it.
+class QueueInfo {
+  final List<SongInfo> songs;
+  final int? index;
+
+  const QueueInfo({required this.songs, this.index});
+
+  @override
+  int get hashCode => songs.hashCode ^ index.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is QueueInfo &&
+          runtimeType == other.runtimeType &&
+          songs == other.songs &&
+          index == other.index;
 }
 
 class ScanSummary {

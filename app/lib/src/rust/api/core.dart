@@ -86,6 +86,10 @@ Future<void> setShuffle({required bool enabled}) =>
 Future<void> setRepeat({required String mode}) =>
     GeckoCore.instance.api.crateApiCoreSetRepeat(mode: mode);
 
+/// Jump to an entry of the queue (play order).
+Future<void> playIndex({required int index}) =>
+    GeckoCore.instance.api.crateApiCorePlayIndex(index: index);
+
 /// Live levels of what is audible, linear 0..1 full scale. Zero while
 /// paused and for DSD sent as DoP.
 class AudioLevels {

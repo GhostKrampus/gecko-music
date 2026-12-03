@@ -1,0 +1,11 @@
+{
+  "gko": 1,
+  "id": "app.gecko.screens",
+  "name": "Gecko Screens",
+  "version": "1.0.0",
+  "api": "gko:host@0.1",
+  "description": "Gecko's main screens: Home, Library, albums, artists, search, the queue and settings, with the mini player.",
+  "capabilities": ["ui.screens"],
+  "screens": "screens.json",
+  "author": "Gecko"
+}
