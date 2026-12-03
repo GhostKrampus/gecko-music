@@ -178,6 +178,9 @@ fn is_audio(set: Node, rep: Node) -> bool {
 }
 
 /// Parse a manifest fetched from `url`.
+///
+/// # Errors
+/// If the MPD isn't valid XML or has no playable audio representation.
 pub fn parse(text: &str, url: &str) -> io::Result<Plan> {
     let doc = Document::parse(text).map_err(|e| bad(format!("manifest is not valid XML: {e}")))?;
     let mpd = doc.root_element();
@@ -359,6 +362,9 @@ fn range(s: &str) -> Option<(u64, u64)> {
 }
 
 /// Fetch and parse `url`. Live manifests with a timeline refresh.
+///
+/// # Errors
+/// If the MPD can't be fetched or parsed.
 pub fn plan(url: &str, headers: &[(String, String)]) -> io::Result<Plan> {
     let text = String::from_utf8(fetch(&agent(), url, headers, None)?)
         .map_err(|_| bad("manifest is not text"))?;

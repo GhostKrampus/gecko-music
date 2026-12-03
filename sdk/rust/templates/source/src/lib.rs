@@ -59,6 +59,10 @@ fn fetch_page(api: &Client, page: u64) -> CallResult<(Vec<Track>, Option<u64>)> 
     Ok((tracks, next))
 }
 
+/// Every call into the package lands here.
+///
+/// # Errors
+/// Unknown methods, bad input and failed requests.
 pub fn handle(method: &str, input: &Value) -> CallResult {
     match method {
         "test" => {

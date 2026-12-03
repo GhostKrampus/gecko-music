@@ -10,6 +10,10 @@ use gko_sdk::{from_input, gko_package, json, opt_str, CallError, CallResult, Set
 pub const ID: &str = "com.example.scrobbler";
 const API: &str = "https://scrobbles.example.com/1";
 
+/// Every call into the package lands here.
+///
+/// # Errors
+/// Unknown methods, bad input and failed requests.
 pub fn handle(method: &str, input: &Value) -> CallResult {
     match method {
         "now_playing" | "scrobble" => {

@@ -1,5 +1,14 @@
 //! Kotlin API (UniFFI). The Kotlin shell uses this for headless starts
 //! (Android Auto, lockscreen, Media3 session) with no Flutter engine.
+//!
+//! # Errors
+//! Every fallible call fails with [`GeckoError::Failed`], whose reason is the
+//! readable message Kotlin shows or logs. Calls that need the core fail when
+//! it hasn't been started with [`shell_start_core`].
+#![allow(
+    clippy::missing_errors_doc,
+    reason = "one error convention for every export, documented above"
+)]
 
 use std::sync::Arc;
 

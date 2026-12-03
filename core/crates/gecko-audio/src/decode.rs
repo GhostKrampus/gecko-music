@@ -91,6 +91,10 @@ use crate::dsd::DsdDecoder;
 pub use crate::dsd::DsdOutput;
 
 impl Decoder {
+    /// Open `uri` ready to play from the start.
+    ///
+    /// # Errors
+    /// [`DecodeError`] if the source can't be opened or has no supported audio track.
     pub fn open(uri: &str) -> Result<Self, DecodeError> {
         Self::open_at(uri, 0).map(|(d, _)| d)
     }
@@ -138,6 +142,9 @@ impl Decoder {
 
     /// Append the next chunk of interleaved 32-bit words (see
     /// [`SampleKind`]) to `out`. Returns `Ok(false)` at the end of the stream.
+    ///
+    /// # Errors
+    /// [`DecodeError`] on a read or decode failure that can't be skipped.
     pub fn next_chunk(&mut self, out: &mut Vec<u32>) -> Result<bool, DecodeError> {
         match &mut self.0 {
             Inner::Sym(d) => d.next_chunk(out),
@@ -146,6 +153,9 @@ impl Decoder {
     }
 
     /// Seek to `ms`. Returns the position actually reached, in ms.
+    ///
+    /// # Errors
+    /// [`DecodeError`] if the stream can't seek there.
     pub fn seek(&mut self, ms: u64) -> Result<u64, DecodeError> {
         if let Some(seg) = &self.1 {
             let (d, at) = Self::open_at(&seg.uri.clone(), ms)?;

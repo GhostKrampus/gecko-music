@@ -16,4 +16,7 @@ gko-abi.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 roxmltree = "0.20"
+base64 = "0.22"
+getrandom = "0.2"
+sha2 = "0.10"
 ureq = { version = "2.12", default-features = false, features = ["tls", "json"], optional = true }

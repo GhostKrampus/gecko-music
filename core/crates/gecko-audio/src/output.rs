@@ -158,6 +158,9 @@ pub struct OutputInfo {
 
 pub trait Output: Send {
     /// Open a stream for `spec` in `format` and start calling `renderer`.
+    ///
+    /// # Errors
+    /// If the device refuses the format or can't be opened.
     fn open(
         &mut self,
         spec: StreamSpec,

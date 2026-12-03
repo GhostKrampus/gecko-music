@@ -51,6 +51,9 @@ pub struct AndroidCode {
 
 /// Verify the package in `package_dir` and install its dex files under
 /// `install_root/<id>/<version>/`.
+///
+/// # Errors
+/// If the package's code files can't be copied or made read-only.
 pub fn install_android_code(
     package_dir: &Path,
     install_root: &Path,

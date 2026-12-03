@@ -105,6 +105,10 @@ impl Lyrics {
         self.lines.iter().any(|l| !l.words.is_empty())
     }
 
+    /// The gkl/1 JSON a lyrics call returns.
+    ///
+    /// # Errors
+    /// If the lyrics can't be serialized.
     pub fn into_value(self) -> crate::CallResult {
         crate::to_value(self)
     }

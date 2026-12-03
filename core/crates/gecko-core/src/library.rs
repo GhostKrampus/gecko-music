@@ -140,6 +140,10 @@ pub enum LibraryError {
 }
 
 impl Library {
+    /// Open (or create) the library database at `path` and bring its schema up to date.
+    ///
+    /// # Errors
+    /// If the file can't be opened or a migration fails.
     pub fn open(path: &Path) -> rusqlite::Result<Self> {
         let conn = Connection::open(path)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
@@ -150,6 +154,10 @@ impl Library {
         Ok(lib)
     }
 
+    /// A library that lives in memory only (tests and tools).
+    ///
+    /// # Errors
+    /// If the schema can't be created.
     pub fn open_in_memory() -> rusqlite::Result<Self> {
         let conn = Connection::open_in_memory()?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
@@ -227,6 +235,10 @@ impl Library {
         Ok(())
     }
 
+    /// The schema version stored in the database.
+    ///
+    /// # Errors
+    /// If the database can't be read.
     pub fn schema_version(&self) -> rusqlite::Result<u32> {
         let v: String =
             self.conn
@@ -236,15 +248,26 @@ impl Library {
         Ok(v.parse().unwrap_or(0))
     }
 
+    /// How many tracks are present.
+    ///
+    /// # Errors
+    /// If the database can't be read.
     pub fn track_count(&self) -> rusqlite::Result<u64> {
         self.count("SELECT COUNT(*) FROM tracks")
     }
 
+    /// How many albums have present tracks.
+    ///
+    /// # Errors
+    /// If the database can't be read.
     pub fn album_count(&self) -> rusqlite::Result<u64> {
         self.count("SELECT COUNT(*) FROM albums")
     }
 
     /// Tracks above CD quality: more than 16-bit or 48 kHz, or DSD.
+    ///
+    /// # Errors
+    /// If the database can't be read.
     pub fn hires_count(&self) -> rusqlite::Result<u64> {
         self.conn.query_row(
             "SELECT COUNT(*) FROM tracks WHERE COALESCE(dsd_rate, 0) > 0
@@ -254,6 +277,10 @@ impl Library {
         )
     }
 
+    /// How many artists have present tracks.
+    ///
+    /// # Errors
+    /// If the database can't be read.
     pub fn artist_count(&self) -> rusqlite::Result<u64> {
         self.count("SELECT COUNT(*) FROM artists")
     }
@@ -265,6 +292,9 @@ impl Library {
     }
 
     /// Start a scan for `package`. Returns the generation to tag rows with.
+    ///
+    /// # Errors
+    /// If the scan can't be recorded.
     pub fn begin_scan(&self, package: &str) -> rusqlite::Result<i64> {
         let gen: i64 = self
             .conn
@@ -287,6 +317,9 @@ impl Library {
     /// a scanner can skip files that have not changed. Tracks without cover
     /// art are left out, so each scan looks for a cover again (one may have
     /// been added, or become readable).
+    ///
+    /// # Errors
+    /// If the database can't be read.
     pub fn known_files(
         &self,
         package: &str,
@@ -305,6 +338,9 @@ impl Library {
     }
 
     /// Mark tracks the scan found unchanged as still present.
+    ///
+    /// # Errors
+    /// If the rows can't be updated.
     pub fn touch(
         &mut self,
         package: &str,
@@ -324,6 +360,9 @@ impl Library {
     }
 
     /// Insert or update a batch of tracks in one transaction.
+    ///
+    /// # Errors
+    /// If the transaction fails; nothing from the batch is kept then.
     pub fn upsert_tracks(
         &mut self,
         package: &str,
@@ -444,6 +483,9 @@ impl Library {
 
     /// End a scan: remove `package`'s tracks it did not see, then empty
     /// albums and artists. Returns how many tracks were removed.
+    ///
+    /// # Errors
+    /// If the cleanup can't be written.
     pub fn finish_scan(&mut self, package: &str, gen: i64) -> rusqlite::Result<u64> {
         let tx = self.conn.transaction()?;
         let removed = tx.execute(
@@ -456,6 +498,9 @@ impl Library {
     }
 
     /// Remove every track of `package` (it was uninstalled).
+    ///
+    /// # Errors
+    /// If the rows can't be deleted.
     pub fn remove_package(&mut self, package: &str) -> rusqlite::Result<u64> {
         let tx = self.conn.transaction()?;
         let removed = tx.execute("DELETE FROM tracks WHERE source_package = ?1", [package])? as u64;
@@ -472,6 +517,9 @@ impl Library {
     }
 
     /// The tracks a playable node stands for, in play order.
+    ///
+    /// # Errors
+    /// [`LibraryError::NoNode`] for an unknown or unplayable node id, or a database error.
     pub fn tracks_for(&self, node_id: &str) -> Result<Vec<TrackRow>, LibraryError> {
         let (sql, arg): (String, Option<i64>) = match parse_node(node_id)? {
             Node::Album(id) => (
@@ -505,6 +553,9 @@ impl Library {
     }
 
     /// Browse one node: its own details and a page of its children.
+    ///
+    /// # Errors
+    /// [`LibraryError::NoNode`] for an unknown node id, or a database error.
     pub fn browse(
         &self,
         node_id: &str,
@@ -672,6 +723,9 @@ impl Library {
     }
 
     /// Titles, artists and albums matching `query` (case-insensitive).
+    ///
+    /// # Errors
+    /// If the database can't be read.
     pub fn search(&self, query: &str, limit: u64) -> Result<Vec<BrowseNode>, LibraryError> {
         let q = format!("%{}%", query.trim().replace('%', "\\%").replace('_', "\\_"));
         let limit = limit.clamp(1, 200) as i64;

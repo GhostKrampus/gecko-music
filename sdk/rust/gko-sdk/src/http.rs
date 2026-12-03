@@ -247,6 +247,9 @@ impl Request {
     }
 
     /// Send, and read the whole answer.
+    ///
+    /// # Errors
+    /// If the request can't be sent or times out. HTTP error statuses are not errors here; see [`status_error`].
     pub fn send(self) -> CallResult<Response> {
         let r = self.call()?;
         let status = r.status();
@@ -273,11 +276,17 @@ impl Request {
     }
 
     /// Send and read the answer as text.
+    ///
+    /// # Errors
+    /// send`], plus [`status_error`] for 4xx and 5xx answers.
     pub fn text(self) -> CallResult<String> {
         Ok(self.send()?.text())
     }
 
     /// Send and stream the answer (big downloads).
+    ///
+    /// # Errors
+    /// As [`Request::send`], plus [`status_error`] for 4xx and 5xx answers.
     pub fn reader(self) -> CallResult<Box<dyn Read + Send + Sync>> {
         Ok(self.call()?.into_reader())
     }

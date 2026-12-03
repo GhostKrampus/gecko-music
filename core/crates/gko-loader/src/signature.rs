@@ -33,6 +33,9 @@ pub enum SignatureError {
 }
 
 /// Hash every file under `dir` (except `SIGNATURE`) into the manifest text.
+///
+/// # Errors
+/// If a file can't be read or a path isn't UTF-8.
 pub fn manifest(dir: &Path) -> Result<String, SignatureError> {
     let mut files = BTreeMap::new();
     collect(dir, dir, &mut files)?;
@@ -76,6 +79,9 @@ fn collect(
 }
 
 /// Sign `dir` in place, writing `dir/SIGNATURE`.
+///
+/// # Errors
+/// If the manifest can't be built or `SIGNATURE` can't be written.
 pub fn sign_dir(dir: &Path, key: &SigningKey) -> Result<(), SignatureError> {
     let manifest = manifest(dir)?;
     let sig = key.sign(manifest.as_bytes());
@@ -90,6 +96,9 @@ pub fn sign_dir(dir: &Path, key: &SigningKey) -> Result<(), SignatureError> {
 
 /// Verify `dir/SIGNATURE` against the contents and a set of trusted keys.
 /// Returns the key that signed it.
+///
+/// # Errors
+/// [`SignatureError`] if the signature is missing, malformed, untrusted or doesn't match.
 pub fn verify_dir(dir: &Path, trusted: &[VerifyingKey]) -> Result<VerifyingKey, SignatureError> {
     let text = match std::fs::read_to_string(dir.join(SIGNATURE_FILE)) {
         Ok(t) => t,

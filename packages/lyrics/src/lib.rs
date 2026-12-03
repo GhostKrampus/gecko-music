@@ -154,6 +154,10 @@ fn lrclib(input: &Value) -> CallResult<Option<Lyrics>> {
     Ok(pick.and_then(from_lrclib))
 }
 
+/// Every call into the package lands here.
+///
+/// # Errors
+/// Unknown methods and bad input. Missing lyrics are an empty answer, not an error.
 pub fn handle(method: &str, input: &Value) -> CallResult {
     match method {
         "lyrics" => {

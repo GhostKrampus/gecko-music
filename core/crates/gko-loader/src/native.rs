@@ -135,6 +135,9 @@ pub(crate) fn safe_relative(rel: &str) -> bool {
 impl NativePackage {
     /// Verify, install and load the package found in `package_dir` (an
     /// unpacked .gko). The library is copied to `install_root/<id>/<version>/`.
+    ///
+    /// # Errors
+    /// [`LoadError`] if the signature check fails, there is no library for this device, the package is disabled after crashes, or it refuses the ABI.
     pub fn load(
         package_dir: &Path,
         install_root: &Path,
@@ -222,6 +225,9 @@ impl NativePackage {
     }
 
     /// Call a method with JSON input; returns the JSON output.
+    ///
+    /// # Errors
+    /// [`CallError`] for the package's own error statuses, bad JSON, or a crash marker that can't be written.
     pub fn call(
         &self,
         method: &str,

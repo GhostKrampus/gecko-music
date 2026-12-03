@@ -50,6 +50,10 @@ pub struct PackageInfo {
 }
 
 impl PackageInfo {
+    /// Read the package's `gko.json`.
+    ///
+    /// # Errors
+    /// [`ArchiveError::Manifest`] if `gko.json` is missing or invalid.
     pub fn read(dir: &Path) -> Result<PackageInfo, ArchiveError> {
         let text = std::fs::read_to_string(dir.join("gko.json"))
             .map_err(|e| ArchiveError::Manifest(format!("missing or unreadable: {e}")))?;
@@ -76,6 +80,9 @@ pub fn valid_id(id: &str) -> bool {
 }
 
 /// Zip the signed folder `dir` into `out`.
+///
+/// # Errors
+/// [`ArchiveError::Unsigned`] for an unsigned directory, or IO and zip errors.
 pub fn pack(dir: &Path, out: &Path) -> Result<PackageInfo, ArchiveError> {
     if !dir.join(SIGNATURE_FILE).is_file() {
         return Err(ArchiveError::Unsigned(dir.to_path_buf()));
@@ -139,6 +146,9 @@ fn safe_path(name: &str) -> Result<PathBuf, ArchiveError> {
 }
 
 /// Unpack `archive` into the empty folder `dest` (no signature check).
+///
+/// # Errors
+/// [`ArchiveError::UnsafePath`] or [`ArchiveError::TooLarge`] for hostile archives, or IO and zip errors.
 pub fn unpack(archive: &Path, dest: &Path) -> Result<(), ArchiveError> {
     let mut zip = zip::ZipArchive::new(std::fs::File::open(archive)?)?;
     if zip.len() > MAX_FILES {
@@ -195,6 +205,9 @@ pub struct Installed {
 
 /// Verify and install `archive` into `store/<id>`. A package already there
 /// is replaced only after the new one checks out.
+///
+/// # Errors
+/// If the archive won't unpack, isn't signed by a trusted key, or its manifest is invalid.
 pub fn install(
     archive: &Path,
     store: &Path,
@@ -257,6 +270,9 @@ pub fn list(store: &Path, trusted: &[VerifyingKey]) -> Vec<Installed> {
 }
 
 /// Remove `store/<id>`.
+///
+/// # Errors
+/// If the package directory can't be deleted.
 pub fn remove(store: &Path, id: &str) -> Result<(), ArchiveError> {
     if !valid_id(id) {
         return Err(ArchiveError::Manifest(format!("bad id {id:?}")));

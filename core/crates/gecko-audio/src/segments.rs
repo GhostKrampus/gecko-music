@@ -110,6 +110,9 @@ impl SegmentSource {
     /// Start fetching `plan` from the part holding `start_ms`. Returns the
     /// source and the start of that part, in ms. A live stream starts near
     /// its live edge instead.
+    ///
+    /// # Errors
+    /// If the first segment can't be fetched.
     pub fn start(
         plan: Plan,
         headers: Vec<(String, String)>,

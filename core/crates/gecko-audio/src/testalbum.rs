@@ -7,6 +7,9 @@ use std::path::{Path, PathBuf};
 
 /// Write a 16-bit PCM WAV of a sine whose phase continues from
 /// `start_frame`, so consecutive files join without a discontinuity.
+///
+/// # Errors
+/// If the file can't be written.
 pub fn write_sine_wav(
     path: &Path,
     rate: u32,
@@ -19,6 +22,9 @@ pub fn write_sine_wav(
 }
 
 /// [`write_sine_wav`] with 16-, 24- or 32-bit integer samples.
+///
+/// # Errors
+/// If the file can't be written.
 pub fn write_sine_wav_bits(
     path: &Path,
     rate: u32,
@@ -59,6 +65,9 @@ pub fn write_sine_wav_bits(
 
 /// Write the test album into `dir` and return the file paths in order.
 /// Three tracks of `seconds` each at 44.1 kHz stereo.
+///
+/// # Errors
+/// If a file can't be written.
 pub fn write_test_album(dir: &Path, seconds: u32) -> io::Result<Vec<PathBuf>> {
     std::fs::create_dir_all(dir)?;
     let rate = 44_100;
@@ -74,12 +83,18 @@ pub fn write_test_album(dir: &Path, seconds: u32) -> io::Result<Vec<PathBuf>> {
 
 /// A 10 s, 24-bit 96 kHz tone for checking that a DAC switches to the
 /// file's rate and depth.
+///
+/// # Errors
+/// If the file can't be written.
 pub fn write_hires_tone(dir: &Path) -> io::Result<PathBuf> {
     write_tone(dir, 96_000, 24, 10)
 }
 
 /// A 1 kHz stereo tone of `seconds` at `rate` and `bits` (16, 24 or 32),
 /// named after its format, for checking what a DAC switches to.
+///
+/// # Errors
+/// If the file can't be written.
 pub fn write_tone(dir: &Path, rate: u32, bits: u16, seconds: u32) -> io::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
     let path = dir.join(format!("tone-{}k-{bits}bit.wav", rate / 1000));

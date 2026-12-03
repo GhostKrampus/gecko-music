@@ -79,6 +79,10 @@ pub struct DsdDecoder {
 }
 
 impl DsdDecoder {
+    /// Read a DSF or DFF header from `src`.
+    ///
+    /// # Errors
+    /// [`DecodeError`] if the file isn't a valid DSF or DFF.
     pub fn open(mut src: Box<dyn MediaSource>) -> Result<Self, DecodeError> {
         let mut magic = [0u8; 4];
         src.read_exact(&mut magic).map_err(fmt_err)?;
@@ -215,6 +219,9 @@ impl DsdDecoder {
 
     /// Append the next chunk of interleaved words to `out` (Int `DoP` words or
     /// Float PCM, see [`Self::spec`]). Returns `Ok(false)` at the end.
+    ///
+    /// # Errors
+    /// [`DecodeError`] on a read failure.
     pub fn next_chunk(&mut self, out: &mut Vec<u32>) -> Result<bool, DecodeError> {
         loop {
             let n = self
@@ -257,6 +264,9 @@ impl DsdDecoder {
     }
 
     /// Seek to `ms`. Returns the position reached, in ms.
+    ///
+    /// # Errors
+    /// [`DecodeError`] if the source can't seek.
     pub fn seek(&mut self, ms: u64) -> Result<u64, DecodeError> {
         let byte_rate = u64::from(self.dsd_rate / 8);
         let mut target = (ms * byte_rate / 1000).min(self.total_bytes);
@@ -570,6 +580,9 @@ pub mod testfiles {
 
     /// Write a stereo DSF (LSB first, 4096-byte blocks) of `bytes` per
     /// channel; returns the MSB-first bytes written (same for both channels).
+    ///
+    /// # Errors
+    /// If the file can't be written.
     pub fn write_dsf(path: &Path, dsd_rate: u32, bytes: usize, freq: f64) -> io::Result<Vec<u8>> {
         let block = 4096usize;
         let msb = modulate(dsd_rate, bytes, freq, 0.5);
@@ -603,6 +616,9 @@ pub mod testfiles {
     }
 
     /// Write a stereo uncompressed DFF; returns the MSB-first bytes.
+    ///
+    /// # Errors
+    /// If the file can't be written.
     pub fn write_dff(path: &Path, dsd_rate: u32, bytes: usize, freq: f64) -> io::Result<Vec<u8>> {
         let msb = modulate(dsd_rate, bytes, freq, 0.5);
         let mut prop = Vec::new();
@@ -651,7 +667,9 @@ mod tests {
     const DSD64: u32 = 2_822_400;
 
     fn open(path: &std::path::Path) -> DsdDecoder {
-        let (src, _) = crate::source::open(path.to_str().unwrap()).unwrap();
+        let src = crate::source::open_at(path.to_str().unwrap(), 0)
+            .unwrap()
+            .source;
         DsdDecoder::open(src).unwrap()
     }
 

@@ -164,11 +164,17 @@ pub fn now_ms() -> u64 {
 pub type CallResult<T = Value> = Result<T, CallError>;
 
 /// Turn any serializable answer into the JSON a call returns.
+///
+/// # Errors
+/// If `v` can't be serialized.
 pub fn to_value<T: serde::Serialize>(v: T) -> CallResult {
     serde_json::to_value(v).map_err(|e| CallError::failed(e.to_string()))
 }
 
 /// Read a typed input (`#[derive(Deserialize)]`) from a call's JSON.
+///
+/// # Errors
+/// [`CallError::bad_input`] if `input` doesn't match `T`.
 pub fn from_input<T: serde::de::DeserializeOwned>(input: &Value) -> CallResult<T> {
     serde_json::from_value(input.clone()).map_err(|e| CallError::bad_input(e.to_string()))
 }
@@ -277,26 +283,8 @@ macro_rules! gko_package {
 /// Standard base64.
 #[must_use]
 pub fn http_base64(data: &[u8]) -> String {
-    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
-    for c in data.chunks(3) {
-        let n = (u32::from(c[0]) << 16)
-            | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
-            | u32::from(*c.get(2).unwrap_or(&0));
-        out.push(T[(n >> 18) as usize & 63] as char);
-        out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if c.len() > 1 {
-            T[(n >> 6) as usize & 63] as char
-        } else {
-            '='
-        });
-        out.push(if c.len() > 2 {
-            T[n as usize & 63] as char
-        } else {
-            '='
-        });
-    }
-    out
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(data)
 }
 
 /// Read an optional string field.
@@ -320,6 +308,9 @@ pub fn url_encode(s: &str) -> String {
 }
 
 /// Read a string field, or fail with a clear message.
+///
+/// # Errors
+/// [`CallError::bad_input`] if the field is missing or not a string.
 pub fn str_field<'a>(v: &'a Value, key: &str) -> Result<&'a str, CallError> {
     v.get(key)
         .and_then(Value::as_str)

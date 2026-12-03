@@ -83,6 +83,9 @@ impl Core {
     ///
     /// Whoever calls first wins; later callers (for example Flutter attaching
     /// after Android Auto started the core headless) get the same instance.
+    ///
+    /// # Errors
+    /// If the data directory or the library database can't be opened.
     pub fn start(config: CoreConfig) -> Result<Arc<Core>, CoreError> {
         if let Some(core) = CORE.get() {
             return Ok(core.clone());
@@ -112,17 +115,26 @@ impl Core {
     }
 
     /// The running core, if any.
+    ///
+    /// # Errors
+    /// [`CoreError::NotStarted`] before [`Core::start`].
     pub fn get() -> Result<Arc<Core>, CoreError> {
         CORE.get().cloned().ok_or(CoreError::NotStarted)
     }
 
     /// Open a core that is not the global one (tests, tools).
+    ///
+    /// # Errors
+    /// As [`Core::open_with_output`].
     pub fn open(config: CoreConfig) -> Result<Core, CoreError> {
         Self::open_with_output(config, gecko_audio::platform_output())
     }
 
     /// Like [`Core::open`] with a chosen audio output (tests use a fast
     /// null output).
+    ///
+    /// # Errors
+    /// If the data directory can't be created or the library database can't be opened or migrated.
     pub fn open_with_output(
         config: CoreConfig,
         output: Box<dyn gecko_audio::Output>,
@@ -149,6 +161,10 @@ impl Core {
         })
     }
 
+    /// A snapshot of the core for clients.
+    ///
+    /// # Errors
+    /// If the library database can't be read.
     pub fn status(&self) -> Result<CoreStatus, CoreError> {
         let library = self.library.lock();
         let player = self.player.lock();
@@ -174,6 +190,9 @@ impl Core {
     }
 
     /// Run a player command, then bring the audio engine in line with it.
+    ///
+    /// # Errors
+    /// Whatever `f` returns; the engine is brought in line either way.
     pub fn command<T>(
         &self,
         f: impl FnOnce(&mut Player) -> Result<T, PlayerError>,
@@ -191,6 +210,9 @@ impl Core {
     }
 
     /// The output device changed: reopen the stream where playback is.
+    ///
+    /// # Errors
+    /// As [`Player::seek`].
     pub fn reroute(&self) -> Result<(), PlayerError> {
         self.engine.reroute();
         self.command(|p| {
@@ -226,6 +248,9 @@ impl Core {
 
     /// Play a library node (an album, artist, track or "tracks") from its
     /// `start`-th track.
+    ///
+    /// # Errors
+    /// [`CoreError`] if the node doesn't exist or the library can't be read.
     pub fn play_node(&self, node_id: &str, start: usize) -> Result<(), CoreError> {
         let rows = self.library.lock().tracks_for(node_id)?;
         let queue: Vec<TrackRef> = rows
@@ -254,6 +279,9 @@ impl Core {
     }
 
     /// Save the queue now (tests, and before the process may die).
+    ///
+    /// # Errors
+    /// If the session file can't be written.
     pub fn save_session(&self) -> std::io::Result<()> {
         let saved = self.player.lock().saved();
         session::save(&self.config.data_dir, saved.as_ref())

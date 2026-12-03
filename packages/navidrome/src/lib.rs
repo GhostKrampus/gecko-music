@@ -55,6 +55,10 @@ pub struct Server {
 }
 
 impl Server {
+    /// The server from the package settings, with its URL normalised.
+    ///
+    /// # Errors
+    /// If the server URL or user name is missing.
     pub fn from_settings(input: &Value) -> CallResult<Server> {
         let s = Settings::of(input);
         let mut base = s.url("server", "server address")?;
@@ -127,6 +131,9 @@ impl Server {
     }
 
     /// Call the API; returns the `subsonic-response` object.
+    ///
+    /// # Errors
+    /// If the request fails or the server answers with a Subsonic error (wrong password is auth-required).
     pub fn get(&self, method: &str, params: &[(&str, String)]) -> CallResult<Value> {
         let v: Value = Client::new("")
             .get(&self.url(method, params))
@@ -377,6 +384,9 @@ fn track_id(input: &Value) -> CallResult<String> {
 }
 
 /// Handle one call. Public so tests can drive the package directly.
+///
+/// # Errors
+/// Unknown methods, bad input, and server errors.
 pub fn handle(method: &str, input: &Value) -> CallResult {
     match method {
         "test" => {

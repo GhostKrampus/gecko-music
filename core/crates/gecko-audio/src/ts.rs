@@ -36,6 +36,9 @@ impl TsDemux {
     }
 
     /// Feed a segment; returns the audio elementary stream it carried.
+    ///
+    /// # Errors
+    /// If the transport stream is malformed.
     pub fn push(&mut self, data: &[u8]) -> io::Result<Vec<u8>> {
         let mut out = Vec::with_capacity(data.len());
         let mut buf = std::mem::take(&mut self.carry);

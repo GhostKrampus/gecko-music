@@ -45,6 +45,9 @@ impl<'a> Settings<'a> {
 
     /// A string the package can't work without; `label` is what the person
     /// sees ("Enter your <label>").
+    ///
+    /// # Errors
+    /// [`CallError::bad_input`] naming `label` if the setting is empty.
     pub fn require(&self, key: &str, label: &str) -> CallResult<&'a str> {
         self.str(key).ok_or_else(|| {
             CallError::bad_input(format!("Enter your {label} in the package's settings"))
@@ -53,6 +56,9 @@ impl<'a> Settings<'a> {
 
     /// A secret (password, token). Missing secrets mean the person has to
     /// log in.
+    ///
+    /// # Errors
+    /// An auth-required error if the secret isn't set.
     pub fn secret(&self, key: &str) -> CallResult<&'a str> {
         self.str(key)
             .ok_or_else(|| CallError::auth_required("Log in to continue"))
@@ -79,6 +85,9 @@ impl<'a> Settings<'a> {
 
     /// A URL setting: trimmed, without a trailing slash, `https://` added
     /// when the person left the scheme out.
+    ///
+    /// # Errors
+    /// [`CallError::bad_input`] if the setting is empty or not an http(s) URL.
     pub fn url(&self, key: &str, label: &str) -> CallResult<String> {
         let mut u = self.require(key, label)?.trim_end_matches('/').to_string();
         if !u.contains("://") {

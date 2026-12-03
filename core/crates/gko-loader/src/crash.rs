@@ -40,6 +40,9 @@ impl Drop for ActiveCall<'_> {
 
 impl CrashGuard {
     /// Open the guard in `dir` and account for a crash left by the last run.
+    ///
+    /// # Errors
+    /// If the crash directory can't be created.
     pub fn open(dir: &Path) -> std::io::Result<Self> {
         std::fs::create_dir_all(dir)?;
         let guard = CrashGuard {
@@ -94,12 +97,18 @@ impl CrashGuard {
     }
 
     /// Mark `id` as running native code until the returned value is dropped.
+    ///
+    /// # Errors
+    /// If the call marker can't be written.
     pub fn enter(&self, id: &str) -> std::io::Result<ActiveCall<'_>> {
         std::fs::write(self.marker_path(), id)?;
         Ok(ActiveCall { guard: self })
     }
 
     /// A call finished normally: the crash streak resets.
+    ///
+    /// # Errors
+    /// If the crash record can't be written.
     pub fn record_success(&self, id: &str) -> std::io::Result<()> {
         let changed = self.state.lock().crashes.remove(id).is_some();
         if changed {
@@ -110,6 +119,9 @@ impl CrashGuard {
 
     /// Start a call that cannot hold an [`ActiveCall`] (for example one made
     /// from Kotlin across the FFI). Pair it with [`CrashGuard::end_call`].
+    ///
+    /// # Errors
+    /// If the call marker can't be written.
     pub fn begin_call(&self, id: &str) -> std::io::Result<()> {
         std::fs::write(self.marker_path(), id)
     }
@@ -117,6 +129,9 @@ impl CrashGuard {
     /// Finish a call started with [`CrashGuard::begin_call`]. `ok == false`
     /// means the package threw: it counts as a crash even though the process
     /// survived. Returns whether the package is now disabled.
+    ///
+    /// # Errors
+    /// If the crash record can't be written.
     pub fn end_call(&self, id: &str, ok: bool) -> std::io::Result<bool> {
         let _ = std::fs::remove_file(self.marker_path());
         if ok {
@@ -128,6 +143,9 @@ impl CrashGuard {
     }
 
     /// Count a crash the host caught (the process kept running).
+    ///
+    /// # Errors
+    /// If the crash record can't be written.
     pub fn record_crash(&self, id: &str) -> std::io::Result<()> {
         {
             let mut state = self.state.lock();
@@ -145,6 +163,9 @@ impl CrashGuard {
     }
 
     /// The user turned the package back on from safe mode.
+    ///
+    /// # Errors
+    /// If the crash record can't be removed.
     pub fn reenable(&self, id: &str) -> std::io::Result<()> {
         {
             let mut state = self.state.lock();

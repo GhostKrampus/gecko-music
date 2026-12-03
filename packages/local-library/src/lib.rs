@@ -496,6 +496,9 @@ fn log(lvl: u32, msg: &str) {
 
 /// Handle one call. Public so the host-side tests can drive the package
 /// without loading the library.
+///
+/// # Errors
+/// Unknown methods, bad input, or folders that can't be read.
 pub fn handle(method: &str, input: &Value) -> Result<Value, (i32, String)> {
     let bad = |m: &str| (status::BAD_INPUT, m.to_string());
     match method {

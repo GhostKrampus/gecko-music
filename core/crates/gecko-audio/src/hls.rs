@@ -126,6 +126,10 @@ pub struct Media {
     pub target_ms: u64,
 }
 
+/// Parse a media playlist; segment URLs are resolved against `base`.
+///
+/// # Errors
+/// If the playlist is malformed or uses a refused (DRM) key method.
 pub fn parse_media(text: &str, base: &str) -> io::Result<Media> {
     if !text.trim_start().starts_with("#EXTM3U") {
         return Err(io::Error::new(
@@ -219,6 +223,9 @@ fn get_text(url: &str, headers: &[(String, String)]) -> io::Result<String> {
 }
 
 /// Load `url` (master or media playlist) into a plan.
+///
+/// # Errors
+/// If a playlist can't be fetched or parsed.
 pub fn plan(url: &str, headers: &[(String, String)]) -> io::Result<Plan> {
     let mut url = url.to_string();
     let mut text = get_text(&url, headers)?;

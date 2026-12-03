@@ -104,6 +104,10 @@ impl Resolved {
         self.bits_per_sample = (bits > 0).then_some(bits);
         self
     }
+    /// The JSON a `resolve` call returns.
+    ///
+    /// # Errors
+    /// If the answer can't be serialized.
     pub fn into_value(self) -> CallResult {
         crate::to_value(self)
     }

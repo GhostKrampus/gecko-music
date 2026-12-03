@@ -263,6 +263,9 @@ impl Player {
 
     /// Replace the queue and start loading `start`. With shuffle on, `start`
     /// plays first and the rest is shuffled.
+    ///
+    /// # Errors
+    /// [`PlayerError::OutOfRange`] if `start` is not an index of a non-empty `tracks`.
     pub fn set_queue(&mut self, tracks: Vec<TrackRef>, start: usize) -> Result<(), PlayerError> {
         if tracks.is_empty() {
             return Err(PlayerError::EmptyQueue);
@@ -318,6 +321,9 @@ impl Player {
 
     /// Remove the entry at `index` (play order). Removing the current track
     /// moves on to the one after it, keeping the play/pause state.
+    ///
+    /// # Errors
+    /// [`PlayerError::OutOfRange`] if `index` is outside the queue.
     pub fn remove(&mut self, index: usize) -> Result<(), PlayerError> {
         if index >= self.queue.len() {
             return Err(PlayerError::OutOfRange(index));
@@ -354,6 +360,9 @@ impl Player {
     }
 
     /// Move an entry from `from` to `to` (both play order).
+    ///
+    /// # Errors
+    /// [`PlayerError::OutOfRange`] if `from` or `to` is outside the queue.
     pub fn move_entry(&mut self, from: usize, to: usize) -> Result<(), PlayerError> {
         let len = self.queue.len();
         if from >= len {
@@ -481,6 +490,9 @@ impl Player {
     }
 
     /// The decode pipeline reports that the current track is ready.
+    ///
+    /// # Errors
+    /// [`PlayerError::InvalidTransition`] unless a track is loading.
     pub fn on_ready(&mut self) -> Result<(), PlayerError> {
         match self.state {
             PlaybackState::Loading => {
@@ -494,6 +506,10 @@ impl Player {
         }
     }
 
+    /// Play, or resume when paused. From the end, start the queue again.
+    ///
+    /// # Errors
+    /// [`PlayerError::EmptyQueue`] if there is nothing to play.
     pub fn play(&mut self) -> Result<(), PlayerError> {
         match self.state {
             PlaybackState::Paused => {
@@ -514,6 +530,10 @@ impl Player {
         }
     }
 
+    /// Pause; a loading track stays paused once ready.
+    ///
+    /// # Errors
+    /// [`PlayerError::InvalidTransition`] when idle or ended.
     pub fn pause(&mut self) -> Result<(), PlayerError> {
         match self.state {
             PlaybackState::Playing | PlaybackState::Loading => {
@@ -528,6 +548,10 @@ impl Player {
         }
     }
 
+    /// Pause when playing, otherwise play.
+    ///
+    /// # Errors
+    /// As [`Player::play`] and [`Player::pause`].
     pub fn toggle(&mut self) -> Result<(), PlayerError> {
         if self.state == PlaybackState::Playing {
             self.pause()
@@ -536,6 +560,10 @@ impl Player {
         }
     }
 
+    /// Jump to `position_ms` in the current track (clamped to its length).
+    ///
+    /// # Errors
+    /// [`PlayerError::InvalidTransition`] when no track is current.
     pub fn seek(&mut self, position_ms: u64) -> Result<(), PlayerError> {
         let Some(current) = self.current() else {
             return Err(PlayerError::InvalidTransition {
@@ -610,6 +638,10 @@ impl Player {
         }
     }
 
+    /// Skip to the next entry, honouring shuffle and repeat; past the last one playback ends.
+    ///
+    /// # Errors
+    /// [`PlayerError::EmptyQueue`] when nothing is queued.
     pub fn next(&mut self) -> Result<(), PlayerError> {
         let Some(i) = self.index else {
             return Err(PlayerError::EmptyQueue);
@@ -625,6 +657,9 @@ impl Player {
     }
 
     /// Jump to the entry at `index` (play order) and play it.
+    ///
+    /// # Errors
+    /// [`PlayerError::OutOfRange`] if `index` is outside the queue.
     pub fn play_index(&mut self, index: usize) -> Result<(), PlayerError> {
         if index >= self.queue.len() {
             return Err(PlayerError::OutOfRange(index));
@@ -634,6 +669,10 @@ impl Player {
         Ok(())
     }
 
+    /// Go back one entry, or restart the track when more than 3 s in.
+    ///
+    /// # Errors
+    /// [`PlayerError::EmptyQueue`] when nothing is queued.
     pub fn previous(&mut self) -> Result<(), PlayerError> {
         let Some(i) = self.index else {
             return Err(PlayerError::EmptyQueue);

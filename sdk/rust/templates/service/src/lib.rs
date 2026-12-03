@@ -33,6 +33,10 @@ fn track(t: &Value) -> Option<Item> {
     Some(item)
 }
 
+/// Every call into the package lands here.
+///
+/// # Errors
+/// Unknown methods, bad input and failed requests.
 pub fn handle(method: &str, input: &Value) -> CallResult {
     match method {
         "login_start" => {

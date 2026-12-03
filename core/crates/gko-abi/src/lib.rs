@@ -37,6 +37,9 @@ impl GkoStr {
 
     /// # Safety
     /// `ptr` must point to `len` readable bytes for the returned lifetime.
+    ///
+    /// # Errors
+    /// If the bytes are not UTF-8.
     pub unsafe fn as_str<'a>(&self) -> Result<&'a str, std::str::Utf8Error> {
         if self.len == 0 {
             return Ok("");

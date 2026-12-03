@@ -86,15 +86,12 @@ pub struct Opened {
     pub start_ms: u64,
 }
 
-/// Open `uri` for decoding. Accepts `http://`, `https://`, `file://`,
-/// plain paths, and package URIs. Returns the source and a file-extension
-/// hint, if any.
-pub fn open(uri: &str) -> io::Result<(Box<dyn MediaSource>, Option<String>)> {
-    let o = open_at(uri, 0)?;
-    Ok((o.source, o.hint))
-}
-
-/// Open `uri`; segmented streams start at the segment holding `start_ms`.
+/// Open `uri` for decoding: `http://`, `https://`, `file://`, plain paths
+/// and package (`gko://`) URIs. Segmented streams start at the segment
+/// holding `start_ms`.
+///
+/// # Errors
+/// If the file or URL can't be opened, or a `gko://` URI can't be resolved.
 pub fn open_at(uri: &str, start_ms: u64) -> io::Result<Opened> {
     if is_http(uri) {
         return open_stream(&Stream::new(uri), start_ms);
@@ -147,6 +144,9 @@ fn local_path(uri: &str) -> Option<&str> {
 }
 
 /// Open an HTTP(S) stream of any kind.
+///
+/// # Errors
+/// If the stream or its playlist can't be fetched or parsed.
 pub fn open_stream(stream: &Stream, start_ms: u64) -> io::Result<Opened> {
     let kind = match stream.kind {
         StreamKind::Auto => match extension(&stream.url).as_deref() {
@@ -342,11 +342,18 @@ pub struct HttpSource {
 }
 
 impl HttpSource {
+    /// Open `url` with no extra headers.
+    ///
+    /// # Errors
+    /// If the request fails or the server answers with an error status.
     pub fn open(url: &str) -> io::Result<Self> {
         Self::open_with(url, Vec::new())
     }
 
     /// Open with extra request headers (a package's auth, say).
+    ///
+    /// # Errors
+    /// If the request fails or the server answers with an error status.
     pub fn open_with(url: &str, headers: Vec<(String, String)>) -> io::Result<Self> {
         let mut src = HttpSource {
             agent: agent(),

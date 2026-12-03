@@ -151,6 +151,9 @@ impl<T> Sessions<T> {
 
     /// Take a session out (so no lock is held over the network); put it
     /// back with [`Sessions::put`] unless it's finished.
+    ///
+    /// # Errors
+    /// [`CallError::bad_input`] if the session in `input` is unknown or expired.
     pub fn take(&self, input: &Value) -> CallResult<(u64, T)> {
         let id = input["session"]
             .as_u64()

@@ -23,6 +23,9 @@ use crate::{CallError, CallResult};
 
 /// Call `handle` as the host would: the input goes through JSON text and
 /// back, and panics come back as failures.
+///
+/// # Errors
+/// Whatever the package returns, after a JSON round trip like the real loader's.
 pub fn call(handle: fn(&str, &Value) -> CallResult, method: &str, input: Value) -> CallResult {
     let text = input.to_string();
     let parsed: Value =

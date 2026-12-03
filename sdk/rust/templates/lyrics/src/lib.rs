@@ -10,6 +10,10 @@ use gko_sdk::{gko_package, opt_str, CallError, CallResult, Value};
 pub const ID: &str = "com.example.lyrics";
 const API: &str = "https://lyrics.example.com/api";
 
+/// Every call into the package lands here.
+///
+/// # Errors
+/// Unknown methods and bad input.
 pub fn handle(method: &str, input: &Value) -> CallResult {
     match method {
         "lyrics" => {
