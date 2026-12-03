@@ -134,6 +134,9 @@ jobs:
             echo "Build failed (attempt $attempt), retrying in 60s"; sleep 60
           done
           cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/gecko-${GITHUB_SHA::7}-arm64.apk"
+      - name: Shell unit tests (media ids, voice picks, state mapping)
+        working-directory: app/android
+        run: ./gradlew --no-daemon :app:testReleaseUnitTest
       - uses: actions/upload-artifact@v4
         with:
           name: gecko-arm64-apk

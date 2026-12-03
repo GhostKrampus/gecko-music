@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Streams over HTTP(S) and the plugin store. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Reading music files for the Local Library package. -->
@@ -40,14 +41,33 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Media session, notification, lockscreen and Android Auto browsing. -->
         <service
             android:name="app.gecko.shell.PlaybackService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
-                <action android:name="androidx.media3.session.MediaSessionService" />
+                <action android:name="androidx.media3.session.MediaLibraryService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <!-- Bluetooth and headset play buttons resume playback with the app closed. -->
+        <receiver
+            android:name="androidx.media3.session.MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+        <!-- Album covers for Android Auto and the lockscreen (read-only). -->
+        <provider
+            android:name="app.gecko.shell.ArtworkProvider"
+            android:authorities="app.gecko.artwork"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
@@ -55,6 +75,8 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- To show the Android Auto setup guide only when Android Auto is installed. -->
+        <package android:name="com.google.android.projection.gearhead" />
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

@@ -798,6 +798,22 @@ internal open class UniffiVTableCallbackInterfaceRouteProvider(
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -813,7 +829,11 @@ internal open class UniffiVTableCallbackInterfaceRouteProvider(
 // when the library is loaded.
 internal interface IntegrityCheckingUniffiLib : Library {
     // Integrity check functions only
-    fun uniffi_gecko_bridge_checksum_func_shell_install_android_code(
+    fun uniffi_gecko_bridge_checksum_func_shell_artwork_dir(
+): Short
+fun uniffi_gecko_bridge_checksum_func_shell_browse(
+): Short
+fun uniffi_gecko_bridge_checksum_func_shell_install_android_code(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_listen(
 ): Short
@@ -835,15 +855,27 @@ fun uniffi_gecko_bridge_checksum_func_shell_play(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_play_index(
 ): Short
+fun uniffi_gecko_bridge_checksum_func_shell_play_node(
+): Short
 fun uniffi_gecko_bridge_checksum_func_shell_previous(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_queue_ids(
 ): Short
+fun uniffi_gecko_bridge_checksum_func_shell_queue_songs(
+): Short
 fun uniffi_gecko_bridge_checksum_func_shell_reroute(
+): Short
+fun uniffi_gecko_bridge_checksum_func_shell_restore_session(
+): Short
+fun uniffi_gecko_bridge_checksum_func_shell_search(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_seek(
 ): Short
+fun uniffi_gecko_bridge_checksum_func_shell_set_repeat(
+): Short
 fun uniffi_gecko_bridge_checksum_func_shell_set_route_provider(
+): Short
+fun uniffi_gecko_bridge_checksum_func_shell_set_shuffle(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_start_core(
 ): Short
@@ -922,6 +954,10 @@ fun uniffi_gecko_bridge_fn_init_callback_vtable_routeprovider(`vtable`: UniffiVT
 ): Unit
 fun uniffi_gecko_bridge_fn_method_routeprovider_prepare(`ptr`: Pointer,`sampleRate`: Int,`channels`: Short,`bitsPerSample`: Short,`integer`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_gecko_bridge_fn_func_shell_artwork_dir(uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_gecko_bridge_fn_func_shell_browse(`nodeId`: RustBuffer.ByValue,`offset`: Long,`limit`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_install_android_code(`packageDir`: RustBuffer.ByValue,`officialKeyHex`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_listen(`listener`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
@@ -944,15 +980,27 @@ fun uniffi_gecko_bridge_fn_func_shell_play(uniffi_out_err: UniffiRustCallStatus,
 ): Unit
 fun uniffi_gecko_bridge_fn_func_shell_play_index(`index`: Int,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_gecko_bridge_fn_func_shell_play_node(`nodeId`: RustBuffer.ByValue,`start`: Int,`shuffle`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
 fun uniffi_gecko_bridge_fn_func_shell_previous(uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_gecko_bridge_fn_func_shell_queue_ids(uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_gecko_bridge_fn_func_shell_queue_songs(uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_reroute(uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_gecko_bridge_fn_func_shell_restore_session(uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+fun uniffi_gecko_bridge_fn_func_shell_search(`query`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_seek(`positionMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_gecko_bridge_fn_func_shell_set_repeat(`mode`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
 fun uniffi_gecko_bridge_fn_func_shell_set_route_provider(`provider`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+fun uniffi_gecko_bridge_fn_func_shell_set_shuffle(`on`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_gecko_bridge_fn_func_shell_start_core(`dataDir`: RustBuffer.ByValue,`startedBy`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -1086,6 +1134,12 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_artwork_dir() != 6755.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_browse() != 9006.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_install_android_code() != 30115.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1119,19 +1173,37 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_gecko_bridge_checksum_func_shell_play_index() != 46273.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_play_node() != 20759.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_previous() != 12843.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_queue_ids() != 2720.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_queue_songs() != 11168.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_reroute() != 11709.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_restore_session() != 31617.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_search() != 4742.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_seek() != 8691.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_set_repeat() != 55069.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_set_route_provider() != 40681.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_set_shuffle() != 5066.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_start_core() != 24677.toShort()) {
@@ -2088,6 +2160,104 @@ public object FfiConverterTypeAndroidCodeInfo: FfiConverterRustBuffer<AndroidCod
 
 
 /**
+ * A browse node for Android Auto and other media browsers.
+ */
+data class ShellNode (
+    var `id`: kotlin.String, 
+    var `title`: kotlin.String, 
+    var `subtitle`: kotlin.String?, 
+    /**
+     * File name in [`shell_artwork_dir`].
+     */
+    var `artwork`: kotlin.String?, 
+    var `browsable`: kotlin.Boolean, 
+    var `playable`: kotlin.Boolean, 
+    var `quality`: kotlin.String?, 
+    var `durationMs`: kotlin.ULong?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeShellNode: FfiConverterRustBuffer<ShellNode> {
+    override fun read(buf: ByteBuffer): ShellNode {
+        return ShellNode(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ShellNode) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterOptionalString.allocationSize(value.`subtitle`) +
+            FfiConverterOptionalString.allocationSize(value.`artwork`) +
+            FfiConverterBoolean.allocationSize(value.`browsable`) +
+            FfiConverterBoolean.allocationSize(value.`playable`) +
+            FfiConverterOptionalString.allocationSize(value.`quality`) +
+            FfiConverterOptionalULong.allocationSize(value.`durationMs`)
+    )
+
+    override fun write(value: ShellNode, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterOptionalString.write(value.`subtitle`, buf)
+            FfiConverterOptionalString.write(value.`artwork`, buf)
+            FfiConverterBoolean.write(value.`browsable`, buf)
+            FfiConverterBoolean.write(value.`playable`, buf)
+            FfiConverterOptionalString.write(value.`quality`, buf)
+            FfiConverterOptionalULong.write(value.`durationMs`, buf)
+    }
+}
+
+
+
+data class ShellPage (
+    var `node`: ShellNode, 
+    var `children`: List<ShellNode>, 
+    var `total`: kotlin.ULong
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeShellPage: FfiConverterRustBuffer<ShellPage> {
+    override fun read(buf: ByteBuffer): ShellPage {
+        return ShellPage(
+            FfiConverterTypeShellNode.read(buf),
+            FfiConverterSequenceTypeShellNode.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ShellPage) = (
+            FfiConverterTypeShellNode.allocationSize(value.`node`) +
+            FfiConverterSequenceTypeShellNode.allocationSize(value.`children`) +
+            FfiConverterULong.allocationSize(value.`total`)
+    )
+
+    override fun write(value: ShellPage, buf: ByteBuffer) {
+            FfiConverterTypeShellNode.write(value.`node`, buf)
+            FfiConverterSequenceTypeShellNode.write(value.`children`, buf)
+            FfiConverterULong.write(value.`total`, buf)
+    }
+}
+
+
+
+/**
  * How the shell wants the next stream routed.
  */
 data class ShellRoute (
@@ -2135,6 +2305,67 @@ public object FfiConverterTypeShellRoute: FfiConverterRustBuffer<ShellRoute> {
             FfiConverterOptionalString.write(value.`reason`, buf)
             FfiConverterString.write(value.`format`, buf)
             FfiConverterString.write(value.`device`, buf)
+    }
+}
+
+
+
+/**
+ * One queue entry as the media session shows it.
+ */
+data class ShellSong (
+    var `id`: kotlin.String, 
+    var `title`: kotlin.String, 
+    var `artist`: kotlin.String?, 
+    var `album`: kotlin.String?, 
+    /**
+     * File name in [`shell_artwork_dir`].
+     */
+    var `artwork`: kotlin.String?, 
+    /**
+     * "FLAC 24/96", "DSD128", or empty.
+     */
+    var `quality`: kotlin.String, 
+    var `durationMs`: kotlin.ULong?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeShellSong: FfiConverterRustBuffer<ShellSong> {
+    override fun read(buf: ByteBuffer): ShellSong {
+        return ShellSong(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ShellSong) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterOptionalString.allocationSize(value.`artist`) +
+            FfiConverterOptionalString.allocationSize(value.`album`) +
+            FfiConverterOptionalString.allocationSize(value.`artwork`) +
+            FfiConverterString.allocationSize(value.`quality`) +
+            FfiConverterOptionalULong.allocationSize(value.`durationMs`)
+    )
+
+    override fun write(value: ShellSong, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterOptionalString.write(value.`artist`, buf)
+            FfiConverterOptionalString.write(value.`album`, buf)
+            FfiConverterOptionalString.write(value.`artwork`, buf)
+            FfiConverterString.write(value.`quality`, buf)
+            FfiConverterOptionalULong.write(value.`durationMs`, buf)
     }
 }
 
@@ -2388,6 +2619,89 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         }
     }
 }
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeShellNode: FfiConverterRustBuffer<List<ShellNode>> {
+    override fun read(buf: ByteBuffer): List<ShellNode> {
+        val len = buf.getInt()
+        return List<ShellNode>(len) {
+            FfiConverterTypeShellNode.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ShellNode>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeShellNode.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ShellNode>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeShellNode.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeShellSong: FfiConverterRustBuffer<List<ShellSong>> {
+    override fun read(buf: ByteBuffer): List<ShellSong> {
+        val len = buf.getInt()
+        return List<ShellSong>(len) {
+            FfiConverterTypeShellSong.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ShellSong>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeShellSong.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ShellSong>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeShellSong.write(it, buf)
+        }
+    }
+}
+        /**
+         * Folder holding cover images.
+         */
+    @Throws(GeckoException::class) fun `shellArtworkDir`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(GeckoException) { _status ->
+    UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_artwork_dir(
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Browse the library: `root`, `recent`, `albums`, `artists`, `tracks`,
+         * `album:<id>`, `artist:<id>`, `track:<id>`.
+         */
+    @Throws(GeckoException::class) fun `shellBrowse`(`nodeId`: kotlin.String, `offset`: kotlin.ULong, `limit`: kotlin.ULong): ShellPage {
+            return FfiConverterTypeShellPage.lift(
+    uniffiRustCallWithError(GeckoException) { _status ->
+    UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_browse(
+        FfiConverterString.lower(`nodeId`),FfiConverterULong.lower(`offset`),FfiConverterULong.lower(`limit`),_status)
+}
+    )
+    }
+    
+
         /**
          * Verify a package's signature (official key only) and install its dex files
          * read-only. Kotlin then loads them with `PackageClassLoader`.
@@ -2511,6 +2825,19 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
     
     
 
+        /**
+         * Play an album, artist, track or `tracks` node from its `start`-th track.
+         * `shuffle` turns shuffle on first (for "shuffle all" and voice requests).
+         */
+    @Throws(GeckoException::class) fun `shellPlayNode`(`nodeId`: kotlin.String, `start`: kotlin.UInt, `shuffle`: kotlin.Boolean)
+        = 
+    uniffiRustCallWithError(GeckoException) { _status ->
+    UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_play_node(
+        FfiConverterString.lower(`nodeId`),FfiConverterUInt.lower(`start`),FfiConverterBoolean.lower(`shuffle`),_status)
+}
+    
+    
+
     @Throws(GeckoException::class) fun `shellPrevious`()
         = 
     uniffiRustCallWithError(GeckoException) { _status ->
@@ -2534,6 +2861,19 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
     
 
         /**
+         * The queue in play order, with titles and covers from the library.
+         */
+    @Throws(GeckoException::class) fun `shellQueueSongs`(): List<ShellSong> {
+            return FfiConverterSequenceTypeShellSong.lift(
+    uniffiRustCallWithError(GeckoException) { _status ->
+    UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_queue_songs(
+        _status)
+}
+    )
+    }
+    
+
+        /**
          * The output device changed: reopen the stream so the route is decided again.
          */
     @Throws(GeckoException::class) fun `shellReroute`()
@@ -2545,6 +2885,32 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
     
     
 
+        /**
+         * Bring back the last run's queue, paused, if nothing is queued now.
+         */
+    @Throws(GeckoException::class) fun `shellRestoreSession`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCallWithError(GeckoException) { _status ->
+    UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_restore_session(
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Artists, albums and tracks matching `query`.
+         */
+    @Throws(GeckoException::class) fun `shellSearch`(`query`: kotlin.String, `limit`: kotlin.UInt): List<ShellNode> {
+            return FfiConverterSequenceTypeShellNode.lift(
+    uniffiRustCallWithError(GeckoException) { _status ->
+    UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_search(
+        FfiConverterString.lower(`query`),FfiConverterUInt.lower(`limit`),_status)
+}
+    )
+    }
+    
+
     @Throws(GeckoException::class) fun `shellSeek`(`positionMs`: kotlin.ULong)
         = 
     uniffiRustCallWithError(GeckoException) { _status ->
@@ -2554,11 +2920,32 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
     
     
 
+        /**
+         * "off", "one" or "all".
+         */
+    @Throws(GeckoException::class) fun `shellSetRepeat`(`mode`: kotlin.String)
+        = 
+    uniffiRustCallWithError(GeckoException) { _status ->
+    UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_set_repeat(
+        FfiConverterString.lower(`mode`),_status)
+}
+    
+    
+
     @Throws(GeckoException::class) fun `shellSetRouteProvider`(`provider`: RouteProvider)
         = 
     uniffiRustCallWithError(GeckoException) { _status ->
     UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_set_route_provider(
         FfiConverterTypeRouteProvider.lower(`provider`),_status)
+}
+    
+    
+
+    @Throws(GeckoException::class) fun `shellSetShuffle`(`on`: kotlin.Boolean)
+        = 
+    uniffiRustCallWithError(GeckoException) { _status ->
+    UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_set_shuffle(
+        FfiConverterBoolean.lower(`on`),_status)
 }
     
     

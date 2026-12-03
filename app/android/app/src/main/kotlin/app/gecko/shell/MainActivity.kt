@@ -2,6 +2,9 @@ package app.gecko.shell
 
 import android.Manifest
 import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
@@ -49,6 +52,8 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "requestAudioPermission" -> requestAudioPermission(result)
                     "storageRoots" -> result.success(storageRoots())
+                    "androidAutoInstalled" -> result.success(androidAutoInstalled())
+                    "openAndroidAuto" -> result.success(openAndroidAuto())
                     else -> result.notImplemented()
                 }
             }
@@ -127,6 +132,33 @@ class MainActivity : FlutterActivity() {
         return roots.toList()
     }
 
+    private fun androidAutoInstalled(): Boolean = runCatching {
+        packageManager.getPackageInfo(ANDROID_AUTO, 0)
+        true
+    }.getOrDefault(false)
+
+    /**
+     * Open Android Auto's settings, where Unknown sources lives. It has no
+     * launcher icon on recent Android, so try its settings screen, then its
+     * app info page.
+     */
+    private fun openAndroidAuto(): Boolean {
+        val tries = listOf(
+            Intent().setClassName(ANDROID_AUTO, "com.google.android.apps.auto.carservice.settings.SettingsActivity"),
+            packageManager.getLaunchIntentForPackage(ANDROID_AUTO),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$ANDROID_AUTO")),
+        )
+        for (intent in tries) {
+            if (intent == null) continue
+            try {
+                startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        return false
+    }
+
     /** Stable codes for Dart; class names are shortened in release builds. */
     private fun errorCode(e: Throwable): String = when (e) {
         is PackageDisabledException -> "package_disabled"
@@ -142,5 +174,6 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val AUDIO_PERMISSION_REQUEST = 7301
+        const val ANDROID_AUTO = "com.google.android.projection.gearhead"
     }
 }
