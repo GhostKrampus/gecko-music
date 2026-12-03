@@ -1,0 +1,15 @@
+[package]
+name = "gko-template-source"
+description = "Starter for a source package (copied by `gko new source`)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "gko_template_source"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gko-sdk.workspace = true
+serde_json.workspace = true

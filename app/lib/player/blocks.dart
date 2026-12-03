@@ -14,6 +14,7 @@ import 'data.dart';
 import 'effect.dart';
 import 'expr.dart';
 import 'live.dart';
+import 'lyrics_block.dart';
 import 'model.dart';
 import 'motion.dart';
 import 'shader.dart';
@@ -372,7 +373,7 @@ Widget _placed(PNode c, PScope s, PAxis axis, bool bounded) {
   return child;
 }
 
-bool _shrinks(PNode c) => const {'text', 'title', 'artist', 'album', 'quality', 'column', 'progress', 'spectrum', 'queue', 'box', 'field'}.contains(c.type);
+bool _shrinks(PNode c) => const {'text', 'title', 'artist', 'album', 'quality', 'column', 'progress', 'spectrum', 'queue', 'box', 'field', 'lyrics'}.contains(c.type);
 
 class _Block extends StatelessWidget {
   final PNode n;
@@ -406,6 +407,7 @@ class _Block extends StatelessWidget {
       'meter' => _meter(context),
       'spectrum' => _spectrum(context),
       'queue' => _queue(context),
+      'lyrics' => LyricsBlock(n: n, s: s, style: _style(context, 26, FontWeight.w800, s.ink())),
       'shader' => _shader(context),
       'blur' => _blur(context),
       'effect' => _effect(context),

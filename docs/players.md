@@ -348,6 +348,7 @@ give an `activeColor`.
 |---|---|
 | `meter` | `style` (`bar`, `segments`, `vu`), `channel` (`both`, `left`, `right`, `mono`), `measure` (`peak` or `rms`), `floor` (dB, default -48), `color`, `hotColor` (above -3 dBFS), `track`, `labelColor`, `scale` |
 | `spectrum` | `style` (`bars`, `mirror`, `dots`, `wave`, `line`, `ring`), `count`, `color`, `color2` (gradient across bars), `fill` (bar width share), `round`, `gain` |
+| `lyrics` | `size`, `weight`, `color`, `dim`, `align`, `glow`, `blur`, `anchor`, `lead`, `seek`, `lines`, `empty` (see [lyrics.md](lyrics.md)) |
 
 `vu` is a classic needle meter with 0 VU at -18 dBFS RMS. Bars and segments
 show peaks with a peak-hold mark. `spectrum` spreads the bass, mid and treble

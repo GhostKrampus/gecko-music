@@ -8,6 +8,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'library_screen.dart';
+import 'packages/packages.dart';
+import 'packages/services.dart';
+import 'player/lyrics.dart';
 import 'player/screen.dart';
 import 'screens/home.dart';
 import 'shell/android_auto_card.dart';
@@ -113,6 +116,10 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
     try {
       final dir = await getApplicationSupportDirectory();
       final status = await core.startCore(dataDir: '${dir.path}/core');
+      // Packages: tell the core where they are (the player asks them for
+      // their streams), and let them supply lyrics.
+      LyricsService.instance.fetcher = packageLyrics;
+      unawaited(Packages.instance.refresh());
       _sub = core.coreEvents().listen((e) {
         if (e.contains('"position"')) return; // shown by the slider instead
         setState(() {

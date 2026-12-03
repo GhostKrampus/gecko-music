@@ -1,0 +1,22 @@
+{
+  "gko": 1,
+  "id": "com.example.service",
+  "name": "Example Service",
+  "version": "0.1.0",
+  "api": "gko:host@0.1",
+  "description": "Browse, search and stream with your own account.",
+  "capabilities": [
+    "catalog",
+    "stream.resolve"
+  ],
+  "permissions": [
+    "network"
+  ],
+  "native": {
+    "android-aarch64": "libgko_template_service.so"
+  },
+  "login": {
+    "type": "browser"
+  },
+  "author": "You"
+}

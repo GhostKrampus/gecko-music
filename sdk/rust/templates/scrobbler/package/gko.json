@@ -1,0 +1,30 @@
+{
+  "gko": 1,
+  "id": "com.example.scrobbler",
+  "name": "Example Scrobbler",
+  "version": "0.1.0",
+  "api": "gko:host@0.1",
+  "description": "Keeps a record of what you play.",
+  "capabilities": [
+    "scrobble"
+  ],
+  "permissions": [
+    "network"
+  ],
+  "native": {
+    "android-aarch64": "libgko_template_scrobbler.so"
+  },
+  "settings": [
+    {
+      "id": "token",
+      "type": "password",
+      "label": "User token",
+      "secret": true,
+      "required": true
+    }
+  ],
+  "actions": {
+    "test": "Check token"
+  },
+  "author": "You"
+}

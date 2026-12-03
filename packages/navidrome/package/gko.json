@@ -1,0 +1,35 @@
+{
+  "gko": 1,
+  "id": "app.gecko.navidrome",
+  "name": "Navidrome",
+  "version": "0.1.0",
+  "api": "gko:host@0.1",
+  "description": "Your Navidrome, Gonic, Airsonic or other Subsonic server in your library: original files streamed bit-perfect, covers, stars, scrobbles and lyrics.",
+  "capabilities": [
+    "library.source",
+    "lyrics.source",
+    "scrobble"
+  ],
+  "permissions": [
+    "network"
+  ],
+  "native": {
+    "android-aarch64": "libgko_navidrome.so"
+  },
+  "settings": [
+    { "id": "server", "type": "url", "label": "Server address", "placeholder": "https://music.example.com", "required": true },
+    { "id": "username", "type": "text", "label": "User name", "required": true },
+    { "id": "password", "type": "password", "label": "Password", "secret": true, "required": true },
+    { "id": "quality", "type": "select", "label": "Streaming quality", "default": "original", "help": "Original sends the file as it is on the server, so hi-res and DSD stay bit-perfect.", "options": [
+      { "value": "original", "label": "Original (bit-perfect)" },
+      { "value": "320", "label": "320 kbps (saves data)" },
+      { "value": "192", "label": "192 kbps" }
+    ] },
+    { "id": "scrobble", "type": "toggle", "label": "Send plays to the server", "default": true }
+  ],
+  "actions": [
+    { "id": "test", "label": "Test connection" },
+    { "id": "sync", "label": "Sync library" }
+  ],
+  "author": "Gecko"
+}

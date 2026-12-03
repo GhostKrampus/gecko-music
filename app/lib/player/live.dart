@@ -28,6 +28,12 @@ class PSong {
   final int? dsdRate;
   final int? durationMs;
 
+  /// What the player opens, and the package (and its id) it came from:
+  /// lyrics and scrobblers use these.
+  final String? uri;
+  final String? source;
+  final String? sourceId;
+
   const PSong({
     required this.id,
     required this.title,
@@ -40,6 +46,9 @@ class PSong {
     this.bits,
     this.dsdRate,
     this.durationMs,
+    this.uri,
+    this.source,
+    this.sourceId,
   });
 
   bool get isDsd => (dsdRate ?? 0) > 0;
@@ -480,6 +489,9 @@ class PlayerLive extends ChangeNotifier {
       case 'seek':
         final f = toNumber(arg) ?? 0;
         await source.seek((clocks.durationMs * f.clamp(0.0, 1.0)).round());
+      case 'seekTo':
+        // seekTo:<ms> (a lyrics line, a chapter).
+        await source.seek(math.max(0, (toNumber(arg) ?? 0).round()));
       case 'shuffle':
         await source.setShuffle(!_snap.shuffle);
       case 'repeat':

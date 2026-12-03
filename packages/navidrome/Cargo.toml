@@ -1,0 +1,17 @@
+[package]
+name = "gko-navidrome"
+description = "Official Navidrome / Subsonic package: your server's library in Gecko, streamed bit-perfect."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "gko_navidrome"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gko-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+md-5 = "0.10"

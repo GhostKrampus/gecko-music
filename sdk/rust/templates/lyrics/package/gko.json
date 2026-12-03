@@ -1,0 +1,18 @@
+{
+  "gko": 1,
+  "id": "com.example.lyrics",
+  "name": "Example Lyrics",
+  "version": "0.1.0",
+  "api": "gko:host@0.1",
+  "description": "Synced lyrics from Example Lyrics.",
+  "capabilities": [
+    "lyrics.source"
+  ],
+  "permissions": [
+    "network"
+  ],
+  "native": {
+    "android-aarch64": "libgko_template_lyrics.so"
+  },
+  "author": "You"
+}

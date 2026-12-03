@@ -95,6 +95,11 @@ pub mod status {
     pub const UNKNOWN_METHOD: i32 = 1;
     pub const BAD_INPUT: i32 = 2;
     pub const FAILED: i32 = 3;
+    /// The package needs the person to log in (again): the host shows the
+    /// package's login.
+    pub const AUTH_REQUIRED: i32 = 4;
+    /// The server asked to slow down; the host retries later.
+    pub const RATE_LIMITED: i32 = 5;
 }
 
 /// What the host gives a package. Every function receives `ctx` back.

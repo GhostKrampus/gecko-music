@@ -5,6 +5,7 @@
 
 import 'api/core.dart';
 import 'api/library.dart';
+import 'api/packages.dart';
 import 'api/store.dart';
 
 import 'dart:async';
@@ -108,6 +109,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   StorePackage dco_decode_store_package(dynamic raw);
 
   @protected
+  SyncSummary dco_decode_sync_summary(dynamic raw);
+
+  @protected
   int dco_decode_u_16(dynamic raw);
 
   @protected
@@ -209,6 +213,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   StorePackage sse_decode_store_package(SseDeserializer deserializer);
+
+  @protected
+  SyncSummary sse_decode_sync_summary(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_16(SseDeserializer deserializer);
@@ -332,6 +339,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   void sse_encode_store_package(StorePackage self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sync_summary(SyncSummary self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_16(int self, SseSerializer serializer);
