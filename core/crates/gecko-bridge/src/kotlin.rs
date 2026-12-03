@@ -43,10 +43,16 @@ pub struct ShellStatus {
     pub state: String,
     pub queue_len: u32,
     pub position_ms: u64,
+    pub duration_ms: Option<u64>,
+    pub index: Option<u32>,
+    pub track_id: Option<String>,
+    pub shuffle: bool,
+    pub repeat: String,
 }
 
 fn shell_status(core: &Core) -> Result<ShellStatus, GeckoError> {
     let s = core.status()?;
+    let track_id = core.player().current().map(|t| t.id.clone());
     Ok(ShellStatus {
         version: s.version,
         started_by: s.started_by,
@@ -57,6 +63,14 @@ fn shell_status(core: &Core) -> Result<ShellStatus, GeckoError> {
             .unwrap_or_default(),
         queue_len: s.queue_len as u32,
         position_ms: s.position_ms,
+        duration_ms: s.duration_ms,
+        index: s.index.map(|i| i as u32),
+        track_id,
+        shuffle: s.shuffle,
+        repeat: serde_json::to_value(s.repeat)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_string))
+            .unwrap_or_default(),
     })
 }
 
@@ -89,6 +103,86 @@ pub fn shell_ping() -> String {
 #[uniffi::export]
 pub fn shell_toggle() -> Result<(), GeckoError> {
     Ok(Core::get()?.command(|p| p.toggle())?)
+}
+
+#[uniffi::export]
+pub fn shell_next() -> Result<(), GeckoError> {
+    Ok(Core::get()?.command(|p| p.next())?)
+}
+
+#[uniffi::export]
+pub fn shell_previous() -> Result<(), GeckoError> {
+    Ok(Core::get()?.command(|p| p.previous())?)
+}
+
+#[uniffi::export]
+pub fn shell_seek(position_ms: u64) -> Result<(), GeckoError> {
+    Ok(Core::get()?.command(|p| p.seek(position_ms))?)
+}
+
+#[uniffi::export]
+pub fn shell_play_index(index: u32) -> Result<(), GeckoError> {
+    Ok(Core::get()?.command(|p| p.play_index(index as usize))?)
+}
+
+/// Queue entry ids in play order (for the media session's playlist).
+#[uniffi::export]
+pub fn shell_queue_ids() -> Result<Vec<String>, GeckoError> {
+    Ok(Core::get()?
+        .player()
+        .queue()
+        .iter()
+        .map(|t| t.id.clone())
+        .collect())
+}
+
+/// How the shell wants the next stream routed.
+#[derive(uniffi::Record)]
+pub struct ShellRoute {
+    pub route: String,
+    pub bit_perfect: bool,
+    pub reason: Option<String>,
+    /// "float" or "i16".
+    pub format: String,
+}
+
+/// Implemented in Kotlin: picks the output route (bit-perfect USB mixer
+/// attributes on Android 14+) right before each stream opens.
+#[uniffi::export(with_foreign)]
+pub trait RouteProvider: Send + Sync {
+    fn prepare(&self, sample_rate: u32, channels: u16, bits_per_sample: u16) -> ShellRoute;
+}
+
+struct PolicyAdapter(Arc<dyn RouteProvider>);
+
+impl gecko_audio::RoutePolicy for PolicyAdapter {
+    fn prepare(&self, spec: gecko_audio::StreamSpec) -> gecko_audio::RouteDecision {
+        let r = self
+            .0
+            .prepare(spec.sample_rate, spec.channels, spec.bits_per_sample);
+        gecko_audio::RouteDecision {
+            route: r.route,
+            bit_perfect: r.bit_perfect,
+            reason: r.reason,
+            format: if r.format == "i16" {
+                gecko_audio::SampleFormat::I16
+            } else {
+                gecko_audio::SampleFormat::F32
+            },
+        }
+    }
+}
+
+#[uniffi::export]
+pub fn shell_set_route_provider(provider: Arc<dyn RouteProvider>) -> Result<(), GeckoError> {
+    Core::get()?.set_route_policy(Some(Arc::new(PolicyAdapter(provider))));
+    Ok(())
+}
+
+/// The output device changed: reopen the stream so the route is decided again.
+#[uniffi::export]
+pub fn shell_reroute() -> Result<(), GeckoError> {
+    Ok(Core::get()?.reroute()?)
 }
 
 /// Pause, for audio focus loss, headphones unplugged, calls.

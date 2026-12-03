@@ -55,3 +55,11 @@ pub fn write_test_album(dir: &Path, seconds: u32) -> io::Result<Vec<PathBuf>> {
         })
         .collect()
 }
+
+/// A 10 s, 96 kHz tone for checking that a DAC switches to the file's rate.
+pub fn write_hires_tone(dir: &Path) -> io::Result<PathBuf> {
+    std::fs::create_dir_all(dir)?;
+    let path = dir.join("tone-96k.wav");
+    write_sine_wav(&path, 96_000, 2, 96_000 * 10, 0, 1_000.0)?;
+    Ok(path)
+}

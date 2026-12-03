@@ -44,6 +44,10 @@ Future<void> seek({required BigInt positionMs}) =>
 Future<void> tick({required BigInt elapsedMs}) =>
     GeckoCore.instance.api.crateApiCoreTick(elapsedMs: elapsedMs);
 
+/// Play a 10 s 96 kHz tone: a USB DAC should show 96 kHz.
+Future<void> playHiresTone() =>
+    GeckoCore.instance.api.crateApiCorePlayHiresTone();
+
 Future<OutputInfo> outputInfo() =>
     GeckoCore.instance.api.crateApiCoreOutputInfo();
 
@@ -137,6 +141,12 @@ class CoreStatus {
 /// What the audio output is doing.
 class OutputInfo {
   final String backend;
+  final String route;
+  final bool bitPerfect;
+  final String? reason;
+  final String format;
+  final int sourceRate;
+  final int sourceBits;
   final int sampleRate;
   final int channels;
   final int? burstFrames;
@@ -145,6 +155,12 @@ class OutputInfo {
 
   const OutputInfo({
     required this.backend,
+    required this.route,
+    required this.bitPerfect,
+    this.reason,
+    required this.format,
+    required this.sourceRate,
+    required this.sourceBits,
     required this.sampleRate,
     required this.channels,
     this.burstFrames,
@@ -155,6 +171,12 @@ class OutputInfo {
   @override
   int get hashCode =>
       backend.hashCode ^
+      route.hashCode ^
+      bitPerfect.hashCode ^
+      reason.hashCode ^
+      format.hashCode ^
+      sourceRate.hashCode ^
+      sourceBits.hashCode ^
       sampleRate.hashCode ^
       channels.hashCode ^
       burstFrames.hashCode ^
@@ -167,6 +189,12 @@ class OutputInfo {
       other is OutputInfo &&
           runtimeType == other.runtimeType &&
           backend == other.backend &&
+          route == other.route &&
+          bitPerfect == other.bitPerfect &&
+          reason == other.reason &&
+          format == other.format &&
+          sourceRate == other.sourceRate &&
+          sourceBits == other.sourceBits &&
           sampleRate == other.sampleRate &&
           channels == other.channels &&
           burstFrames == other.burstFrames &&

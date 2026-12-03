@@ -167,6 +167,23 @@ impl Core {
         out
     }
 
+    /// Let the platform shell choose route and format per stream.
+    pub fn set_route_policy(&self, policy: Option<Arc<dyn gecko_audio::RoutePolicy>>) {
+        self.engine.set_route_policy(policy);
+    }
+
+    /// The output device changed: reopen the stream where playback is.
+    pub fn reroute(&self) -> Result<(), PlayerError> {
+        self.engine.reroute();
+        self.command(|p| {
+            if p.current().is_some_and(|t| t.uri.is_some()) {
+                let pos = p.position_ms();
+                p.seek(pos)?;
+            }
+            Ok(())
+        })
+    }
+
     /// What the audio output is doing (for the output panel).
     pub fn output_status(&self) -> OutputStatus {
         self.engine.status()

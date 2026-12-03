@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 2069520096;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1713222497;
 
 // Section: executor
 
@@ -290,6 +290,40 @@ fn wire__crate__api__core__ping_impl(
                 let output_ok = Ok::<_, ()>(crate::api::core::ping())?;
                 std::result::Result::Ok(output_ok)
             })())
+        },
+    )
+}
+fn wire__crate__api__core__play_hires_tone_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "play_hires_tone",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::core::play_hires_tone()?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
         },
     )
 }
@@ -716,6 +750,17 @@ impl SseDecode for Vec<u8> {
     }
 }
 
+impl SseDecode for Option<String> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<String>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<u32> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -742,6 +787,12 @@ impl SseDecode for crate::api::core::OutputInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_backend = <String>::sse_decode(deserializer);
+        let mut var_route = <String>::sse_decode(deserializer);
+        let mut var_bitPerfect = <bool>::sse_decode(deserializer);
+        let mut var_reason = <Option<String>>::sse_decode(deserializer);
+        let mut var_format = <String>::sse_decode(deserializer);
+        let mut var_sourceRate = <u32>::sse_decode(deserializer);
+        let mut var_sourceBits = <u32>::sse_decode(deserializer);
         let mut var_sampleRate = <u32>::sse_decode(deserializer);
         let mut var_channels = <u32>::sse_decode(deserializer);
         let mut var_burstFrames = <Option<u32>>::sse_decode(deserializer);
@@ -749,6 +800,12 @@ impl SseDecode for crate::api::core::OutputInfo {
         let mut var_bufferedMs = <u64>::sse_decode(deserializer);
         return crate::api::core::OutputInfo {
             backend: var_backend,
+            route: var_route,
+            bit_perfect: var_bitPerfect,
+            reason: var_reason,
+            format: var_format,
+            source_rate: var_sourceRate,
+            source_bits: var_sourceBits,
             sample_rate: var_sampleRate,
             channels: var_channels,
             burst_frames: var_burstFrames,
@@ -806,16 +863,17 @@ fn pde_ffi_dispatcher_primary_impl(
         4 => wire__crate__api__core__native_spike_impl(port, ptr, rust_vec_len, data_len),
         5 => wire__crate__api__core__next_impl(port, ptr, rust_vec_len, data_len),
         6 => wire__crate__api__core__output_info_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__core__play_test_album_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__core__play_uri_impl(port, ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__core__previous_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__core__queue_test_tracks_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__core__seek_impl(port, ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__core__set_repeat_impl(port, ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__core__set_shuffle_impl(port, ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__core__start_core_impl(port, ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__core__tick_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__core__toggle_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__core__play_hires_tone_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__core__play_test_album_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__core__play_uri_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__core__previous_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__core__queue_test_tracks_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__core__seek_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__core__set_repeat_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__core__set_shuffle_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__core__start_core_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__core__tick_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__core__toggle_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -867,6 +925,12 @@ impl flutter_rust_bridge::IntoDart for crate::api::core::OutputInfo {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.backend.into_into_dart().into_dart(),
+            self.route.into_into_dart().into_dart(),
+            self.bit_perfect.into_into_dart().into_dart(),
+            self.reason.into_into_dart().into_dart(),
+            self.format.into_into_dart().into_dart(),
+            self.source_rate.into_into_dart().into_dart(),
+            self.source_bits.into_into_dart().into_dart(),
             self.sample_rate.into_into_dart().into_dart(),
             self.channels.into_into_dart().into_dart(),
             self.burst_frames.into_into_dart().into_dart(),
@@ -940,6 +1004,16 @@ impl SseEncode for Vec<u8> {
     }
 }
 
+impl SseEncode for Option<String> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <String>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<u32> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -964,6 +1038,12 @@ impl SseEncode for crate::api::core::OutputInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.backend, serializer);
+        <String>::sse_encode(self.route, serializer);
+        <bool>::sse_encode(self.bit_perfect, serializer);
+        <Option<String>>::sse_encode(self.reason, serializer);
+        <String>::sse_encode(self.format, serializer);
+        <u32>::sse_encode(self.source_rate, serializer);
+        <u32>::sse_encode(self.source_bits, serializer);
         <u32>::sse_encode(self.sample_rate, serializer);
         <u32>::sse_encode(self.channels, serializer);
         <Option<u32>>::sse_encode(self.burst_frames, serializer);
