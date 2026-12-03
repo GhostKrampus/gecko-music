@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'library_screen.dart';
+import 'player/screen.dart';
 import 'src/rust/api/core.dart' as core;
 import 'src/rust/frb_generated.dart';
 
@@ -214,7 +215,7 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
     final text = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Gecko · phase 3'),
+        title: const Text('Gecko · players'),
         actions: [
           TextButton.icon(
             icon: const Icon(Icons.library_music_outlined),
@@ -222,6 +223,11 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => LibraryScreen(stagePackage: _stageAssets, officialKey: spikeKey),
             )),
+          ),
+          TextButton.icon(
+            icon: const Icon(Icons.graphic_eq),
+            label: const Text('Players'),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PlayerPicker())),
           ),
         ],
       ),

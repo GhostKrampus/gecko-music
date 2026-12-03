@@ -1,0 +1,114 @@
+{
+  "format": "gecko.player/1",
+  "name": "Signal",
+  "author": "Gecko",
+  "description": "Big cover, the signal path at a glance, and meters when you want them.",
+  "colors": {
+    "background": "#0B0D0C",
+    "panel": "#121513",
+    "line": "#1F2420",
+    "ink": "#ECEFEA",
+    "inkSoft": "#A9B1A7",
+    "muted": "#6E766D",
+    "accent": "#C8F25A"
+  },
+  "settings": [
+    { "id": "layout", "type": "select", "label": "Show", "default": "cover",
+      "options": [
+        { "value": "cover", "label": "Cover" },
+        { "value": "meters", "label": "Meters" },
+        { "value": "spectrum", "label": "Spectrum" }
+      ] },
+    { "id": "accentColor", "type": "select", "label": "Accent", "default": "lime",
+      "options": [
+        { "value": "lime", "label": "Lime", "colors": { "accent": "#C8F25A" } },
+        { "value": "cover", "label": "From the cover", "colors": { "accent": "$coverVibrant" } },
+        { "value": "amber", "label": "Amber", "colors": { "accent": "#FFB454" } },
+        { "value": "ice", "label": "Ice", "colors": { "accent": "#8FD3FF" } }
+      ] },
+    { "id": "backdrop", "type": "toggle", "label": "Blurred cover behind", "default": true },
+    { "id": "signal", "type": "toggle", "label": "Signal path line", "default": true },
+    { "id": "extras", "type": "toggle", "label": "Shuffle and repeat buttons", "default": true }
+  ],
+  "variants": [
+    { "id": "minimal", "label": "Minimal",
+      "styles": {
+        "cover": { "shadow": false, "corner": 4 },
+        ".chrome": { "opacity": 0.45 },
+        "quality": { "style": "text" }
+      } }
+  ],
+  "styles": {
+    "title": { "font": "display", "size": 26, "weight": 700, "color": "$ink" },
+    "artist": { "size": 15, "color": "$inkSoft" },
+    ".mono": { "font": "monospace", "size": 11, "color": "$muted", "spacing": 1.4 },
+    ".card": { "background": "$panel", "border": 1, "borderColor": "$line", "corner": 14, "padding": 12 },
+    ".round": { "size": 44, "color": "$ink" }
+  },
+  "background": {
+    "type": "stack",
+    "when": "setting.backdrop",
+    "children": [
+      { "type": "box", "inset": true, "background": { "cover": true, "blur": 90, "dim": 0.55 }, "enter": "fade 900ms onSong" }
+    ]
+  },
+  "root": {
+    "type": "column",
+    "padding": [12, 20, 24, 20],
+    "gap": 18,
+    "children": [
+      { "type": "row", "class": "chrome", "children": [
+        { "type": "button", "action": "close", "class": "round" },
+        { "type": "space", "grow": true },
+        { "type": "text", "text": "NOW PLAYING", "class": "mono" },
+        { "type": "space", "grow": true },
+        { "type": "button", "action": "customise", "class": "round" }
+      ] },
+
+      { "type": "cover", "flex": 1, "size": 1, "corner": 18, "when": "setting.layout == 'cover'",
+        "enter": { "preset": "zoom", "duration": 600, "onSong": true },
+        "states": [ { "when": "paused", "scale": 0.92, "opacity": 0.85, "transition": "spring" } ] },
+
+      { "type": "column", "flex": 1, "justify": "center", "gap": 10, "when": "setting.layout == 'meters'", "children": [
+        { "type": "row", "gap": 10, "children": [
+          { "type": "cover", "width": 72, "corner": 10, "shadow": false },
+          { "type": "column", "align": "start", "gap": 4, "flex": 1, "children": [
+            { "type": "text", "text": "OUTPUT", "class": "mono" },
+            { "type": "text", "text": "{out.format} · {out.rate} kHz", "color": "$accent", "font": "monospace", "size": 14 },
+            { "type": "text", "text": "{out.route} · {path}", "color": "$inkSoft", "size": 12 }
+          ] }
+        ] },
+        { "type": "box", "class": "card", "height": 170, "children": [
+          { "type": "meter", "style": "vu", "height": 146, "color": "$accent", "labelColor": "$muted" }
+        ] },
+        { "type": "box", "class": "card", "gap": 8, "children": [
+          { "type": "row", "children": [
+            { "type": "text", "text": "PEAK", "class": "mono" }, { "type": "space", "grow": true },
+            { "type": "text", "text": "{=round(db(max(peakL, peakR)))} dBFS", "class": "mono", "color": "$inkSoft" }
+          ] },
+          { "type": "meter", "style": "segments", "height": 18, "color": "$accent" }
+        ] }
+      ] },
+
+      { "type": "column", "flex": 1, "justify": "center", "gap": 16, "when": "setting.layout == 'spectrum'", "children": [
+        { "type": "cover", "flex": 1, "size": 0.7, "corner": 18, "animate": { "preset": "beat", "amount": 0.4, "while": "playing" } },
+        { "type": "spectrum", "style": "mirror", "count": 40, "height": 110, "color": "$accent", "color2": "$coverVibrant", "fill": 0.55 }
+      ] },
+
+      { "type": "row", "gap": 12, "children": [
+        { "type": "column", "align": "start", "gap": 4, "flex": 1, "children": [
+          { "type": "title", "marquee": true, "enter": { "preset": "rise", "onSong": true } },
+          { "type": "artist", "text": "{artist}{=album ? ' · ' + album : ''}" }
+        ] },
+        { "type": "quality", "color": "$inkSoft", "hiresColor": "$accent" }
+      ] },
+
+      { "type": "progress", "style": "line", "color": "$accent", "track": "$line", "times": true, "timeColor": "$muted" },
+
+      { "type": "controls", "size": 72, "extras": "=setting.extras", "playBackground": "$accent", "playColor": "$background", "color": "$ink" },
+
+      { "type": "text", "text": "{signal}", "class": "mono", "textAlign": "center", "when": "setting.signal && hasSong",
+        "color": "=bitPerfect ? 'good' : 'muted'" }
+    ]
+  }
+}

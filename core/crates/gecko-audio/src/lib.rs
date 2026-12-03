@@ -22,3 +22,4 @@ pub use engine::{dsd_name, AudioEngine, DsdMode, EngineEvent, OutputStatus};
 pub use output::{
     platform_output, NullOutput, Output, OutputInfo, RouteDecision, RoutePolicy, SampleFormat,
 };
+pub use render::{LevelSnapshot, Levels};
