@@ -517,7 +517,7 @@ class _Block extends StatelessWidget {
       final tint = fill ?? (glass is Map ? s.color(glass['tint']) : null) ?? const Color(0x1AFFFFFF);
       w = ClipRRect(
         borderRadius: radius ?? BorderRadius.zero,
-        child: BackdropFilter(
+        child: BackdropFilter.grouped(
           filter: ui.ImageFilter.blur(sigmaX: blur.clamp(0, 80) / 2, sigmaY: blur.clamp(0, 80) / 2),
           child: DecoratedBox(
             decoration: BoxDecoration(color: tint, gradient: gradient, borderRadius: radius),
@@ -1219,7 +1219,7 @@ class _Block extends StatelessWidget {
     final radius = _radius();
     return ClipRRect(
       borderRadius: radius ?? BorderRadius.zero,
-      child: BackdropFilter(
+      child: BackdropFilter.grouped(
         filter: ui.ImageFilter.blur(sigmaX: r / 2, sigmaY: r / 2),
         child: ColoredBox(color: tint, child: const SizedBox.expand()),
       ),
@@ -1354,7 +1354,7 @@ class _Arrive extends StatefulWidget {
 class _ArriveState extends State<_Arrive> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: Duration(milliseconds: 520 + widget.delayMs.round()),
+    duration: Duration(milliseconds: 340 + widget.delayMs.round()),
   )..forward();
 
   @override
@@ -1368,10 +1368,10 @@ class _ArriveState extends State<_Arrive> with SingleTickerProviderStateMixin {
     animation: _c,
     child: widget.child,
     builder: (_, child) {
-      final total = 520 + widget.delayMs;
-      final t = Curves.easeOutCubic.transform(((_c.value * total - widget.delayMs) / 520).clamp(0.0, 1.0));
+      final total = 340 + widget.delayMs;
+      final t = Curves.easeOutQuart.transform(((_c.value * total - widget.delayMs) / 340).clamp(0.0, 1.0));
       if (t >= 1) return child!;
-      final off = (1 - t) * 28;
+      final off = (1 - t) * 18;
       return Opacity(
         opacity: t,
         child: Transform.translate(offset: widget.horizontal ? Offset(off, 0) : Offset(0, off), child: child),
@@ -1405,8 +1405,8 @@ class _PressableState extends State<_Pressable> {
     onPointerCancel: (_) => _set(false),
     child: AnimatedScale(
       scale: _down ? widget.scale : 1,
-      duration: Duration(milliseconds: _down ? 90 : 420),
-      curve: _down ? Curves.easeOut : Curves.elasticOut,
+      duration: Duration(milliseconds: _down ? 70 : 240),
+          curve: _down ? Curves.easeOut : Curves.easeOutBack,
       child: widget.child,
     ),
   );
@@ -1458,7 +1458,10 @@ class _CoverImage extends StatelessWidget {
     final p = path;
     if (p == null) return placeholder;
     return LayoutBuilder(builder: (context, c) {
-      final px = ((c.maxWidth.isFinite ? c.maxWidth : 600) * MediaQuery.devicePixelRatioOf(context)).clamp(64, 1600).round();
+      final want = (c.maxWidth.isFinite ? c.maxWidth : 600) * MediaQuery.devicePixelRatioOf(context);
+        // A few fixed sizes, so a cover shown at several sizes (a grid, a
+        // flight into the album page) decodes once, not once per size.
+        final px = const [128, 256, 384, 512, 768, 1024, 1600].firstWhere((b) => b >= want, orElse: () => 1600);
       return Image.file(File(p), fit: fit, cacheWidth: px, gaplessPlayback: true, width: double.infinity, height: double.infinity, errorBuilder: (_, _, _) => placeholder);
     });
   }
@@ -2028,9 +2031,9 @@ class _ListBlockState extends State<ListBlock> {
     final stagger = n.num('stagger', 0, 400);
     if (stagger == null || stagger == 0 || !_entering.add(i) || i > 24) return w;
     // Rows arrive one after another the first time the list shows.
-    final late = DateTime.now().difference(_born).inMilliseconds > 900;
+    final late = DateTime.now().difference(_born).inMilliseconds > 600;
     if (late) return w;
-    return _Arrive(delayMs: (stagger * i).clamp(0, 900).toDouble(), horizontal: n.str('direction') == 'row', child: w);
+    return _Arrive(delayMs: (stagger * i).clamp(0, 320).toDouble(), horizontal: n.str('direction') == 'row', child: w);
   }
 
   final Set<int> _entering = {};

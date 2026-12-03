@@ -54,17 +54,18 @@
     ".mono": { "font": "mono", "size": 11, "color": "$muted", "spacing": 0.4 },
     ".name": { "size": 15, "weight": 600, "color": "$ink", "spacing": -0.1 },
     ".sub": { "size": 13, "weight": 450, "color": "$inkSoft" },
-    ".glass": { "glass": 28, "background": "$panel", "border": 1, "borderColor": "$line" },
-    ".card": { "glass": 28, "background": "$panel", "border": 1, "borderColor": "$line", "corner": 24, "padding": 16 },
+    ".glass": { "background": "$panel", "border": 1, "borderColor": "$line" },
+    ".dock": { "glass": 24, "background": "$panel", "border": 1, "borderColor": "$line" },
+    ".card": { "background": "$panel", "border": 1, "borderColor": "$line", "corner": 24, "padding": 16 },
     ".row": { "padding": [9, 20, 9, 20] },
     ".pill": { "background": { "colors": ["$accent", "$accent2"], "angle": 110 }, "color": "$onAccent", "corner": 999, "height": 50,
       "padding": [0, 22, 0, 22], "weight": 700, "shadow": { "color": "$accent@0.45", "blur": 28, "y": 10 } },
-    ".ghost": { "glass": 20, "background": "$raised", "border": 1, "borderColor": "$line", "color": "$ink", "corner": 999, "height": 50, "padding": [0, 20, 0, 20] },
-    ".round": { "glass": 20, "background": "$raised", "border": 1, "borderColor": "$line", "color": "$ink" },
+    ".ghost": { "background": "$raised", "border": 1, "borderColor": "$line", "color": "$ink", "corner": 999, "height": 50, "padding": [0, 20, 0, 20] },
+    ".round": { "background": "$raised", "border": 1, "borderColor": "$line", "color": "$ink" },
     ".badge": { "font": "mono", "size": 9.5, "weight": 700, "color": "$onAccent", "background": { "colors": ["$accent", "$accent2"], "angle": 100 },
       "corner": 7, "padding": [3, 7, 3, 7], "spacing": 0.4 },
     ".soft-badge": { "font": "mono", "size": 9.5, "weight": 600, "color": "$inkSoft", "background": "$raised", "corner": 7, "padding": [3, 7, 3, 7] },
-    ".glass-badge": { "font": "mono", "size": 9.5, "weight": 700, "color": "#FFFFFF", "glass": 14, "background": "#00000055", "border": 1,
+    ".glass-badge": { "font": "mono", "size": 9.5, "weight": 700, "color": "#FFFFFF", "background": "#00000066", "border": 1,
       "borderColor": "#FFFFFF33", "corner": 8, "padding": [3, 7, 3, 7] },
     ".icon-tile": { "width": 40, "height": 40, "corner": 13, "align": "center", "justify": "center",
       "background": { "colors": ["$accent", "$accent2"], "angle": 135 } }
@@ -135,7 +136,7 @@
 
   "bottom": { "type": "column", "gap": 8, "padding": [0, 12, 8, 12], "children": [
     { "type": "stack", "when": "hasSong && setting.mini", "corner": 24, "clip": true, "tap": "player", "press": 0.98,
-      "enter": { "preset": "rise", "duration": 420 }, "class": "glass", "background": "$shade@0.55",
+      "enter": { "preset": "rise", "duration": 300 }, "class": "dock", "background": "$shade@0.55",
       "shadow": { "color": "#00000099", "blur": 30, "y": 12 },
       "children": [
         { "type": "row", "gap": 12, "align": "center", "padding": [8, 8, 10, 8], "children": [
@@ -155,13 +156,13 @@
         { "type": "progress", "style": "line", "height": 2.5, "left": 14, "right": 14, "bottom": 0,
           "color": "$accent", "track": "#FFFFFF14" }
       ] },
-    { "type": "row", "justify": "around", "padding": [4, 6, 4, 6], "corner": 28, "class": "glass", "background": "$shade@0.62",
+    { "type": "row", "justify": "around", "padding": [4, 6, 4, 6], "corner": 28, "class": "dock", "background": "$shade@0.62",
       "shadow": { "color": "#00000099", "blur": 30, "y": 12 },
       "children": [
         { "type": "use", "component": "navTab", "action": "tab:home", "children": [
           { "type": "stack", "width": 52, "height": 30, "children": [
             { "type": "shape", "shape": "pill", "inset": true, "fill": { "colors": ["$accent@0.32", "$accent2@0.22"], "angle": 120 },
-              "states": [ { "when": "tab != 'home'", "opacity": 0, "scale": 0.5 } ], "transition": "spring" },
+              "states": [ { "when": "tab != 'home'", "opacity": 0, "scale": 0.5 } ], "transition": { "duration": 260, "easing": "easeOut" } },
             { "type": "icon", "icon": "home", "size": 22, "align": "center", "color": "=tab == 'home' ? '$ink' : '$muted'" }
           ] },
           { "type": "text", "text": "Home", "size": 10.5, "weight": 600, "when": "setting.labels", "color": "=tab == 'home' ? '$ink' : '$muted'" }
@@ -169,7 +170,7 @@
         { "type": "use", "component": "navTab", "action": "tab:library", "children": [
           { "type": "stack", "width": 52, "height": 30, "children": [
             { "type": "shape", "shape": "pill", "inset": true, "fill": { "colors": ["$accent@0.32", "$accent2@0.22"], "angle": 120 },
-              "states": [ { "when": "tab != 'library'", "opacity": 0, "scale": 0.5 } ], "transition": "spring" },
+              "states": [ { "when": "tab != 'library'", "opacity": 0, "scale": 0.5 } ], "transition": { "duration": 260, "easing": "easeOut" } },
             { "type": "icon", "icon": "library", "size": 22, "align": "center", "color": "=tab == 'library' ? '$ink' : '$muted'" }
           ] },
           { "type": "text", "text": "Library", "size": 10.5, "weight": 600, "when": "setting.labels", "color": "=tab == 'library' ? '$ink' : '$muted'" }
@@ -177,7 +178,7 @@
         { "type": "use", "component": "navTab", "action": "tab:search", "children": [
           { "type": "stack", "width": 52, "height": 30, "children": [
             { "type": "shape", "shape": "pill", "inset": true, "fill": { "colors": ["$accent@0.32", "$accent2@0.22"], "angle": 120 },
-              "states": [ { "when": "tab != 'search'", "opacity": 0, "scale": 0.5 } ], "transition": "spring" },
+              "states": [ { "when": "tab != 'search'", "opacity": 0, "scale": 0.5 } ], "transition": { "duration": 260, "easing": "easeOut" } },
             { "type": "icon", "icon": "search", "size": 22, "align": "center", "color": "=tab == 'search' ? '$ink' : '$muted'" }
           ] },
           { "type": "text", "text": "Search", "size": 10.5, "weight": 600, "when": "setting.labels", "color": "=tab == 'search' ? '$ink' : '$muted'" }
@@ -185,7 +186,7 @@
         { "type": "use", "component": "navTab", "action": "tab:settings", "children": [
           { "type": "stack", "width": 52, "height": 30, "children": [
             { "type": "shape", "shape": "pill", "inset": true, "fill": { "colors": ["$accent@0.32", "$accent2@0.22"], "angle": 120 },
-              "states": [ { "when": "tab != 'settings'", "opacity": 0, "scale": 0.5 } ], "transition": "spring" },
+              "states": [ { "when": "tab != 'settings'", "opacity": 0, "scale": 0.5 } ], "transition": { "duration": 260, "easing": "easeOut" } },
             { "type": "icon", "icon": "settings", "size": 22, "align": "center", "color": "=tab == 'settings' ? '$ink' : '$muted'" }
           ] },
           { "type": "text", "text": "Settings", "size": 10.5, "weight": 600, "when": "setting.labels", "color": "=tab == 'settings' ? '$ink' : '$muted'" }
@@ -207,14 +208,14 @@
               ] },
               { "type": "text", "text": "{greeting}", "class": "display", "size": 34, "lines": 2,
                 "gradient": { "colors": ["$ink", "$ink", "$accent", "$accent2"], "stops": [0, 0.45, 0.8, 1], "angle": 105 },
-                "enter": "rise 700ms" }
+                "enter": "rise 420ms" }
             ] },
             { "type": "button", "icon": "store", "action": "store", "size": 46, "class": "round", "margin": [4, 0, 0, 0] }
           ] },
 
           { "type": "stack", "when": "hasSong", "margin": [0, 16, 0, 16], "height": 236, "corner": 30, "clip": true, "tap": "player", "press": 0.98,
             "border": 1, "borderColor": "#FFFFFF24", "shadow": { "color": "$accent@0.35", "blur": 60, "y": 22 },
-            "enter": { "preset": "rise", "duration": 600, "delay": 80 },
+            "enter": { "preset": "rise", "duration": 380, "delay": 40 },
             "children": [
               { "type": "effect", "kind": "mesh", "inset": true, "colors": ["$coverVibrant@0.85", "$coverAlt@0.7", "$coverLight@0.45", "$coverVibrant@0.5"],
                 "base": "$coverDark", "intensity": 0.95, "react": 1.6, "speed": "=setting.motion == 'still' ? 0 : 1.3" },
@@ -234,7 +235,7 @@
                     "color": "=bitPerfect ? '$good' : '#FFFFFF'", "when": "quality || bitPerfect" },
                   { "type": "row", "gap": 8, "align": "center", "children": [
                     { "type": "button", "action": "playPause", "size": 50, "background": "#FFFFFF", "color": "#07060C", "on": { "tap": "pop" } },
-                    { "type": "button", "icon": "next", "action": "next", "size": 44, "glass": 16, "background": "#FFFFFF22", "color": "#FFFFFF" }
+                    { "type": "button", "icon": "next", "action": "next", "size": 44, "background": "#FFFFFF22", "color": "#FFFFFF" }
                   ] }
                 ] }
               ] },
@@ -255,7 +256,7 @@
             ] },
 
           { "type": "row", "class": "card", "margin": [0, 16, 0, 16], "corner": 26, "padding": [18, 6, 18, 6], "when": "!library.empty",
-            "enter": { "preset": "rise", "duration": 600, "delay": 160 },
+            "enter": { "preset": "rise", "duration": 380, "delay": 80 },
             "children": [
               { "type": "column", "flex": 1, "gap": 4, "children": [
                 { "type": "text", "text": "{library.tracks}", "font": "display", "size": 24, "weight": 600, "color": "$ink", "tabular": true },
@@ -302,7 +303,7 @@
                 { "type": "text", "text": "Recently added", "class": "h2" } ] },
               { "type": "space", "grow": true }
             ] },
-            { "type": "list", "source": "library:recent", "direction": "row", "height": 236, "gap": 16, "limit": 20, "stagger": 60,
+            { "type": "list", "source": "library:recent", "direction": "row", "height": 236, "gap": 16, "limit": 20, "stagger": 18,
               "padding": [0, 20, 0, 20],
               "item": { "type": "column", "width": 168, "align": "start", "gap": 8, "tap": "open:album?id={item.id}", "children": [
                 { "type": "stack", "hero": "album-{item.id}", "children": [
@@ -322,7 +323,7 @@
                 { "type": "text", "text": "Artists", "class": "h2" } ] },
               { "type": "space", "grow": true }
             ] },
-            { "type": "list", "source": "library:artists", "direction": "row", "height": 140, "gap": 16, "limit": 30, "stagger": 50,
+            { "type": "list", "source": "library:artists", "direction": "row", "height": 140, "gap": 16, "limit": 30, "stagger": 16,
               "padding": [0, 20, 0, 20],
               "item": { "type": "column", "width": 96, "gap": 10, "tap": "open:artist?id={item.id}", "children": [
                 { "type": "stack", "width": 96, "height": 96, "hero": "artist-{item.id}", "children": [
@@ -349,7 +350,7 @@
           { "type": "stack", "width": 312, "height": 46, "corner": 23, "class": "glass", "children": [
             { "type": "shape", "shape": "pill", "width": 100, "height": 38, "top": 4, "left": 5,
               "fill": { "colors": ["$accent", "$accent2"], "angle": 110 },
-              "states": [ { "when": "section == 'artists'", "x": 100.7 }, { "when": "section == 'tracks'", "x": 201.3 } ], "transition": "spring" },
+              "states": [ { "when": "section == 'artists'", "x": 100.7 }, { "when": "section == 'tracks'", "x": 201.3 } ], "transition": { "duration": 260, "easing": "easeOut" } },
             { "type": "row", "inset": true, "padding": [0, 5, 0, 5], "gap": 0, "children": [
               { "type": "box", "flex": 1, "height": 46, "justify": "center", "tap": "var:section=albums", "press": false, "children": [
                 { "type": "text", "text": "Albums", "size": 13, "weight": 700, "color": "=(section || 'albums') == 'albums' ? '$onAccent' : '$inkSoft'" } ] },
@@ -363,12 +364,12 @@
         { "type": "text", "text": "{scanStatus}", "class": "mono", "padding": [0, 20, 8, 20], "when": "scanning" },
 
         { "type": "list", "grow": true, "when": "(section || 'albums') == 'albums' && setting.albumsAs == 'grid'",
-          "source": "library:albums", "columns": 2, "itemAspect": 0.74, "gap": 16, "padding": [4, 20, 24, 20], "stagger": 45,
+          "source": "library:albums", "columns": 2, "itemAspect": 0.74, "gap": 16, "padding": [4, 20, 24, 20], "stagger": 24,
           "item": { "type": "use", "component": "albumTile" },
           "empty": { "type": "text", "text": "No albums yet. Scan from Home.", "class": "sub", "padding": 20 } },
 
         { "type": "list", "grow": true, "when": "(section || 'albums') == 'albums' && setting.albumsAs == 'list'",
-          "source": "library:albums", "padding": [0, 0, 24, 0], "stagger": 30,
+          "source": "library:albums", "padding": [0, 0, 24, 0], "stagger": 18,
           "item": { "type": "row", "class": "row", "gap": 14, "align": "center", "tap": "open:album?id={item.id}", "children": [
             { "type": "cover", "source": "item", "width": 60, "corner": 14, "shadow": false, "hero": "album-{item.id}" },
             { "type": "column", "align": "start", "gap": 3, "flex": 1, "children": [
@@ -377,7 +378,7 @@
             { "type": "text", "text": "{item.quality}", "class": "{=item.hires ? 'badge' : 'soft-badge'}", "when": "item.quality" }
           ] } },
 
-        { "type": "list", "grow": true, "when": "section == 'artists'", "source": "library:artists", "padding": [0, 0, 24, 0], "stagger": 30,
+        { "type": "list", "grow": true, "when": "section == 'artists'", "source": "library:artists", "padding": [0, 0, 24, 0], "stagger": 18,
           "item": { "type": "row", "class": "row", "gap": 14, "align": "center", "tap": "open:artist?id={item.id}", "children": [
             { "type": "stack", "width": 60, "height": 60, "hero": "artist-{item.id}", "children": [
               { "type": "shape", "shape": "circle", "inset": true, "fill": { "type": "sweep", "colors": ["$accent", "$accent2", "$ice", "$accent"] } },
@@ -388,7 +389,7 @@
             { "type": "icon", "icon": "chevron", "color": "$muted" }
           ] } },
 
-        { "type": "list", "grow": true, "when": "section == 'tracks'", "source": "library:tracks", "padding": [0, 0, 24, 0], "stagger": 25,
+        { "type": "list", "grow": true, "when": "section == 'tracks'", "source": "library:tracks", "padding": [0, 0, 24, 0], "stagger": 16,
           "header": { "type": "row", "padding": [0, 20, 10, 20], "gap": 10, "children": [
             { "type": "button", "text": "Shuffle all", "icon": "shuffle", "action": "shuffleNode:tracks", "class": "pill" },
             { "type": "button", "text": "Play", "icon": "play", "action": "playNode:tracks", "class": "ghost" }
@@ -402,7 +403,7 @@
       "data": "library:{param.id}",
       "background": { "type": "use", "component": "pageBackdrop", "inset": true },
       "root": { "type": "stack", "children": [
-        { "type": "list", "inset": true, "source": "library:{param.id}", "padding": [0, 0, 24, 0], "stagger": 30,
+        { "type": "list", "inset": true, "source": "library:{param.id}", "padding": [0, 0, 24, 0], "stagger": 18,
           "header": { "type": "column", "gap": 12, "padding": [64, 20, 18, 20], "children": [
             { "type": "column", "gap": 0, "y": "=scroll * 0.45", "scale": "=max(0.72, 1 - scroll / 900)", "opacity": "=clamp(1 - scroll / 360, 0, 1)",
               "children": [
@@ -448,7 +449,7 @@
       "data": "library:{param.id}",
       "background": { "type": "use", "component": "pageBackdrop", "inset": true },
       "root": { "type": "stack", "children": [
-        { "type": "list", "inset": true, "source": "library:{param.id}", "columns": 2, "itemAspect": 0.74, "gap": 16, "stagger": 45,
+        { "type": "list", "inset": true, "source": "library:{param.id}", "columns": 2, "itemAspect": 0.74, "gap": 16, "stagger": 24,
           "padding": [0, 20, 24, 20],
           "header": { "type": "column", "gap": 12, "padding": [64, 20, 22, 20], "children": [
             { "type": "stack", "width": 190, "height": 190, "hero": "artist-{param.id}",
@@ -538,7 +539,7 @@
           { "type": "button", "action": "shuffle", "size": 44, "class": "round", "color": "$inkSoft", "activeColor": "$accent" },
           { "type": "button", "action": "repeat", "size": 44, "class": "round", "color": "$inkSoft", "activeColor": "$accent" }
         ] },
-        { "type": "list", "grow": true, "source": "queue", "padding": [0, 0, 24, 0], "stagger": 25,
+        { "type": "list", "grow": true, "source": "queue", "padding": [0, 0, 24, 0], "stagger": 16,
           "header": { "type": "row", "class": "card", "margin": [8, 16, 14, 16], "gap": 14, "align": "center", "corner": 24, "when": "hasSong",
             "children": [
               { "type": "cover", "width": 72, "corner": 18, "shadow": { "color": "$accent@0.4", "blur": 26, "y": 10 } },

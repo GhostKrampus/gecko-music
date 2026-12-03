@@ -92,6 +92,15 @@ version (a package's own `.agsl` shaders need Android 13).
   `grain` adds film grain so gradients don't band.
 - `grain`: moving film grain over whatever is under it (`amount`, 0 to 1).
 
+The mesh is drawn small and stretched smoothly, at up to 30 updates a
+second, so it costs almost nothing and the screen above it keeps the
+display's full rate (90 or 120 Hz).
+
+**Keep it smooth:** frosted glass (`glass`, and the `blur` block) has to
+re-blur everything under it on every frame when that is moving. Over a
+living backdrop, use it only where content scrolls underneath (a floating
+bar, a top bar) and give cards a plain translucent `background` instead.
+
 ### Shared-element flights
 
 `"hero": "album-{item.id}"` on any block: when a screen opens with a block

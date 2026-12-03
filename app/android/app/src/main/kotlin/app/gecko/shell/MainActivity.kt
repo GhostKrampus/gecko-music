@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.Settings
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -21,6 +22,31 @@ class MainActivity : FlutterActivity() {
     private var controller: ListenableFuture<MediaController>? = null
     private var pendingPermission: MethodChannel.Result? = null
     private var shaders: PlayerShaders? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        useTopRefreshRate()
+    }
+
+    /**
+     * Ask for the display's fastest mode at the current resolution. Many
+     * phones run apps at 60 Hz unless they ask, which makes 90/120 Hz
+     * screens feel choppy.
+     */
+    private fun useTopRefreshRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay
+        } ?: return
+        val current = display.mode
+        val best = display.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: return
+        if (best.modeId != current.modeId || window.attributes.preferredDisplayModeId != best.modeId) {
+            window.attributes = window.attributes.also { it.preferredDisplayModeId = best.modeId }
+        }
+    }
 
     override fun onStart() {
         super.onStart()
