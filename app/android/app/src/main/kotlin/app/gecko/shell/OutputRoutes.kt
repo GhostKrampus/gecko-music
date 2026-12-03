@@ -222,7 +222,7 @@ class OutputRoutes(context: Context) : RouteProvider {
         device ?: return ""
         val rates = device.sampleRates.filter { it > 0 }.sorted()
         val maxRate = rates.maxOrNull()
-        val depths = device.encodings.mapNotNull {
+        val depths = device.encodings.toList().mapNotNull {
             when (it) {
                 AudioFormat.ENCODING_PCM_16BIT -> 16
                 AudioFormat.ENCODING_PCM_24BIT_PACKED -> 24
