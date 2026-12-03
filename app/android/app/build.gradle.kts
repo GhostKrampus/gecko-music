@@ -47,6 +47,10 @@ android {
         }
     }
 
+    // Unit tests run against the release build CI already made (AGP 9 only
+    // creates unit test tasks for this one build type).
+    testBuildType = "release"
+
     buildTypes {
         release {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
