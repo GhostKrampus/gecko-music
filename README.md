@@ -15,8 +15,8 @@ Status: **phase 0 (foundations)**. See `docs/README.md` for the plan.
 | `core/crates/gko-abi` | C-ABI tables between the host and native `.gko` packages |
 | `core/crates/gko-loader` | Signature checks, native package loading, crash tracking |
 | `app/` | Flutter app; `app/android` is the Kotlin shell (headless core start, later Media3, Android Auto, Cast) |
-| `packages/` | Official `.gko` packages (phase 0: `hello-native` test package) |
-| `tools/gko` | The `gko` CLI (phase 0: keygen, sign, verify, call) |
+| `packages/` | Official `.gko` packages (players, Local Library), published to the Store by CI; see `docs/packages.md` |
+| `tools/gko` | The `gko` CLI: keygen, sign, verify, pack, index, install, call |
 | `sdk/` | .gko SDK (phase 3) |
 | `scripts/` | Build helpers |
 
@@ -41,7 +41,11 @@ cd app && flutter build apk --release --target-platform android-arm64 --dart-def
 After changing `core/crates/gecko-bridge/src/api` or `src/kotlin.rs`, run
 `scripts/gen-bindings.sh` (needs `flutter_rust_bridge_codegen` 2.13.0).
 
-## Release signing secrets
+## Signing secrets
+
+`GKO_SIGNING_KEY`: signs the official `.gko` packages (see `docs/packages.md`).
+
+APK release signing:
 
 `GECKO_KEYSTORE_B64`, `GECKO_KEYSTORE_PASSWORD`, `GECKO_KEY_ALIAS`,
 `GECKO_KEY_PASSWORD`. Without them, tag builds fall back to debug signing.

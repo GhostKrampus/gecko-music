@@ -38,6 +38,7 @@ blake3 = "1"
 hex = "0.4"
 base64 = "0.22"
 tempfile = "3"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 flutter_rust_bridge = "=2.13.0"
 uniffi = "0.29"
 

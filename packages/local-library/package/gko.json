@@ -5,9 +5,14 @@
   "version": "0.1.0",
   "api": "gko:host@0.1",
   "description": "Finds the music on this device: FLAC, ALAC, WAV, AIFF, DSF, DFF, MP3, AAC and Ogg, with tags and cover art.",
-  "capabilities": ["library.source"],
-  "permissions": ["storage.audio"],
+  "capabilities": [
+    "library.source"
+  ],
+  "permissions": [
+    "storage.audio"
+  ],
   "native": {
     "android-aarch64": "libgko_local_library.so"
-  }
+  },
+  "author": "Gecko"
 }

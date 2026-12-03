@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Build, sign and pack every official .gko package, and write the
+# marketplace index.
+#
+#   scripts/build-packages.sh <out-dir> <secret-key-file> [base-url]
+#
+# Packages:
+#   packages/players/<name>/          data-only players (copied as they are)
+#   packages/local-library/package/   gko.json + the arm64 library from
+#                                     scripts/build-native.sh (release)
+#
+# Output: <out-dir>/<id>-<version>.gko for each package and
+# <out-dir>/index.json listing them with download URLs under base-url.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+OUT="$1"
+KEY="$2"
+BASE="${3:-https://raw.githubusercontent.com/GhostKrampus/gecko-music/store/packages}"
+GKO="cargo run -q -p gko-cli --"
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+mkdir -p "$OUT"
+rm -f "$OUT"/*.gko "$OUT"/index.json
+
+pack() {
+  local dir="$1"
+  local id version
+  id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$dir/gko.json")
+  version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$dir/gko.json")
+  rm -f "$dir/SIGNATURE"
+  $GKO sign "$dir" "$KEY" > /dev/null
+  $GKO pack "$dir" "$OUT/$id-$version.gko"
+}
+
+for src in packages/players/*/; do
+  name=$(basename "$src")
+  cp -r "$src" "$STAGE/$name"
+  pack "$STAGE/$name"
+done
+
+LIB=target/aarch64-linux-android/release/libgko_local_library.so
+if [ -f "$LIB" ]; then
+  cp -r packages/local-library/package "$STAGE/local-library"
+  cp "$LIB" "$STAGE/local-library/"
+  pack "$STAGE/local-library"
+else
+  echo "skipping local-library: $LIB not built (run scripts/build-native.sh release)" >&2
+fi
+
+$GKO index "$OUT" "$BASE"

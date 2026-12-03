@@ -17,3 +17,5 @@ serde_json.workspace = true
 ed25519-dalek.workspace = true
 rand.workspace = true
 hex.workspace = true
+tempfile.workspace = true
+blake3.workspace = true

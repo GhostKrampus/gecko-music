@@ -20,11 +20,11 @@ fn local_library(package_dir: &str, official_key_hex: &str) -> anyhow::Result<Ar
         return Ok(p.clone());
     }
     let core = Core::get()?;
-    let key = crate::spike::parse_key(official_key_hex)?;
+    let keys = crate::api::store::trusted(official_key_hex)?;
     let pkg = Arc::new(NativePackage::load(
         Path::new(package_dir),
         &core.data_dir().join("packages/native"),
-        &[key],
+        &keys,
         crate::spike::crash_guard(core.data_dir())?,
     )?);
     *slot = Some(pkg.clone());
@@ -44,6 +44,7 @@ pub struct ScanSummary {
 /// Scan `roots` with the Local Library package (an unpacked, signed .gko
 /// in `package_dir`). Tracks land in the library batch by batch, with a
 /// library-changed event after each, so screens fill in while it runs.
+/// `official_key_hex`: trusted keys, hex, comma separated.
 pub fn library_scan(
     package_dir: String,
     official_key_hex: String,

@@ -5,6 +5,7 @@
 
 import 'api/core.dart';
 import 'api/library.dart';
+import 'api/store.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -71,7 +72,7 @@ class GeckoCore
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -585995408;
+  int get rustContentHash => -847137786;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -151,6 +152,17 @@ abstract class GeckoCoreApi extends BaseApi {
   Future<void> crateApiCoreSetShuffle({required bool enabled});
 
   Future<CoreStatus> crateApiCoreStartCore({required String dataDir});
+
+  Future<StorePackage> crateApiStoreStoreInstall({
+    required String file,
+    required String trustedKeys,
+  });
+
+  Future<List<StorePackage>> crateApiStoreStoreInstalled({
+    required String trustedKeys,
+  });
+
+  Future<void> crateApiStoreStoreRemove({required String id});
 
   Future<void> crateApiCoreTick({required BigInt elapsedMs});
 
@@ -868,6 +880,101 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
       const TaskConstMeta(debugName: "start_core", argNames: ["dataDir"]);
 
   @override
+  Future<StorePackage> crateApiStoreStoreInstall({
+    required String file,
+    required String trustedKeys,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(file, serializer);
+          sse_encode_String(trustedKeys, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 25,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_store_package,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiStoreStoreInstallConstMeta,
+        argValues: [file, trustedKeys],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStoreStoreInstallConstMeta => const TaskConstMeta(
+    debugName: "store_install",
+    argNames: ["file", "trustedKeys"],
+  );
+
+  @override
+  Future<List<StorePackage>> crateApiStoreStoreInstalled({
+    required String trustedKeys,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(trustedKeys, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 26,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_store_package,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiStoreStoreInstalledConstMeta,
+        argValues: [trustedKeys],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStoreStoreInstalledConstMeta =>
+      const TaskConstMeta(
+        debugName: "store_installed",
+        argNames: ["trustedKeys"],
+      );
+
+  @override
+  Future<void> crateApiStoreStoreRemove({required String id}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 27,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiStoreStoreRemoveConstMeta,
+        argValues: [id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiStoreStoreRemoveConstMeta =>
+      const TaskConstMeta(debugName: "store_remove", argNames: ["id"]);
+
+  @override
   Future<void> crateApiCoreTick({required BigInt elapsedMs}) {
     return handler.executeNormal(
       NormalTask(
@@ -877,7 +984,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 25,
+            funcId: 28,
             port: port_,
           );
         },
@@ -904,7 +1011,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 26,
+            funcId: 29,
             port: port_,
           );
         },
@@ -1065,6 +1172,12 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
+  List<StorePackage> dco_decode_list_store_package(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_store_package).toList();
+  }
+
+  @protected
   NowPlaying dco_decode_now_playing(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -1160,6 +1273,23 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
       bitsPerSample: dco_decode_opt_box_autoadd_u_32(arr[8]),
       dsdRate: dco_decode_opt_box_autoadd_u_32(arr[9]),
       durationMs: dco_decode_opt_box_autoadd_u_64(arr[10]),
+    );
+  }
+
+  @protected
+  StorePackage dco_decode_store_package(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return StorePackage(
+      id: dco_decode_String(arr[0]),
+      name: dco_decode_String(arr[1]),
+      version: dco_decode_String(arr[2]),
+      description: dco_decode_String(arr[3]),
+      capabilities: dco_decode_list_String(arr[4]),
+      dir: dco_decode_String(arr[5]),
+      signer: dco_decode_String(arr[6]),
     );
   }
 
@@ -1377,6 +1507,20 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
+  List<StorePackage> sse_decode_list_store_package(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <StorePackage>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_store_package(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   NowPlaying sse_decode_now_playing(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_current = sse_decode_opt_box_autoadd_song_info(deserializer);
@@ -1515,6 +1659,27 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
       bitsPerSample: var_bitsPerSample,
       dsdRate: var_dsdRate,
       durationMs: var_durationMs,
+    );
+  }
+
+  @protected
+  StorePackage sse_decode_store_package(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_version = sse_decode_String(deserializer);
+    var var_description = sse_decode_String(deserializer);
+    var var_capabilities = sse_decode_list_String(deserializer);
+    var var_dir = sse_decode_String(deserializer);
+    var var_signer = sse_decode_String(deserializer);
+    return StorePackage(
+      id: var_id,
+      name: var_name,
+      version: var_version,
+      description: var_description,
+      capabilities: var_capabilities,
+      dir: var_dir,
+      signer: var_signer,
     );
   }
 
@@ -1712,6 +1877,18 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
+  void sse_encode_list_store_package(
+    List<StorePackage> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_store_package(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_now_playing(NowPlaying self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_box_autoadd_song_info(self.current, serializer);
@@ -1807,6 +1984,18 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
     sse_encode_opt_box_autoadd_u_32(self.bitsPerSample, serializer);
     sse_encode_opt_box_autoadd_u_32(self.dsdRate, serializer);
     sse_encode_opt_box_autoadd_u_64(self.durationMs, serializer);
+  }
+
+  @protected
+  void sse_encode_store_package(StorePackage self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.version, serializer);
+    sse_encode_String(self.description, serializer);
+    sse_encode_list_String(self.capabilities, serializer);
+    sse_encode_String(self.dir, serializer);
+    sse_encode_String(self.signer, serializer);
   }
 
   @protected

@@ -8,6 +8,7 @@
 
 import 'api/core.dart';
 import 'api/library.dart';
+import 'api/store.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -73,6 +74,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   List<SongInfo> dco_decode_list_song_info(dynamic raw);
 
   @protected
+  List<StorePackage> dco_decode_list_store_package(dynamic raw);
+
+  @protected
   NowPlaying dco_decode_now_playing(dynamic raw);
 
   @protected
@@ -95,6 +99,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   SongInfo dco_decode_song_info(dynamic raw);
+
+  @protected
+  StorePackage dco_decode_store_package(dynamic raw);
 
   @protected
   int dco_decode_u_16(dynamic raw);
@@ -162,6 +169,11 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   List<SongInfo> sse_decode_list_song_info(SseDeserializer deserializer);
 
   @protected
+  List<StorePackage> sse_decode_list_store_package(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   NowPlaying sse_decode_now_playing(SseDeserializer deserializer);
 
   @protected
@@ -184,6 +196,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   SongInfo sse_decode_song_info(SseDeserializer deserializer);
+
+  @protected
+  StorePackage sse_decode_store_package(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_16(SseDeserializer deserializer);
@@ -267,6 +282,12 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   void sse_encode_list_song_info(List<SongInfo> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_store_package(
+    List<StorePackage> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_now_playing(NowPlaying self, SseSerializer serializer);
 
   @protected
@@ -292,6 +313,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   void sse_encode_song_info(SongInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_store_package(StorePackage self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_16(int self, SseSerializer serializer);

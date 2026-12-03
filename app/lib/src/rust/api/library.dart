@@ -13,6 +13,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 /// Scan `roots` with the Local Library package (an unpacked, signed .gko
 /// in `package_dir`). Tracks land in the library batch by batch, with a
 /// library-changed event after each, so screens fill in while it runs.
+/// `official_key_hex`: trusted keys, hex, comma separated.
 Future<ScanSummary> libraryScan({
   required String packageDir,
   required String officialKeyHex,

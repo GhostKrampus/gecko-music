@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'library_screen.dart';
 import 'player/screen.dart';
+import 'store/store_screen.dart';
 import 'src/rust/api/core.dart' as core;
 import 'src/rust/frb_generated.dart';
 
@@ -221,8 +222,13 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
             icon: const Icon(Icons.library_music_outlined),
             label: const Text('Library'),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => LibraryScreen(stagePackage: _stageAssets, officialKey: spikeKey),
+              builder: (_) => const LibraryScreen(),
             )),
+          ),
+          TextButton.icon(
+            icon: const Icon(Icons.storefront_outlined),
+            label: const Text('Store'),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StoreScreen())),
           ),
           TextButton.icon(
             icon: const Icon(Icons.graphic_eq),
