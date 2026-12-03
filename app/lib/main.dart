@@ -56,6 +56,8 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
   core.CoreStatus? _status;
   String? _error;
   String? _spike;
+  String? _dex;
+  static const _packages = MethodChannel('app.gecko/packages');
   final List<String> _events = [];
   StreamSubscription<String>? _sub;
   Timer? _clock;
@@ -113,35 +115,80 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
     await _refresh();
   }
 
-  /// Copy the bundled spike package into app-private storage (standing in
-  /// for a download), then have Rust verify, install, load and call it.
+  /// Copy a bundled spike package into app-private storage (standing in for
+  /// a download) and return its folder.
+  Future<String> _stagePackage(String name) async {
+    if (spikeKey.isEmpty) {
+      throw StateError('this build has no GKO_SPIKE_KEY; use a CI build');
+    }
+    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+    final prefix = 'assets/spike/$name/';
+    final assets = manifest.listAssets().where((a) => a.startsWith(prefix));
+    final support = await getApplicationSupportDirectory();
+    final target = Directory('${support.path}/downloads/$name');
+    if (await target.exists()) await target.delete(recursive: true);
+    await target.create(recursive: true);
+    for (final asset in assets) {
+      final data = await rootBundle.load(asset);
+      final out = File('${target.path}/${asset.substring(prefix.length)}');
+      await out.create(recursive: true);
+      await out.writeAsBytes(data.buffer.asUint8List(), flush: true);
+    }
+    return target.path;
+  }
+
+  static String _pretty(Object? json) =>
+      const JsonEncoder.withIndent('  ').convert(json);
+
+  static String _describe(Object e) =>
+      e is PlatformException ? '${e.code}: ${e.message}' : '$e';
+
+  /// Rust verifies, installs, loads and calls the native spike package.
   Future<void> _runSpike() async {
     setState(() => _spike = 'running…');
     try {
-      if (spikeKey.isEmpty) {
-        throw StateError('this build has no GKO_SPIKE_KEY; use a CI build');
-      }
-      final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
-      const prefix = 'assets/spike/hello-native/';
-      final assets = manifest.listAssets().where((a) => a.startsWith(prefix));
-      final support = await getApplicationSupportDirectory();
-      final target = Directory('${support.path}/downloads/hello-native');
-      if (await target.exists()) await target.delete(recursive: true);
-      await target.create(recursive: true);
-      for (final asset in assets) {
-        final data = await rootBundle.load(asset);
-        final out = File('${target.path}/${asset.substring(prefix.length)}');
-        await out.writeAsBytes(data.buffer.asUint8List(), flush: true);
-      }
+      final dir = await _stagePackage('hello-native');
       final result = await core.nativeSpike(
-        packageDir: target.path,
+        packageDir: dir,
         officialKeyHex: spikeKey,
         method: 'hello',
         inputJson: jsonEncode({'name': 'Gecko'}),
       );
-      setState(() => _spike = const JsonEncoder.withIndent('  ').convert(jsonDecode(result)));
+      setState(() => _spike = _pretty(jsonDecode(result)));
     } catch (e) {
       setState(() => _spike = 'failed: $e');
+    }
+  }
+
+  /// Rust verifies and installs the dex; Kotlin loads it in an isolated class
+  /// loader and calls it.
+  Future<void> _runDexSpike() async {
+    setState(() => _dex = 'running…');
+    try {
+      final dir = await _stagePackage('hello-dex');
+      final info = await _packages.invokeMapMethod<String, Object?>(
+        'load',
+        {'dir': dir, 'key': spikeKey},
+      );
+      Future<Object?> call(String method) async => jsonDecode((await _packages
+          .invokeMethod<String>('call', {'id': 'hello-dex', 'method': method, 'input': '{}'}))!);
+      final hello = await call('hello');
+      final isolation = await call('isolation');
+      setState(() => _dex = _pretty({'loaded': info, 'hello': hello, 'isolation': isolation}));
+    } catch (e) {
+      setState(() => _dex = 'failed: ${_describe(e)}');
+    }
+  }
+
+  /// Make hello-dex throw. The second crash in a row disables it.
+  Future<void> _crashDex() async {
+    try {
+      await _packages.invokeMethod<String>(
+        'call',
+        {'id': 'hello-dex', 'method': 'crash', 'input': '{}'},
+      );
+    } catch (e) {
+      setState(() => _dex = 'crash reported: ${_describe(e)}');
     }
   }
 
@@ -183,6 +230,18 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: SelectableText(_spike!, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+            ),
+          const Divider(height: 32),
+          Text('Android code .gko spike', style: text.titleMedium),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            FilledButton.tonal(onPressed: _runDexSpike, child: const Text('Install and call hello-dex')),
+            OutlinedButton(onPressed: _crashDex, child: const Text('Crash hello-dex')),
+          ]),
+          if (_dex != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: SelectableText(_dex!, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
             ),
           const Divider(height: 32),
           Text('Core events', style: text.titleMedium),

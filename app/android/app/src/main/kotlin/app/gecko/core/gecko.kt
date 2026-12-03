@@ -748,6 +748,14 @@ internal open class UniffiVTableCallbackInterfaceCoreListener(
 
 
 
+
+
+
+
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -763,9 +771,17 @@ internal open class UniffiVTableCallbackInterfaceCoreListener(
 // when the library is loaded.
 internal interface IntegrityCheckingUniffiLib : Library {
     // Integrity check functions only
-    fun uniffi_gecko_bridge_checksum_func_shell_listen(
+    fun uniffi_gecko_bridge_checksum_func_shell_install_android_code(
+): Short
+fun uniffi_gecko_bridge_checksum_func_shell_listen(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_native_spike(
+): Short
+fun uniffi_gecko_bridge_checksum_func_shell_package_call_begin(
+): Short
+fun uniffi_gecko_bridge_checksum_func_shell_package_call_end(
+): Short
+fun uniffi_gecko_bridge_checksum_func_shell_package_reenable(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_ping(
 ): Short
@@ -835,10 +851,18 @@ fun uniffi_gecko_bridge_fn_init_callback_vtable_corelistener(`vtable`: UniffiVTa
 ): Unit
 fun uniffi_gecko_bridge_fn_method_corelistener_on_event(`ptr`: Pointer,`json`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_gecko_bridge_fn_func_shell_install_android_code(`packageDir`: RustBuffer.ByValue,`officialKeyHex`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_listen(`listener`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_gecko_bridge_fn_func_shell_native_spike(`packageDir`: RustBuffer.ByValue,`officialKeyHex`: RustBuffer.ByValue,`method`: RustBuffer.ByValue,`inputJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+fun uniffi_gecko_bridge_fn_func_shell_package_call_begin(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+fun uniffi_gecko_bridge_fn_func_shell_package_call_end(`id`: RustBuffer.ByValue,`ok`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+fun uniffi_gecko_bridge_fn_func_shell_package_reenable(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
 fun uniffi_gecko_bridge_fn_func_shell_ping(uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_start_core(`dataDir`: RustBuffer.ByValue,`startedBy`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -973,10 +997,22 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_install_android_code() != 30115.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_listen() != 16686.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_native_spike() != 16994.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_package_call_begin() != 30343.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_package_call_end() != 60327.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_package_reenable() != 44860.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_ping() != 23837.toShort()) {
@@ -1211,6 +1247,29 @@ public object FfiConverterULong: FfiConverter<ULong, Long> {
 
     override fun write(value: ULong, buf: ByteBuffer) {
         buf.putLong(value.toLong())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
+    override fun lift(value: Byte): Boolean {
+        return value.toInt() != 0
+    }
+
+    override fun read(buf: ByteBuffer): Boolean {
+        return lift(buf.get())
+    }
+
+    override fun lower(value: Boolean): Byte {
+        return if (value) 1.toByte() else 0.toByte()
+    }
+
+    override fun allocationSize(value: Boolean) = 1UL
+
+    override fun write(value: Boolean, buf: ByteBuffer) {
+        buf.put(lower(value))
     }
 }
 
@@ -1549,6 +1608,49 @@ public object FfiConverterTypeCoreListener: FfiConverter<CoreListener, Pointer> 
 
 
 
+/**
+ * Android code from a verified package, installed read-only.
+ */
+data class AndroidCodeInfo (
+    var `id`: kotlin.String, 
+    var `version`: kotlin.String, 
+    var `dexPaths`: List<kotlin.String>, 
+    var `entry`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAndroidCodeInfo: FfiConverterRustBuffer<AndroidCodeInfo> {
+    override fun read(buf: ByteBuffer): AndroidCodeInfo {
+        return AndroidCodeInfo(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AndroidCodeInfo) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`version`) +
+            FfiConverterSequenceString.allocationSize(value.`dexPaths`) +
+            FfiConverterString.allocationSize(value.`entry`)
+    )
+
+    override fun write(value: AndroidCodeInfo, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`version`, buf)
+            FfiConverterSequenceString.write(value.`dexPaths`, buf)
+            FfiConverterString.write(value.`entry`, buf)
+    }
+}
+
+
+
 data class ShellStatus (
     var `version`: kotlin.String, 
     var `startedBy`: kotlin.String, 
@@ -1653,6 +1755,48 @@ public object FfiConverterTypeGeckoError : FfiConverterRustBuffer<GeckoException
     }
 
 }
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
+    override fun read(buf: ByteBuffer): List<kotlin.String> {
+        val len = buf.getInt()
+        return List<kotlin.String>(len) {
+            FfiConverterString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.String>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterString.write(it, buf)
+        }
+    }
+}
+        /**
+         * Verify a package's signature (official key only) and install its dex files
+         * read-only. Kotlin then loads them with `PackageClassLoader`.
+         */
+    @Throws(GeckoException::class) fun `shellInstallAndroidCode`(`packageDir`: kotlin.String, `officialKeyHex`: kotlin.String): AndroidCodeInfo {
+            return FfiConverterTypeAndroidCodeInfo.lift(
+    uniffiRustCallWithError(GeckoException) { _status ->
+    UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_install_android_code(
+        FfiConverterString.lower(`packageDir`),FfiConverterString.lower(`officialKeyHex`),_status)
+}
+    )
+    }
+    
+
     @Throws(GeckoException::class) fun `shellListen`(`listener`: CoreListener)
         = 
     uniffiRustCallWithError(GeckoException) { _status ->
@@ -1670,6 +1814,45 @@ public object FfiConverterTypeGeckoError : FfiConverterRustBuffer<GeckoException
 }
     )
     }
+    
+
+        /**
+         * Mark the start of a call into package code, so a process death inside it
+         * is blamed on the package at the next start.
+         */
+    @Throws(GeckoException::class) fun `shellPackageCallBegin`(`id`: kotlin.String)
+        = 
+    uniffiRustCallWithError(GeckoException) { _status ->
+    UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_package_call_begin(
+        FfiConverterString.lower(`id`),_status)
+}
+    
+    
+
+        /**
+         * The call returned (`ok = true`) or threw. Returns whether the package is
+         * now disabled (two crashes in a row).
+         */
+    @Throws(GeckoException::class) fun `shellPackageCallEnd`(`id`: kotlin.String, `ok`: kotlin.Boolean): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCallWithError(GeckoException) { _status ->
+    UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_package_call_end(
+        FfiConverterString.lower(`id`),FfiConverterBoolean.lower(`ok`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Re-enable a package the crash guard turned off.
+         */
+    @Throws(GeckoException::class) fun `shellPackageReenable`(`id`: kotlin.String)
+        = 
+    uniffiRustCallWithError(GeckoException) { _status ->
+    UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_package_reenable(
+        FfiConverterString.lower(`id`),_status)
+}
+    
     
  fun `shellPing`(): kotlin.String {
             return FfiConverterString.lift(

@@ -4,13 +4,17 @@
 //!   hashes, so any changed, added or removed file breaks the signature.
 //! * [`native`]: copy a package's `.so` into app-private storage, load it with
 //!   `libloading`, check the ABI handshake and call it.
+//! * [`android`]: verify a package's Android code (dex) and install it
+//!   read-only for the Kotlin shell to load.
 //! * [`crash`]: remember which native package was running when the process
 //!   died; two crashes in a row disable it.
 
+pub mod android;
 pub mod crash;
 pub mod native;
 pub mod signature;
 
+pub use android::{install_android_code, AndroidCode};
 pub use crash::CrashGuard;
 pub use native::{LoadError, NativePackage};
 pub use signature::{sign_dir, verify_dir, SignatureError, SIGNATURE_FILE};

@@ -108,6 +108,42 @@ impl CrashGuard {
         Ok(())
     }
 
+    /// Start a call that cannot hold an [`ActiveCall`] (for example one made
+    /// from Kotlin across the FFI). Pair it with [`CrashGuard::end_call`].
+    pub fn begin_call(&self, id: &str) -> std::io::Result<()> {
+        std::fs::write(self.marker_path(), id)
+    }
+
+    /// Finish a call started with [`CrashGuard::begin_call`]. `ok == false`
+    /// means the package threw: it counts as a crash even though the process
+    /// survived. Returns whether the package is now disabled.
+    pub fn end_call(&self, id: &str, ok: bool) -> std::io::Result<bool> {
+        let _ = std::fs::remove_file(self.marker_path());
+        if ok {
+            self.record_success(id)?;
+        } else {
+            self.record_crash(id)?;
+        }
+        Ok(self.is_disabled(id))
+    }
+
+    /// Count a crash the host caught (the process kept running).
+    pub fn record_crash(&self, id: &str) -> std::io::Result<()> {
+        {
+            let mut state = self.state.lock();
+            let n = {
+                let n = state.crashes.entry(id.to_string()).or_insert(0);
+                *n += 1;
+                *n
+            };
+            if n >= CRASH_LIMIT && !state.disabled.iter().any(|d| d == id) {
+                log::error!("disabling package {id} after {n} crashes in a row");
+                state.disabled.push(id.to_string());
+            }
+        }
+        self.save()
+    }
+
     /// The user turned the package back on from safe mode.
     pub fn reenable(&self, id: &str) -> std::io::Result<()> {
         {
@@ -169,5 +205,25 @@ mod tests {
         drop(g);
         let g = CrashGuard::open(dir.path()).unwrap();
         assert_eq!(g.crash_count("pkg.c"), 0);
+    }
+
+    #[test]
+    fn caught_crashes_disable_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let g = CrashGuard::open(dir.path()).unwrap();
+        g.begin_call("dex").unwrap();
+        assert!(!g.end_call("dex", false).unwrap());
+        g.begin_call("dex").unwrap();
+        assert!(g.end_call("dex", true).is_ok_and(|d| !d), "success resets");
+        g.begin_call("dex").unwrap();
+        assert!(!g.end_call("dex", false).unwrap());
+        g.begin_call("dex").unwrap();
+        assert!(
+            g.end_call("dex", false).unwrap(),
+            "second crash in a row disables"
+        );
+        assert!(!dir.path().join("active-native-call").exists());
+        // Survives a restart.
+        assert!(CrashGuard::open(dir.path()).unwrap().is_disabled("dex"));
     }
 }

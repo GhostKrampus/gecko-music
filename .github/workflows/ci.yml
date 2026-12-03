@@ -56,7 +56,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"  # lint on AGP 9 needs JDK 21 APIs
           cache: gradle
           cache-dependency-path: |
             app/android/*.gradle*
@@ -76,7 +76,9 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           echo "NDK: $ANDROID_NDK_HOME"
           scripts/build-native.sh release
-      - name: Sign the spike package
+      - name: Build hello-dex (Android code spike)
+        run: scripts/build-dex.sh
+      - name: Sign the spike packages
         id: spike
         run: echo "key=$(scripts/sign-spike.sh)" >> "$GITHUB_OUTPUT"
       - name: Release keystore (tags only)
