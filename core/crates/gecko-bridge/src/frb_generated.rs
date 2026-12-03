@@ -791,6 +791,7 @@ impl SseDecode for crate::api::core::OutputInfo {
         let mut var_bitPerfect = <bool>::sse_decode(deserializer);
         let mut var_reason = <Option<String>>::sse_decode(deserializer);
         let mut var_format = <String>::sse_decode(deserializer);
+        let mut var_device = <String>::sse_decode(deserializer);
         let mut var_sourceRate = <u32>::sse_decode(deserializer);
         let mut var_sourceBits = <u32>::sse_decode(deserializer);
         let mut var_sampleRate = <u32>::sse_decode(deserializer);
@@ -804,6 +805,7 @@ impl SseDecode for crate::api::core::OutputInfo {
             bit_perfect: var_bitPerfect,
             reason: var_reason,
             format: var_format,
+            device: var_device,
             source_rate: var_sourceRate,
             source_bits: var_sourceBits,
             sample_rate: var_sampleRate,
@@ -929,6 +931,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::core::OutputInfo {
             self.bit_perfect.into_into_dart().into_dart(),
             self.reason.into_into_dart().into_dart(),
             self.format.into_into_dart().into_dart(),
+            self.device.into_into_dart().into_dart(),
             self.source_rate.into_into_dart().into_dart(),
             self.source_bits.into_into_dart().into_dart(),
             self.sample_rate.into_into_dart().into_dart(),
@@ -1042,6 +1045,7 @@ impl SseEncode for crate::api::core::OutputInfo {
         <bool>::sse_encode(self.bit_perfect, serializer);
         <Option<String>>::sse_encode(self.reason, serializer);
         <String>::sse_encode(self.format, serializer);
+        <String>::sse_encode(self.device, serializer);
         <u32>::sse_encode(self.source_rate, serializer);
         <u32>::sse_encode(self.source_bits, serializer);
         <u32>::sse_encode(self.sample_rate, serializer);

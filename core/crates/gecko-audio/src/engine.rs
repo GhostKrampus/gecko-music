@@ -64,8 +64,10 @@ pub struct OutputStatus {
     pub bit_perfect: bool,
     /// Why the output is not bit-perfect, if it is not.
     pub reason: Option<String>,
-    /// Sample format sent to the device ("float", "16-bit").
+    /// Sample format sent to the device ("32-bit float", "24-bit", ...).
     pub format: String,
+    /// The output device and what it supports, as the shell describes it.
+    pub device: String,
     /// The source's own format, for comparison.
     pub source_rate: u32,
     pub source_bits: u16,
@@ -409,6 +411,7 @@ impl EngineThread {
                 bit_perfect: false,
                 reason: Some("no route policy (tests or desktop)".into()),
                 format: SampleFormat::F32,
+                device: String::new(),
             },
         };
         let info: OutputInfo = self.output.open(spec, decision.format, renderer)?;
@@ -428,6 +431,7 @@ impl EngineThread {
                 decision.reason
             };
             st.format = info.format.name().to_string();
+            st.device = decision.device;
             st.source_rate = spec.sample_rate;
             st.source_bits = spec.bits_per_sample;
             st.sample_rate = info.sample_rate;

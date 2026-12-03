@@ -1848,8 +1848,9 @@ public object FfiConverterTypeCoreListener: FfiConverter<CoreListener, Pointer> 
 
 
 /**
- * Implemented in Kotlin: picks the output route (bit-perfect USB mixer
- * attributes on Android 14+) right before each stream opens.
+ * Implemented in Kotlin: picks the output route and the device format
+ * (mixer attributes on Android 14+: bit-perfect or hi-res) right before
+ * each stream opens.
  */
 public interface RouteProvider {
     
@@ -1859,8 +1860,9 @@ public interface RouteProvider {
 }
 
 /**
- * Implemented in Kotlin: picks the output route (bit-perfect USB mixer
- * attributes on Android 14+) right before each stream opens.
+ * Implemented in Kotlin: picks the output route and the device format
+ * (mixer attributes on Android 14+: bit-perfect or hi-res) right before
+ * each stream opens.
  */
 open class RouteProviderImpl: Disposable, AutoCloseable, RouteProvider
 {
@@ -2082,9 +2084,13 @@ data class ShellRoute (
     var `bitPerfect`: kotlin.Boolean, 
     var `reason`: kotlin.String?, 
     /**
-     * "float" or "i16".
+     * "float", "i16", "i24" or "i32".
      */
-    var `format`: kotlin.String
+    var `format`: kotlin.String, 
+    /**
+     * The output device and what it supports, for the output panel.
+     */
+    var `device`: kotlin.String
 ) {
     
     companion object
@@ -2100,6 +2106,7 @@ public object FfiConverterTypeShellRoute: FfiConverterRustBuffer<ShellRoute> {
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
@@ -2107,7 +2114,8 @@ public object FfiConverterTypeShellRoute: FfiConverterRustBuffer<ShellRoute> {
             FfiConverterString.allocationSize(value.`route`) +
             FfiConverterBoolean.allocationSize(value.`bitPerfect`) +
             FfiConverterOptionalString.allocationSize(value.`reason`) +
-            FfiConverterString.allocationSize(value.`format`)
+            FfiConverterString.allocationSize(value.`format`) +
+            FfiConverterString.allocationSize(value.`device`)
     )
 
     override fun write(value: ShellRoute, buf: ByteBuffer) {
@@ -2115,6 +2123,7 @@ public object FfiConverterTypeShellRoute: FfiConverterRustBuffer<ShellRoute> {
             FfiConverterBoolean.write(value.`bitPerfect`, buf)
             FfiConverterOptionalString.write(value.`reason`, buf)
             FfiConverterString.write(value.`format`, buf)
+            FfiConverterString.write(value.`device`, buf)
     }
 }
 

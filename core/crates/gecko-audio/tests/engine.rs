@@ -240,6 +240,7 @@ impl RoutePolicy for UsbPolicy {
             bit_perfect: spec.sample_rate == 44_100,
             reason: (spec.sample_rate != 44_100).then(|| "no mode at this rate".into()),
             format: SampleFormat::I16,
+            device: "Test DAC".into(),
         }
     }
 }
@@ -258,6 +259,7 @@ fn route_policy_reaches_the_status() {
         ("usb", true, "16-bit")
     );
     assert_eq!((s.source_rate, s.source_bits), (44_100, 16));
+    assert_eq!(s.device, "Test DAC");
 
     let hires = gecko_audio::testalbum::write_hires_tone(dir.path()).unwrap();
     engine.load(2, hires.to_str().unwrap(), 0);
@@ -273,5 +275,28 @@ fn i16_round_trip_is_exact() {
     for v in [i16::MIN, -12345, -1, 0, 1, 777, i16::MAX] {
         let f = f32::from(v) / 32768.0;
         assert_eq!(gecko_audio::output::f32_to_i16(f), v);
+    }
+}
+
+#[test]
+fn hires_tone_is_24_bit_96k_and_encodes_exactly() {
+    use gecko_audio::output::{encode_samples, f32_to_i24, f32_to_i32};
+    let dir = tempfile::tempdir().unwrap();
+    let path = gecko_audio::testalbum::write_hires_tone(dir.path()).unwrap();
+    let raw = std::fs::read(&path).unwrap();
+    let mut d = Decoder::open(path.to_str().unwrap()).unwrap();
+    assert_eq!(
+        (d.spec().sample_rate, d.spec().bits_per_sample),
+        (96_000, 24)
+    );
+    let mut samples = Vec::new();
+    d.next_chunk(&mut samples).unwrap();
+    // Re-encode as 24-bit packed: identical to the file's own bytes.
+    let mut out = vec![0u8; samples.len() * 3];
+    encode_samples(SampleFormat::I24, &samples, &mut out);
+    assert_eq!(&out[..], &raw[44..44 + out.len()]);
+    // 32-bit output carries the same 24 bits, shifted up.
+    for s in &samples[..1000] {
+        assert_eq!(f32_to_i32(*s), f32_to_i24(*s) << 8);
     }
 }

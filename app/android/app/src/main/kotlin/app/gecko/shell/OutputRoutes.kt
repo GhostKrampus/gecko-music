@@ -18,16 +18,27 @@ import app.gecko.core.shellReroute
 import app.gecko.core.shellSetRouteProvider
 
 /**
- * Picks the output route before each stream opens (P2.1, P2.2).
+ * Picks the output route and device format before each stream opens.
  *
- * With a USB DAC on Android 14+, asks the system mixer for a BIT_PERFECT
- * configuration at the track's own rate and channel count. The core then
- * opens AAudio in exactly that format, so samples reach the DAC untouched
- * (no resampling, no volume, no effects). Everywhere else it says why the
- * output is not bit-perfect, for the output panel.
+ * Works the same way for every output: the phone's own DAC (headphone jack,
+ * wired USB-C adapters that are just analog), external USB DACs and
+ * Bluetooth. On Android 14+ it asks the system mixer which configurations
+ * the device offers and chooses, in order:
  *
- * Also reopens the stream when outputs come and go (DAC plugged in,
- * headphones), so the decision is made again for the new route.
+ * 1. a BIT_PERFECT mode at the track's own rate (samples reach the DAC
+ *    untouched: no resampling, volume or effects), then
+ * 2. a hi-res mixer mode at the track's own rate (no resampling; Android
+ *    still applies volume),
+ *
+ * each with the deepest sample format the track needs: 32-bit float or
+ * 32-bit integer, 24-bit, then 16-bit. The core then opens AAudio in exactly
+ * that format. When nothing fits, playback still works through the normal
+ * mixer and the panel says why.
+ *
+ * Bluetooth always re-encodes in the phone (SBC, AAC, aptX, LDAC...), so it
+ * is never bit-perfect; the best it can do is hand the codec hi-res PCM.
+ *
+ * Streams reopen when outputs come and go, so the choice is made again.
  */
 class OutputRoutes(context: Context) : RouteProvider {
     private val audio = context.applicationContext.getSystemService(AudioManager::class.java)
@@ -67,71 +78,101 @@ class OutputRoutes(context: Context) : RouteProvider {
     }
 
     override fun prepare(sampleRate: UInt, channels: UShort, bitsPerSample: UShort): ShellRoute {
-        val outputs = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-        val usb = outputs.firstOrNull {
-            it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
-        }
-        val route = routeName(usb, outputs)
-        if (usb == null) {
-            clearPreferred()
-            return ShellRoute(route, false, "Bit-perfect needs a USB DAC; output is $route", "float")
+        val device = activeOutput()
+        val kind = kindOf(device)
+        val rate = sampleRate.toInt()
+        val bits = bitsPerSample.toInt()
+        val described = describe(device)
+        if (device == null) {
+            return ShellRoute(kind, false, "No output device found", "float", described)
         }
         if (Build.VERSION.SDK_INT < 34) {
-            return ShellRoute(route, false, "Bit-perfect USB needs Android 14 or newer", "float")
+            val why = if (kind == "bluetooth") BLUETOOTH_NOTE else
+                "Choosing the device format needs Android 14 or newer; Android may resample"
+            return ShellRoute(kind, false, why, "float", described)
         }
-        return prepareUsb(usb, sampleRate.toInt(), channels.toInt(), bitsPerSample.toInt())
+        return prepareMixer(device, kind, rate, channels.toInt(), bits, described)
     }
 
     @TargetApi(34)
-    private fun prepareUsb(usb: AudioDeviceInfo, rate: Int, channels: Int, bits: Int): ShellRoute {
+    private fun prepareMixer(
+        device: AudioDeviceInfo,
+        kind: String,
+        rate: Int,
+        channels: Int,
+        bits: Int,
+        described: String,
+    ): ShellRoute {
         val mask = when (channels) {
             1 -> AudioFormat.CHANNEL_OUT_MONO
             2 -> AudioFormat.CHANNEL_OUT_STEREO
             else -> {
                 clearPreferred()
-                return ShellRoute("usb", false, "Bit-perfect supports mono and stereo only", "float")
+                return ShellRoute(kind, false, "Hi-res modes support mono and stereo only", "float", described)
             }
         }
         val modes = try {
-            audio.getSupportedMixerAttributes(usb)
+            audio.getSupportedMixerAttributes(device)
         } catch (e: Exception) {
             Log.w(TAG, "getSupportedMixerAttributes failed", e)
             emptyList()
         }
-        val bitPerfect = modes.filter {
-            it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT &&
-                it.format.sampleRate == rate &&
-                it.format.channelMask == mask
-        }
-        // Float carries 16- and 24-bit samples exactly; 16-bit output only
-        // works losslessly for 16-bit (or lossy) sources.
-        val float = bitPerfect.firstOrNull { it.format.encoding == AudioFormat.ENCODING_PCM_FLOAT }
-        val pcm16 = bitPerfect.firstOrNull { it.format.encoding == AudioFormat.ENCODING_PCM_16BIT }
-        val (choice, format) = when {
-            float != null -> float to "float"
-            pcm16 != null && bits <= 16 -> pcm16 to "i16"
-            else -> {
-                clearPreferred()
-                val why = if (bitPerfect.isEmpty()) {
-                    "This phone or DAC has no bit-perfect mode at $rate Hz"
-                } else {
-                    "The DAC's bit-perfect mode at $rate Hz cannot carry $bits-bit audio"
-                }
-                return ShellRoute("usb", false, why, "float")
+        val atRate = modes.filter { it.format.sampleRate == rate && it.format.channelMask == mask }
+        val bitPerfect = atRate.filter { it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT }
+        val hiRes = atRate.filter { it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_DEFAULT }
+
+        val pick = deepest(bitPerfect, bits)?.let { it to true } ?: deepest(hiRes, bits)?.let { it to false }
+        if (pick == null) {
+            clearPreferred()
+            val offered = modes.map { it.format.sampleRate }.distinct().sorted()
+            val why = when {
+                kind == "bluetooth" -> BLUETOOTH_NOTE
+                modes.isEmpty() -> "This output offers no selectable formats; Android mixes at its own rate"
+                atRate.isEmpty() -> "No mode at $rate Hz (offers ${offered.joinToString { "${it / 1000.0} kHz" }}); Android resamples"
+                else -> "No mode deep enough for $bits-bit audio at $rate Hz"
             }
+            return ShellRoute(kind, false, why, "float", described)
         }
+        val (mode, isBitPerfect) = pick
         val ok = try {
-            audio.setPreferredMixerAttributes(media, usb, choice)
+            audio.setPreferredMixerAttributes(media, device, mode)
         } catch (e: Exception) {
             Log.w(TAG, "setPreferredMixerAttributes failed", e)
             false
         }
         if (!ok) {
-            return ShellRoute("usb", false, "Android refused the bit-perfect mode", "float")
+            return ShellRoute(kind, false, "Android refused the $rate Hz mode", "float", described)
         }
-        preferredOn = usb
-        Log.i(TAG, "bit-perfect: $rate Hz, $channels ch, $format on ${usb.productName}")
-        return ShellRoute("usb", true, null, format)
+        preferredOn = device
+        val format = shellFormat(mode.format.encoding)
+        Log.i(TAG, "$kind ${device.productName}: $rate Hz $format bitPerfect=$isBitPerfect")
+        val note = when {
+            isBitPerfect -> null
+            kind == "bluetooth" -> "Hi-res PCM at $rate Hz goes to the Bluetooth codec, which re-encodes it"
+            else -> "Hi-res mixer at $rate Hz (no resampling); Android still applies volume"
+        }
+        return ShellRoute(kind, isBitPerfect, note, format, described)
+    }
+
+    /**
+     * The deepest mode that carries `bits`-bit audio exactly: float or
+     * 32-bit for anything, 24-bit for up to 24-bit sources, 16-bit only for
+     * 16-bit (or lossy) sources.
+     */
+    @TargetApi(34)
+    private fun deepest(modes: List<AudioMixerAttributes>, bits: Int): AudioMixerAttributes? {
+        fun find(encoding: Int) = modes.firstOrNull { it.format.encoding == encoding }
+        return find(AudioFormat.ENCODING_PCM_FLOAT)
+            ?: find(AudioFormat.ENCODING_PCM_32BIT)
+            ?: find(AudioFormat.ENCODING_PCM_24BIT_PACKED)?.takeIf { bits <= 24 }
+            ?: find(AudioFormat.ENCODING_PCM_16BIT)?.takeIf { bits in 1..16 || bits == 0 }
+    }
+
+    private fun shellFormat(encoding: Int): String = when (encoding) {
+        AudioFormat.ENCODING_PCM_16BIT -> "i16"
+        AudioFormat.ENCODING_PCM_24BIT_PACKED -> "i24"
+        AudioFormat.ENCODING_PCM_32BIT -> "i32"
+        else -> "float"
     }
 
     private fun clearPreferred() {
@@ -142,19 +183,65 @@ class OutputRoutes(context: Context) : RouteProvider {
         }
     }
 
-    private fun routeName(usb: AudioDeviceInfo?, outputs: Array<AudioDeviceInfo>): String {
-        if (usb != null) return "usb"
-        val types = outputs.map { it.type }.toSet()
-        return when {
-            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP in types -> "bluetooth"
-            Build.VERSION.SDK_INT >= 31 && AudioDeviceInfo.TYPE_BLE_HEADSET in types -> "bluetooth"
-            AudioDeviceInfo.TYPE_WIRED_HEADPHONES in types ||
-                AudioDeviceInfo.TYPE_WIRED_HEADSET in types -> "wired"
-            else -> "speaker"
+    /** The device media is routed to right now. */
+    private fun activeOutput(): AudioDeviceInfo? {
+        if (Build.VERSION.SDK_INT >= 33) {
+            val routed = runCatching { audio.getAudioDevicesForAttributes(media) }.getOrNull()?.firstOrNull()
+            if (routed != null) {
+                audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                    .firstOrNull { it.type == routed.type && it.address == routed.address }
+                    ?.let { return it }
+            }
         }
+        // Older Android: the usual priority order.
+        val outputs = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        val order = listOf(
+            AudioDeviceInfo.TYPE_USB_DEVICE,
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+        )
+        return order.firstNotNullOfOrNull { t -> outputs.firstOrNull { it.type == t } } ?: outputs.firstOrNull()
+    }
+
+    private fun kindOf(device: AudioDeviceInfo?): String = when (device?.type) {
+        AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET -> "usb"
+        AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET,
+        AudioDeviceInfo.TYPE_LINE_ANALOG -> "wired"
+        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET,
+        AudioDeviceInfo.TYPE_BLE_SPEAKER -> "bluetooth"
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "speaker"
+        null -> "none"
+        else -> "other"
+    }
+
+    /** Name plus the rates and depths the device reports, for the panel. */
+    private fun describe(device: AudioDeviceInfo?): String {
+        device ?: return ""
+        val rates = device.sampleRates.filter { it > 0 }.sorted()
+        val maxRate = rates.maxOrNull()
+        val depths = device.encodings.mapNotNull {
+            when (it) {
+                AudioFormat.ENCODING_PCM_16BIT -> 16
+                AudioFormat.ENCODING_PCM_24BIT_PACKED -> 24
+                AudioFormat.ENCODING_PCM_32BIT, AudioFormat.ENCODING_PCM_FLOAT -> 32
+                else -> null
+            }
+        }.distinct().sorted()
+        val caps = buildList {
+            if (maxRate != null) add("up to ${maxRate / 1000.0} kHz")
+            if (depths.isNotEmpty()) add(depths.joinToString("/") + "-bit")
+        }
+        val name = device.productName?.toString()?.takeIf { it.isNotBlank() } ?: kindOf(device)
+        return if (caps.isEmpty()) name else "$name (${caps.joinToString(", ")})"
     }
 
     private companion object {
         const val TAG = "OutputRoutes"
+        const val BLUETOOTH_NOTE =
+            "Bluetooth re-encodes audio in the phone (LDAC up to 24-bit/96 kHz, aptX HD 24-bit/48 kHz, " +
+                "AAC and SBC 16-bit). Choose LDAC and \"best quality\" in Developer options for hi-res."
     }
 }

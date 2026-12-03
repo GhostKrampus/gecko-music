@@ -142,12 +142,15 @@ pub struct ShellRoute {
     pub route: String,
     pub bit_perfect: bool,
     pub reason: Option<String>,
-    /// "float" or "i16".
+    /// "float", "i16", "i24" or "i32".
     pub format: String,
+    /// The output device and what it supports, for the output panel.
+    pub device: String,
 }
 
-/// Implemented in Kotlin: picks the output route (bit-perfect USB mixer
-/// attributes on Android 14+) right before each stream opens.
+/// Implemented in Kotlin: picks the output route and the device format
+/// (mixer attributes on Android 14+: bit-perfect or hi-res) right before
+/// each stream opens.
 #[uniffi::export(with_foreign)]
 pub trait RouteProvider: Send + Sync {
     fn prepare(&self, sample_rate: u32, channels: u16, bits_per_sample: u16) -> ShellRoute;
@@ -164,11 +167,8 @@ impl gecko_audio::RoutePolicy for PolicyAdapter {
             route: r.route,
             bit_perfect: r.bit_perfect,
             reason: r.reason,
-            format: if r.format == "i16" {
-                gecko_audio::SampleFormat::I16
-            } else {
-                gecko_audio::SampleFormat::F32
-            },
+            format: gecko_audio::SampleFormat::from_shell(&r.format),
+            device: r.device,
         }
     }
 }

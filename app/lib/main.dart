@@ -229,7 +229,7 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
             FilledButton(onPressed: () => _run(core.playTestAlbum), child: const Text('Play gapless test album')),
-            OutlinedButton(onPressed: () => _run(core.playHiresTone), child: const Text('96 kHz test tone')),
+            OutlinedButton(onPressed: () => _run(core.playHiresTone), child: const Text('24-bit 96 kHz tone')),
             OutlinedButton(onPressed: () => _run(() => core.queueTestTracks(n: 10)), child: const Text('10 silent test tracks')),
           ]),
           const SizedBox(height: 8),
@@ -270,10 +270,11 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
           const SizedBox(height: 4),
           if (_output case final o?) ...[
             _row('Route', o.route.isEmpty ? 'not open yet' : '${o.route} · ${o.backend}'),
-            _row('Mode', o.bitPerfect ? 'Bit-perfect' : 'Mixer (Android resamples and mixes)'),
-            if (!o.bitPerfect && o.reason != null) _row('Why not', o.reason!),
+            if (o.device.isNotEmpty) _row('Device', o.device),
+            _row('Mode', o.bitPerfect ? 'Bit-perfect' : (o.reason?.startsWith('Hi-res') ?? false) ? 'Hi-res mixer' : 'Mixer'),
+            if (!o.bitPerfect && o.reason != null) _row('Note', o.reason!),
             _row('Source', '${o.sourceRate} Hz${o.sourceBits > 0 ? ' · ${o.sourceBits}-bit' : ''}'),
-            _row('Device', '${o.sampleRate} Hz · ${o.channels} ch · ${o.format}'),
+            _row('Output', '${o.sampleRate} Hz · ${o.channels} ch · ${o.format}'),
             _row('Burst', o.burstFrames == null ? '?' : '${o.burstFrames} frames'),
             _row('Buffered', '${o.bufferedMs} ms'),
             _row('Underruns', '${o.underruns}'),

@@ -722,21 +722,22 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   OutputInfo dco_decode_output_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 12)
-      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return OutputInfo(
       backend: dco_decode_String(arr[0]),
       route: dco_decode_String(arr[1]),
       bitPerfect: dco_decode_bool(arr[2]),
       reason: dco_decode_opt_String(arr[3]),
       format: dco_decode_String(arr[4]),
-      sourceRate: dco_decode_u_32(arr[5]),
-      sourceBits: dco_decode_u_32(arr[6]),
-      sampleRate: dco_decode_u_32(arr[7]),
-      channels: dco_decode_u_32(arr[8]),
-      burstFrames: dco_decode_opt_box_autoadd_u_32(arr[9]),
-      underruns: dco_decode_u_64(arr[10]),
-      bufferedMs: dco_decode_u_64(arr[11]),
+      device: dco_decode_String(arr[5]),
+      sourceRate: dco_decode_u_32(arr[6]),
+      sourceBits: dco_decode_u_32(arr[7]),
+      sampleRate: dco_decode_u_32(arr[8]),
+      channels: dco_decode_u_32(arr[9]),
+      burstFrames: dco_decode_opt_box_autoadd_u_32(arr[10]),
+      underruns: dco_decode_u_64(arr[11]),
+      bufferedMs: dco_decode_u_64(arr[12]),
     );
   }
 
@@ -881,6 +882,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
     var var_bitPerfect = sse_decode_bool(deserializer);
     var var_reason = sse_decode_opt_String(deserializer);
     var var_format = sse_decode_String(deserializer);
+    var var_device = sse_decode_String(deserializer);
     var var_sourceRate = sse_decode_u_32(deserializer);
     var var_sourceBits = sse_decode_u_32(deserializer);
     var var_sampleRate = sse_decode_u_32(deserializer);
@@ -894,6 +896,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
       bitPerfect: var_bitPerfect,
       reason: var_reason,
       format: var_format,
+      device: var_device,
       sourceRate: var_sourceRate,
       sourceBits: var_sourceBits,
       sampleRate: var_sampleRate,
@@ -1047,6 +1050,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
     sse_encode_bool(self.bitPerfect, serializer);
     sse_encode_opt_String(self.reason, serializer);
     sse_encode_String(self.format, serializer);
+    sse_encode_String(self.device, serializer);
     sse_encode_u_32(self.sourceRate, serializer);
     sse_encode_u_32(self.sourceBits, serializer);
     sse_encode_u_32(self.sampleRate, serializer);
