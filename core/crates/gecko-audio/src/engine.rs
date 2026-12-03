@@ -14,9 +14,9 @@ use std::time::Duration;
 use crossbeam_channel::{unbounded, Receiver, RecvTimeoutError, Sender};
 use parking_lot::Mutex;
 
-use crate::decode::{Decoder, DsdOutput, StreamSpec};
+use crate::decode::{Decoder, DsdOutput, SampleKind, StreamSpec};
 use crate::output::{Output, OutputInfo, RouteDecision, RoutePolicy, SampleFormat};
-use crate::render::{self, Marker, RingWriter, Shared};
+use crate::render::{self, LevelSnapshot, Levels, Marker, MeterKind, RingWriter, Shared};
 
 /// Seconds of decoded audio held ahead of the device.
 const RING_SECONDS: f32 = 2.0;
@@ -139,6 +139,7 @@ pub struct AudioEngine {
     tx: Sender<Cmd>,
     events: Receiver<EngineEvent>,
     status: Arc<Mutex<OutputStatus>>,
+    levels: Arc<Levels>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -152,9 +153,11 @@ impl AudioEngine {
         let st = status.clone();
         let pol = policy.clone();
         let dm = dsd_mode.clone();
+        let levels = Arc::new(Levels::default());
+        let lv = levels.clone();
         let thread = std::thread::Builder::new()
             .name("gecko-audio-engine".into())
-            .spawn(move || EngineThread::new(output, rx, etx, st, pol, dm).run())
+            .spawn(move || EngineThread::new(output, rx, etx, st, pol, dm, lv).run())
             .expect("spawn audio engine thread");
         AudioEngine {
             policy,
@@ -162,6 +165,7 @@ impl AudioEngine {
             tx,
             events,
             status,
+            levels,
             thread: Some(thread),
         }
     }
@@ -206,6 +210,11 @@ impl AudioEngine {
         self.status.lock().clone()
     }
 
+    /// Live levels of what is audible now (silence while paused or for DoP).
+    pub fn levels(&self) -> LevelSnapshot {
+        self.levels.snapshot()
+    }
+
     /// Let the platform shell pick the route and format before each stream
     /// opens (bit-perfect USB on Android). Applies from the next open.
     pub fn set_route_policy(&self, policy: Option<Arc<dyn RoutePolicy>>) {
@@ -243,6 +252,7 @@ struct EngineThread {
     status: Arc<Mutex<OutputStatus>>,
     policy: SharedPolicy,
     dsd_mode: Arc<Mutex<DsdMode>>,
+    levels: Arc<Levels>,
     shared: Arc<Shared>,
     writer: Option<RingWriter>,
     out_spec: Option<StreamSpec>,
@@ -274,6 +284,7 @@ impl EngineThread {
         status: Arc<Mutex<OutputStatus>>,
         policy: SharedPolicy,
         dsd_mode: Arc<Mutex<DsdMode>>,
+        levels: Arc<Levels>,
     ) -> Self {
         EngineThread {
             output,
@@ -282,6 +293,7 @@ impl EngineThread {
             status,
             policy,
             dsd_mode,
+            levels,
             shared: Arc::new(Shared::default()),
             writer: None,
             out_spec: None,
@@ -479,11 +491,20 @@ impl EngineThread {
         shared.paused.store(self.paused, Ordering::Release);
         shared.current_token.store(token, Ordering::Release);
         shared.flush_token.store(token, Ordering::Release);
+        let meter = if spec.is_dop() {
+            MeterKind::Off
+        } else if spec.kind == SampleKind::Float {
+            MeterKind::Float
+        } else {
+            MeterKind::Int
+        };
         let (writer, renderer) = render::ring(
             spec.sample_rate,
             spec.channels,
             RING_SECONDS,
             shared.clone(),
+            meter,
+            self.levels.clone(),
         );
         self.shared = shared;
         self.pushed = 0;

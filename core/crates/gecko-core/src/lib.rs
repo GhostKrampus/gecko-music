@@ -191,6 +191,11 @@ impl Core {
         self.engine.status()
     }
 
+    /// Live levels of what is audible (for meters and visualizers).
+    pub fn levels(&self) -> gecko_audio::LevelSnapshot {
+        self.engine.levels()
+    }
+
     pub fn library(&self) -> parking_lot::MutexGuard<'_, Library> {
         self.library.lock()
     }

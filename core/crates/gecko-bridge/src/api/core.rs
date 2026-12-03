@@ -182,6 +182,35 @@ pub fn output_info() -> anyhow::Result<OutputInfo> {
     })
 }
 
+/// Live levels of what is audible, linear 0..1 full scale. Zero while
+/// paused and for DSD sent as DoP.
+pub struct AudioLevels {
+    pub peak_left: f32,
+    pub peak_right: f32,
+    pub rms_left: f32,
+    pub rms_right: f32,
+    pub bass: f32,
+    pub mid: f32,
+    pub treble: f32,
+    /// Changes on every new reading.
+    pub seq: u64,
+}
+
+#[frb(sync)]
+pub fn audio_levels() -> anyhow::Result<AudioLevels> {
+    let l = Core::get()?.levels();
+    Ok(AudioLevels {
+        peak_left: l.peak[0],
+        peak_right: l.peak[1],
+        rms_left: l.rms[0],
+        rms_right: l.rms[1],
+        bass: l.bands[0],
+        mid: l.bands[1],
+        treble: l.bands[2],
+        seq: l.seq,
+    })
+}
+
 /// How DSD files play: "auto" (native DSD via DoP when the route is
 /// bit-perfect, else PCM), "dop" (always) or "pcm" (always convert).
 pub fn set_dsd_mode(mode: String) -> anyhow::Result<()> {

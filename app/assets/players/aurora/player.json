@@ -1,0 +1,370 @@
+{
+  "format": "gecko.player/1",
+  "name": "Aurora",
+  "author": "Gecko",
+  "description": "A live shader sky that breathes with the bass, under a glass control panel.",
+  "colors": {
+    "background": "#06070A",
+    "glass": "#FFFFFF@0.10",
+    "edge": "#FFFFFF@0.22",
+    "ink": "#FFFFFF",
+    "inkSoft": "#FFFFFF@0.72",
+    "accent": "$coverVibrant"
+  },
+  "settings": [
+    {
+      "id": "intensity",
+      "type": "slider",
+      "label": "Aurora brightness",
+      "min": 0.2,
+      "max": 1.6,
+      "default": 1,
+      "step": 0.1
+    },
+    {
+      "id": "tint",
+      "type": "select",
+      "label": "Glow",
+      "default": "cover",
+      "options": [
+        {
+          "value": "cover",
+          "label": "From the cover"
+        },
+        {
+          "value": "polar",
+          "label": "Polar",
+          "colors": {
+            "accent": "#5CFFB0"
+          }
+        },
+        {
+          "value": "dusk",
+          "label": "Dusk",
+          "colors": {
+            "accent": "#FF7AB6"
+          }
+        }
+      ]
+    },
+    {
+      "id": "breathe",
+      "type": "toggle",
+      "label": "Cover moves with the music",
+      "default": true
+    },
+    {
+      "id": "ripple",
+      "type": "slider",
+      "label": "Ripple",
+      "min": 0,
+      "max": 2,
+      "default": 1,
+      "group": "Liquid cover",
+      "when": "variant == 'liquid'"
+    }
+  ],
+  "variants": [
+    {
+      "id": "liquid",
+      "label": "Liquid cover",
+      "components": {
+        "art": {
+          "type": "shader",
+          "shader": "shaders/liquid.agsl",
+          "aspect": 1,
+          "width": "84%",
+          "corner": 26,
+          "shadow": true,
+          "uniforms": {
+            "ripple": "setting.ripple"
+          },
+          "fallback": "$coverDark"
+        }
+      }
+    }
+  ],
+  "keyframes": {
+    "nudge": [
+      {
+        "at": 0,
+        "scale": 1
+      },
+      {
+        "at": 0.3,
+        "scale": 0.86
+      },
+      {
+        "at": 1,
+        "scale": 1,
+        "easing": "back"
+      }
+    ]
+  },
+  "components": {
+    "art": {
+      "type": "cover",
+      "size": 0.84,
+      "corner": 26
+    },
+    "info": {
+      "type": "column",
+      "gap": 4,
+      "children": [
+        {
+          "type": "title",
+          "size": 28,
+          "font": "display",
+          "textAlign": "center",
+          "marquee": true,
+          "enter": {
+            "preset": "blurIn",
+            "onSong": true
+          }
+        },
+        {
+          "type": "artist",
+          "textAlign": "center",
+          "text": "{artist}{=album ? ' · ' + album : ''}",
+          "enter": {
+            "preset": "rise",
+            "delay": 120,
+            "onSong": true
+          }
+        }
+      ]
+    },
+    "panel": {
+      "type": "box",
+      "class": "panel",
+      "gap": 14,
+      "children": [
+        {
+          "type": "progress",
+          "style": "wave",
+          "color": "$ink",
+          "track": "$edge",
+          "times": true,
+          "thumb": false
+        },
+        {
+          "type": "row",
+          "justify": "between",
+          "children": [
+            {
+              "type": "button",
+              "action": "shuffle",
+              "size": 44
+            },
+            {
+              "type": "button",
+              "action": "previous",
+              "size": 54,
+              "iconSize": 30
+            },
+            {
+              "type": "button",
+              "action": "playPause",
+              "size": 74,
+              "iconSize": 36,
+              "background": "$ink",
+              "color": "$background",
+              "states": [
+                {
+                  "when": "playing",
+                  "scale": 1.0
+                },
+                {
+                  "when": "paused",
+                  "scale": 1.06
+                }
+              ]
+            },
+            {
+              "type": "button",
+              "action": "next",
+              "size": 54,
+              "iconSize": 30
+            },
+            {
+              "type": "button",
+              "action": "repeat",
+              "size": 44
+            }
+          ],
+          "gap": 0
+        }
+      ]
+    }
+  },
+  "styles": {
+    "button": {
+      "color": "$ink",
+      "on": {
+        "tap": "nudge 380ms"
+      }
+    },
+    ".panel": {
+      "glass": 30,
+      "background": "$glass",
+      "border": 1,
+      "borderColor": "$edge",
+      "corner": 30,
+      "padding": 20,
+      "shadow": {
+        "blur": 40,
+        "y": 20,
+        "color": "#000000@0.35"
+      }
+    }
+  },
+  "background": {
+    "type": "shader",
+    "shader": "shaders/aurora.agsl",
+    "inset": true,
+    "fallback": "$coverDark",
+    "uniforms": {
+      "intensity": "setting.intensity"
+    }
+  },
+  "root": {
+    "type": "column",
+    "padding": [
+      8,
+      22,
+      22,
+      22
+    ],
+    "gap": 16,
+    "children": [
+      {
+        "type": "row",
+        "children": [
+          {
+            "type": "button",
+            "action": "close",
+            "size": 44,
+            "background": "$glass",
+            "glass": 20
+          },
+          {
+            "type": "quality",
+            "show": "signal",
+            "color": "$ink",
+            "background": "$glass",
+            "corner": 16,
+            "padding": [
+              7,
+              12
+            ]
+          },
+          {
+            "type": "button",
+            "action": "customise",
+            "size": 44,
+            "background": "$glass",
+            "glass": 20
+          }
+        ],
+        "justify": "between",
+        "gap": 12
+      },
+      {
+        "type": "column",
+        "flex": 1,
+        "gap": 16,
+        "when": "portrait",
+        "children": [
+          {
+            "type": "use",
+            "component": "art",
+            "enter": {
+              "preset": "pop",
+              "onSong": true
+            },
+            "animate": [
+              {
+                "preset": "breathe",
+                "while": "setting.breathe && playing"
+              },
+              {
+                "preset": "beat",
+                "amount": 0.25,
+                "while": "setting.breathe && playing"
+              }
+            ],
+            "states": [
+              {
+                "when": "paused",
+                "scale": 0.9,
+                "y": 10,
+                "transition": "spring"
+              }
+            ],
+            "flex": 1
+          },
+          {
+            "type": "use",
+            "component": "info"
+          },
+          {
+            "type": "use",
+            "component": "panel"
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "flex": 1,
+        "gap": 28,
+        "when": "landscape",
+        "children": [
+          {
+            "type": "use",
+            "component": "art",
+            "enter": {
+              "preset": "pop",
+              "onSong": true
+            },
+            "animate": [
+              {
+                "preset": "breathe",
+                "while": "setting.breathe && playing"
+              },
+              {
+                "preset": "beat",
+                "amount": 0.25,
+                "while": "setting.breathe && playing"
+              }
+            ],
+            "states": [
+              {
+                "when": "paused",
+                "scale": 0.9,
+                "y": 10,
+                "transition": "spring"
+              }
+            ],
+            "flex": 1
+          },
+          {
+            "type": "column",
+            "flex": 1,
+            "justify": "center",
+            "gap": 16,
+            "children": [
+              {
+                "type": "use",
+                "component": "info"
+              },
+              {
+                "type": "use",
+                "component": "panel"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

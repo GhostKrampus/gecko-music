@@ -170,3 +170,89 @@ pub fn library_search(query: String) -> anyhow::Result<Vec<LibraryNode>> {
 pub fn library_play(node_id: String, start: u32) -> anyhow::Result<()> {
     Ok(Core::get()?.play_node(&node_id, start as usize)?)
 }
+
+/// One song as the player screens show it.
+pub struct SongInfo {
+    /// The queue entry's id (`lib:<id>` for library tracks).
+    pub id: String,
+    pub title: String,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    /// Absolute path of the cover, if any.
+    pub artwork: Option<String>,
+    /// "FLAC 24/96", "DSD128", or empty when unknown.
+    pub quality: String,
+    pub codec: Option<String>,
+    pub sample_rate: Option<u32>,
+    pub bits_per_sample: Option<u32>,
+    pub dsd_rate: Option<u32>,
+    pub duration_ms: Option<u64>,
+}
+
+/// The song playing, the one before it and the next `ahead` in play order.
+pub struct NowPlaying {
+    pub current: Option<SongInfo>,
+    pub previous: Option<SongInfo>,
+    pub upcoming: Vec<SongInfo>,
+}
+
+fn song_info(core: &Core, art_dir: &str, t: &gecko_core::TrackRef) -> SongInfo {
+    let row =
+        t.id.strip_prefix("lib:")
+            .and_then(|id| id.parse::<i64>().ok())
+            .and_then(|id| core.library().track(id).ok().flatten());
+    match row {
+        Some(r) => SongInfo {
+            id: t.id.clone(),
+            quality: r.quality(),
+            title: r.title,
+            artist: r.artist,
+            album: r.album,
+            artwork: r.artwork.map(|a| format!("{art_dir}/{a}")),
+            codec: r.codec,
+            sample_rate: r.sample_rate,
+            bits_per_sample: r.bits_per_sample,
+            dsd_rate: r.dsd_rate,
+            duration_ms: t.duration_ms.or(r.duration_ms),
+        },
+        None => SongInfo {
+            id: t.id.clone(),
+            title: t.id.rsplit(['/', ':']).next().unwrap_or(&t.id).to_string(),
+            artist: None,
+            album: None,
+            artwork: None,
+            quality: String::new(),
+            codec: None,
+            sample_rate: None,
+            bits_per_sample: None,
+            dsd_rate: None,
+            duration_ms: t.duration_ms,
+        },
+    }
+}
+
+pub fn library_now_playing(ahead: u32) -> anyhow::Result<NowPlaying> {
+    let core = Core::get()?;
+    let art_dir = artwork_dir_path(&core);
+    let (cur, prev, next) = {
+        let p = core.player();
+        let q = p.queue();
+        match p.index() {
+            Some(i) => (
+                q.get(i).cloned(),
+                i.checked_sub(1).and_then(|j| q.get(j).cloned()),
+                q.iter()
+                    .skip(i + 1)
+                    .take(ahead as usize)
+                    .cloned()
+                    .collect::<Vec<_>>(),
+            ),
+            None => (None, None, Vec::new()),
+        }
+    };
+    Ok(NowPlaying {
+        current: cur.map(|t| song_info(&core, &art_dir, &t)),
+        previous: prev.map(|t| song_info(&core, &art_dir, &t)),
+        upcoming: next.iter().map(|t| song_info(&core, &art_dir, t)).collect(),
+    })
+}

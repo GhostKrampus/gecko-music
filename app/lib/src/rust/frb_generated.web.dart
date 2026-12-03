@@ -34,7 +34,13 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AudioLevels dco_decode_audio_levels(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  SongInfo dco_decode_box_autoadd_song_info(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
@@ -44,6 +50,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   CoreStatus dco_decode_core_status(dynamic raw);
+
+  @protected
+  double dco_decode_f_32(dynamic raw);
 
   @protected
   LibraryNode dco_decode_library_node(dynamic raw);
@@ -61,7 +70,16 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<SongInfo> dco_decode_list_song_info(dynamic raw);
+
+  @protected
+  NowPlaying dco_decode_now_playing(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  SongInfo? dco_decode_opt_box_autoadd_song_info(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
@@ -74,6 +92,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   ScanSummary dco_decode_scan_summary(dynamic raw);
+
+  @protected
+  SongInfo dco_decode_song_info(dynamic raw);
 
   @protected
   int dco_decode_u_16(dynamic raw);
@@ -102,7 +123,13 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AudioLevels sse_decode_audio_levels(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  SongInfo sse_decode_box_autoadd_song_info(SseDeserializer deserializer);
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
@@ -112,6 +139,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   CoreStatus sse_decode_core_status(SseDeserializer deserializer);
+
+  @protected
+  double sse_decode_f_32(SseDeserializer deserializer);
 
   @protected
   LibraryNode sse_decode_library_node(SseDeserializer deserializer);
@@ -129,7 +159,16 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<SongInfo> sse_decode_list_song_info(SseDeserializer deserializer);
+
+  @protected
+  NowPlaying sse_decode_now_playing(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  SongInfo? sse_decode_opt_box_autoadd_song_info(SseDeserializer deserializer);
 
   @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
@@ -142,6 +181,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   ScanSummary sse_decode_scan_summary(SseDeserializer deserializer);
+
+  @protected
+  SongInfo sse_decode_song_info(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_16(SseDeserializer deserializer);
@@ -177,7 +219,16 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_audio_levels(AudioLevels self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_song_info(
+    SongInfo self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
@@ -187,6 +238,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   void sse_encode_core_status(CoreStatus self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_f_32(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_library_node(LibraryNode self, SseSerializer serializer);
@@ -210,7 +264,19 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   );
 
   @protected
+  void sse_encode_list_song_info(List<SongInfo> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_now_playing(NowPlaying self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_song_info(
+    SongInfo? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
@@ -223,6 +289,9 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   void sse_encode_scan_summary(ScanSummary self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_song_info(SongInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_16(int self, SseSerializer serializer);

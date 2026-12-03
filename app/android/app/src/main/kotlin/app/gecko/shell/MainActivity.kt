@@ -17,6 +17,7 @@ class MainActivity : FlutterActivity() {
     private val packageThread = Executors.newSingleThreadExecutor()
     private var controller: ListenableFuture<MediaController>? = null
     private var pendingPermission: MethodChannel.Result? = null
+    private var shaders: PlayerShaders? = null
 
     override fun onStart() {
         super.onStart()
@@ -24,6 +25,12 @@ class MainActivity : FlutterActivity() {
         // and its notification alive after the app leaves the screen.
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         controller = MediaController.Builder(this, token).buildAsync()
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        shaders?.disposeAll()
+        shaders = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun onStop() {
@@ -34,6 +41,9 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        shaders = PlayerShaders(flutterEngine.renderer).also {
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.gecko/shaders").setMethodCallHandler(it)
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.gecko/shell")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

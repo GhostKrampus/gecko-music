@@ -1,0 +1,453 @@
+{
+  "format": "gecko.player/1",
+  "name": "Turntable",
+  "author": "Gecko",
+  "description": "A record that spins while it plays, a tonearm that lifts when you pause, and warm meters.",
+  "colors": {
+    "background": "#16110D",
+    "plinth": "#241B14",
+    "vinyl": "#0E0C0B",
+    "groove": "#2A2522",
+    "metal": "#CFC0AE",
+    "ink": "#F3E9DC",
+    "inkSoft": "#B59E86",
+    "accent": "#E9A65A"
+  },
+  "settings": [
+    {
+      "id": "speed",
+      "type": "select",
+      "label": "Speed",
+      "default": "33",
+      "options": [
+        {
+          "value": "33",
+          "label": "33⅓"
+        },
+        {
+          "value": "45",
+          "label": "45"
+        },
+        {
+          "value": "78",
+          "label": "78"
+        }
+      ]
+    },
+    {
+      "id": "finish",
+      "type": "select",
+      "label": "Plinth",
+      "default": "walnut",
+      "options": [
+        {
+          "value": "walnut",
+          "label": "Walnut",
+          "colors": {
+            "plinth": "#241B14",
+            "background": "#16110D",
+            "accent": "#E9A65A"
+          }
+        },
+        {
+          "value": "black",
+          "label": "Piano black",
+          "colors": {
+            "plinth": "#141414",
+            "background": "#0A0A0A",
+            "accent": "#D9D9D9",
+            "inkSoft": "#9A9A9A"
+          }
+        },
+        {
+          "value": "oak",
+          "label": "Light oak",
+          "colors": {
+            "plinth": "#C9A27A",
+            "background": "#2B2219",
+            "metal": "#3A2E24"
+          }
+        }
+      ]
+    },
+    {
+      "id": "meters",
+      "type": "toggle",
+      "label": "Level meters",
+      "default": true
+    }
+  ],
+  "styles": {
+    ".groove": {
+      "shape": "ring",
+      "stroke": 1,
+      "strokeColor": "$groove"
+    }
+  },
+  "root": {
+    "type": "column",
+    "padding": [
+      8,
+      22,
+      24,
+      22
+    ],
+    "gap": 14,
+    "children": [
+      {
+        "type": "row",
+        "children": [
+          {
+            "type": "button",
+            "action": "close",
+            "size": 44
+          },
+          {
+            "type": "space",
+            "grow": true
+          },
+          {
+            "type": "text",
+            "text": "SIDE A · {=setting.speed == '33' ? '33⅓' : setting.speed} RPM",
+            "font": "monospace",
+            "size": 11,
+            "spacing": 1.6,
+            "color": "$inkSoft"
+          },
+          {
+            "type": "space",
+            "grow": true
+          },
+          {
+            "type": "button",
+            "action": "customise",
+            "size": 44
+          }
+        ]
+      },
+      {
+        "type": "column",
+        "flex": 1,
+        "gap": 14,
+        "when": "portrait",
+        "children": [
+          {
+            "type": "use",
+            "component": "plinth"
+          },
+          {
+            "type": "use",
+            "component": "info"
+          },
+          {
+            "type": "use",
+            "component": "meters"
+          },
+          {
+            "type": "use",
+            "component": "progress"
+          },
+          {
+            "type": "use",
+            "component": "controls"
+          },
+          {
+            "type": "use",
+            "component": "quality"
+          }
+        ]
+      },
+      {
+        "type": "row",
+        "flex": 1,
+        "gap": 24,
+        "when": "landscape",
+        "children": [
+          {
+            "type": "use",
+            "component": "plinth"
+          },
+          {
+            "type": "column",
+            "flex": 1,
+            "justify": "center",
+            "gap": 12,
+            "children": [
+              {
+                "type": "use",
+                "component": "info"
+              },
+              {
+                "type": "use",
+                "component": "meters"
+              },
+              {
+                "type": "use",
+                "component": "progress"
+              },
+              {
+                "type": "use",
+                "component": "controls"
+              },
+              {
+                "type": "use",
+                "component": "quality"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "components": {
+    "plinth": {
+      "type": "stack",
+      "aspect": 1,
+      "background": "$plinth",
+      "corner": 16,
+      "shadow": true,
+      "clip": true,
+      "children": [
+        {
+          "type": "stack",
+          "width": "88%",
+          "aspect": 1,
+          "animate": [
+            {
+              "preset": "spin",
+              "clock": "playTime",
+              "duration": 1800,
+              "while": "setting.speed == '33'"
+            },
+            {
+              "preset": "spin",
+              "clock": "playTime",
+              "duration": 1333,
+              "while": "setting.speed == '45'"
+            },
+            {
+              "preset": "spin",
+              "clock": "playTime",
+              "duration": 769,
+              "while": "setting.speed == '78'"
+            }
+          ],
+          "children": [
+            {
+              "type": "shape",
+              "shape": "circle",
+              "width": "fill",
+              "height": "fill",
+              "fill": "$vinyl",
+              "shadow": {
+                "blur": 30,
+                "y": 10,
+                "color": "#000000@0.6"
+              }
+            },
+            {
+              "type": "shape",
+              "class": "groove",
+              "width": "92%",
+              "aspect": 1
+            },
+            {
+              "type": "shape",
+              "class": "groove",
+              "width": "84%",
+              "aspect": 1
+            },
+            {
+              "type": "shape",
+              "class": "groove",
+              "width": "76%",
+              "aspect": 1
+            },
+            {
+              "type": "shape",
+              "class": "groove",
+              "width": "68%",
+              "aspect": 1
+            },
+            {
+              "type": "shape",
+              "class": "groove",
+              "width": "60%",
+              "aspect": 1
+            },
+            {
+              "type": "shape",
+              "class": "groove",
+              "width": "52%",
+              "aspect": 1
+            },
+            {
+              "type": "shape",
+              "shape": "circle",
+              "width": "100%",
+              "aspect": 1,
+              "fill": {
+                "colors": [
+                  "#FFFFFF@0.07",
+                  "#FFFFFF@0",
+                  "#FFFFFF@0.05",
+                  "#FFFFFF@0"
+                ],
+                "type": "sweep"
+              }
+            },
+            {
+              "type": "cover",
+              "width": 110,
+              "shape": "circle",
+              "shadow": false
+            },
+            {
+              "type": "shape",
+              "shape": "circle",
+              "size": 9,
+              "fill": "$background"
+            }
+          ]
+        },
+        {
+          "type": "stack",
+          "top": 14,
+          "right": 18,
+          "width": 60,
+          "height": 230,
+          "align": "top end",
+          "origin": "top right",
+          "originX": 0.7,
+          "originY": 0.08,
+          "rotate": 22,
+          "states": [
+            {
+              "when": "paused || !hasSong",
+              "rotate": -24,
+              "transition": {
+                "duration": 900,
+                "easing": "easeInOut"
+              }
+            }
+          ],
+          "children": [
+            {
+              "type": "shape",
+              "shape": "circle",
+              "size": 26,
+              "fill": "$metal",
+              "top": 2,
+              "right": 6
+            },
+            {
+              "type": "shape",
+              "shape": "pill",
+              "width": 5,
+              "height": 200,
+              "fill": "$metal",
+              "top": 14,
+              "right": 17
+            },
+            {
+              "type": "shape",
+              "shape": "rect",
+              "corner": 3,
+              "width": 16,
+              "height": 28,
+              "fill": "$metal",
+              "top": 200,
+              "right": 11
+            }
+          ]
+        }
+      ],
+      "flex": 1
+    },
+    "info": {
+      "type": "column",
+      "align": "start",
+      "gap": 4,
+      "children": [
+        {
+          "type": "title",
+          "font": "display",
+          "size": 26,
+          "marquee": true
+        },
+        {
+          "type": "artist",
+          "color": "$inkSoft",
+          "text": "{artist}{=album ? ' · ' + album : ''}"
+        }
+      ]
+    },
+    "meters": {
+      "type": "column",
+      "gap": 6,
+      "when": "setting.meters",
+      "children": [
+        {
+          "type": "meter",
+          "style": "segments",
+          "channel": "left",
+          "height": 8,
+          "color": "$accent",
+          "track": "$plinth"
+        },
+        {
+          "type": "meter",
+          "style": "segments",
+          "channel": "right",
+          "height": 8,
+          "color": "$accent",
+          "track": "$plinth"
+        }
+      ]
+    },
+    "progress": {
+      "type": "progress",
+      "style": "thick",
+      "color": "$accent",
+      "track": "$plinth",
+      "times": true,
+      "thumb": false,
+      "timeColor": "$inkSoft"
+    },
+    "controls": {
+      "type": "row",
+      "justify": "center",
+      "gap": 28,
+      "children": [
+        {
+          "type": "button",
+          "action": "previous",
+          "size": 56,
+          "iconSize": 30
+        },
+        {
+          "type": "button",
+          "action": "playPause",
+          "size": 78,
+          "iconSize": 34,
+          "color": "$accent",
+          "border": 2,
+          "borderColor": "$accent"
+        },
+        {
+          "type": "button",
+          "action": "next",
+          "size": 56,
+          "iconSize": 30
+        }
+      ]
+    },
+    "quality": {
+      "type": "quality",
+      "show": "signal",
+      "style": "text",
+      "color": "$inkSoft",
+      "textAlign": "center"
+    }
+  }
+}

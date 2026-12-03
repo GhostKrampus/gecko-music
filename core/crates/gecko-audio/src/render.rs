@@ -7,7 +7,7 @@
 //! `assert_no_alloc`, so an allocation aborts with a clear message when the
 //! global allocator is `assert_no_alloc::AllocDisabler` (the tests set it).
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 
 /// A track boundary inside the ring: once `at_sample` samples (counted
@@ -41,7 +41,161 @@ pub struct Shared {
     pub drained: AtomicBool,
 }
 
+/// Live loudness of what the device is playing, for meters and visualizers.
+/// The audio thread only reads samples to fill it; the audio itself is never
+/// touched, so bit-perfect output stays bit-perfect.
+#[derive(Debug, Default)]
+pub struct Levels {
+    /// Peak and RMS (linear, 0..1 full scale) for left and right over the
+    /// last ~33 ms window.
+    peak: [AtomicU32; 2],
+    rms: [AtomicU32; 2],
+    /// RMS of the bass (<150 Hz), mid and treble (>2.5 kHz) of the mono mix.
+    bands: [AtomicU32; 3],
+    /// Bumped on every published window.
+    seq: AtomicU64,
+}
+
+/// One reading of [`Levels`].
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct LevelSnapshot {
+    pub peak: [f32; 2],
+    pub rms: [f32; 2],
+    pub bands: [f32; 3],
+    pub seq: u64,
+}
+
+impl Levels {
+    pub fn snapshot(&self) -> LevelSnapshot {
+        let f = |a: &AtomicU32| f32::from_bits(a.load(Ordering::Relaxed));
+        LevelSnapshot {
+            peak: [f(&self.peak[0]), f(&self.peak[1])],
+            rms: [f(&self.rms[0]), f(&self.rms[1])],
+            bands: [f(&self.bands[0]), f(&self.bands[1]), f(&self.bands[2])],
+            seq: self.seq.load(Ordering::Acquire),
+        }
+    }
+
+    fn publish(&self, peak: [f32; 2], rms: [f32; 2], bands: [f32; 3]) {
+        for i in 0..2 {
+            self.peak[i].store(peak[i].to_bits(), Ordering::Relaxed);
+            self.rms[i].store(rms[i].to_bits(), Ordering::Relaxed);
+        }
+        for (a, v) in self.bands.iter().zip(bands) {
+            a.store(v.to_bits(), Ordering::Relaxed);
+        }
+        self.seq.fetch_add(1, Ordering::Release);
+    }
+}
+
+/// How the meter reads the ring's 32-bit words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MeterKind {
+    /// f32 bits.
+    Float,
+    /// Left-justified i32.
+    Int,
+    /// Not PCM (DoP): publish silence.
+    Off,
+}
+
+struct Meter {
+    kind: MeterKind,
+    levels: Arc<Levels>,
+    a_lo: f32,
+    a_hi: f32,
+    lp_lo: f32,
+    lp_hi: f32,
+    window: u32,
+    n: u32,
+    peak: [f32; 2],
+    sq: [f32; 2],
+    band_sq: [f32; 3],
+    silent: bool,
+}
+
+impl Meter {
+    fn new(kind: MeterKind, rate: u32, levels: Arc<Levels>) -> Self {
+        let rate = rate.max(1) as f32;
+        let coef = |fc: f32| 1.0 - (-2.0 * std::f32::consts::PI * fc / rate).exp();
+        Meter {
+            kind,
+            levels,
+            a_lo: coef(150.0),
+            a_hi: coef(2500.0),
+            lp_lo: 0.0,
+            lp_hi: 0.0,
+            window: (rate / 30.0).max(64.0) as u32,
+            n: 0,
+            peak: [0.0; 2],
+            sq: [0.0; 2],
+            band_sq: [0.0; 3],
+            silent: false,
+        }
+    }
+
+    #[inline]
+    fn sample(&self, w: u32) -> f32 {
+        match self.kind {
+            MeterKind::Float => f32::from_bits(w),
+            MeterKind::Int => (w as i32) as f32 / 2_147_483_648.0,
+            MeterKind::Off => 0.0,
+        }
+    }
+
+    fn silence(&mut self) {
+        if !self.silent {
+            self.silent = true;
+            self.n = 0;
+            self.levels.publish([0.0; 2], [0.0; 2], [0.0; 3]);
+        }
+    }
+
+    fn feed(&mut self, frames: &[u32], channels: usize) {
+        if self.kind == MeterKind::Off || channels == 0 {
+            self.silence();
+            return;
+        }
+        self.silent = false;
+        for f in frames.chunks_exact(channels) {
+            let l = self.sample(f[0]);
+            let r = if channels > 1 { self.sample(f[1]) } else { l };
+            let l = if l.is_finite() { l } else { 0.0 };
+            let r = if r.is_finite() { r } else { 0.0 };
+            self.peak[0] = self.peak[0].max(l.abs());
+            self.peak[1] = self.peak[1].max(r.abs());
+            self.sq[0] += l * l;
+            self.sq[1] += r * r;
+            let m = 0.5 * (l + r);
+            self.lp_lo += self.a_lo * (m - self.lp_lo);
+            self.lp_hi += self.a_hi * (m - self.lp_hi);
+            let (lo, mid, hi) = (self.lp_lo, self.lp_hi - self.lp_lo, m - self.lp_hi);
+            self.band_sq[0] += lo * lo;
+            self.band_sq[1] += mid * mid;
+            self.band_sq[2] += hi * hi;
+            self.n += 1;
+            if self.n >= self.window {
+                let n = self.n as f32;
+                self.levels.publish(
+                    [self.peak[0].min(1.0), self.peak[1].min(1.0)],
+                    [(self.sq[0] / n).sqrt(), (self.sq[1] / n).sqrt()],
+                    [
+                        (self.band_sq[0] / n).sqrt(),
+                        (self.band_sq[1] / n).sqrt(),
+                        (self.band_sq[2] / n).sqrt(),
+                    ],
+                );
+                self.n = 0;
+                self.peak = [0.0; 2];
+                self.sq = [0.0; 2];
+                self.band_sq = [0.0; 3];
+            }
+        }
+    }
+}
+
 pub struct Renderer {
+    meter: Meter,
     samples: rtrb::Consumer<u32>,
     markers: rtrb::Consumer<Marker>,
     shared: Arc<Shared>,
@@ -60,7 +214,14 @@ pub struct RingWriter {
 }
 
 /// Create a ring holding `seconds` of audio for `channels` at `rate`.
-pub fn ring(rate: u32, channels: u16, seconds: f32, shared: Arc<Shared>) -> (RingWriter, Renderer) {
+pub fn ring(
+    rate: u32,
+    channels: u16,
+    seconds: f32,
+    shared: Arc<Shared>,
+    meter: MeterKind,
+    levels: Arc<Levels>,
+) -> (RingWriter, Renderer) {
     let cap = (rate as f32 * seconds) as usize * channels as usize;
     let (sp, sc) = rtrb::RingBuffer::new(cap.max(4096));
     let (mp, mc) = rtrb::RingBuffer::new(64);
@@ -72,6 +233,7 @@ pub fn ring(rate: u32, channels: u16, seconds: f32, shared: Arc<Shared>) -> (Rin
             markers: mp,
         },
         Renderer {
+            meter: Meter::new(meter, rate, levels),
             samples: sc,
             markers: mc,
             shared,
@@ -117,6 +279,7 @@ impl Renderer {
 
         if s.paused.load(Ordering::Acquire) {
             out.fill(0);
+            self.meter.silence();
             return;
         }
 
@@ -149,6 +312,7 @@ impl Renderer {
         // Keep whole frames only, so channels never swap.
         let whole = written - written % self.channels;
         if whole > 0 {
+            self.meter.feed(&out[..whole], self.channels);
             self.primed = true;
             s.drained.store(false, Ordering::Release);
         }
@@ -162,5 +326,45 @@ impl Renderer {
         }
         s.frames_played
             .fetch_add((whole / self.channels) as u64, Ordering::Release);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(kind: MeterKind, word: impl Fn(f32) -> u32) -> LevelSnapshot {
+        let levels = Arc::new(Levels::default());
+        let shared = Arc::new(Shared::default());
+        let (mut w, mut r) = ring(48_000, 2, 0.5, shared, kind, levels.clone());
+        // 0.5 amplitude 100 Hz sine on the left, silence on the right.
+        for i in 0..9600 {
+            let x = 0.5 * (2.0 * std::f32::consts::PI * 100.0 * i as f32 / 48_000.0).sin();
+            w.samples.push(word(x)).unwrap();
+            w.samples.push(word(0.0)).unwrap();
+        }
+        let mut out = vec![0u32; 19200];
+        r.render(&mut out);
+        levels.snapshot()
+    }
+
+    #[test]
+    fn meter_reads_float_and_int() {
+        for (kind, s) in [
+            (MeterKind::Float, run(MeterKind::Float, f32::to_bits)),
+            (
+                MeterKind::Int,
+                run(MeterKind::Int, |x| ((x * 2_147_483_647.0) as i32) as u32),
+            ),
+        ] {
+            assert!(s.seq > 0, "{kind:?}");
+            assert!((s.peak[0] - 0.5).abs() < 0.01, "{kind:?} {s:?}");
+            assert!((s.rms[0] - 0.3536).abs() < 0.01, "{kind:?} {s:?}");
+            assert!(s.peak[1] < 1e-6);
+            // A 100 Hz tone is bass.
+            assert!(s.bands[0] > s.bands[1] && s.bands[0] > s.bands[2], "{s:?}");
+        }
+        let off = run(MeterKind::Off, f32::to_bits);
+        assert_eq!(off.peak, [0.0; 2]);
     }
 }
