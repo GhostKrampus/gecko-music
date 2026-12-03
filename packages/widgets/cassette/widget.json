@@ -1,0 +1,685 @@
+{
+ "format": "gecko.widget/1",
+ "name": "Cassette",
+ "author": "Gecko",
+ "description": "A cassette whose reels turn while it plays and whose tape winds from left to right through the song.",
+ "size": {
+  "width": 4,
+  "height": 2,
+  "minWidth": 3,
+  "minHeight": 2
+ },
+ "frames": {
+  "count": 6,
+  "interval": 90,
+  "when": "playing"
+ },
+ "canvas": [
+  340,
+  200
+ ],
+ "colors": {
+  "shell": "#16151B",
+  "shellHi": "#2A2833",
+  "ink": "#ECE8F2",
+  "paper": "#F1ECE1",
+  "label": "#17151C",
+  "window": "#08080B@0.9",
+  "tape": "#3A2A22",
+  "tapeHi": "#5A4234",
+  "hub": "#EDEAF2",
+  "hole": "#060608",
+  "notch": "#0E0D12",
+  "screw": "#55525F",
+  "key": "#ffffff@0.07"
+ },
+ "settings": [
+  {
+   "id": "shell",
+   "type": "select",
+   "label": "Shell",
+   "default": "smoke",
+   "options": [
+    {
+     "value": "smoke",
+     "label": "Smoke"
+    },
+    {
+     "value": "clear",
+     "label": "Clear",
+     "colors": {
+      "shell": "#B9C3CC@0.55",
+      "shellHi": "#E6EDF2@0.65",
+      "ink": "#0E1014",
+      "screw": "#8C939A",
+      "key": "#000000@0.08",
+      "notch": "#5E666D@0.7"
+     }
+    },
+    {
+     "value": "white",
+     "label": "White",
+     "colors": {
+      "shell": "#E9E6EE",
+      "shellHi": "#FFFFFF",
+      "ink": "#17151C",
+      "screw": "#B7B3C0",
+      "key": "#000000@0.06",
+      "notch": "#C8C4CF"
+     }
+    },
+    {
+     "value": "cover",
+     "label": "Cover colour",
+     "colors": {
+      "shell": "$coverDark",
+      "shellHi": "$cover",
+      "screw": "$coverLight"
+     }
+    }
+   ]
+  },
+  {
+   "id": "side",
+   "type": "select",
+   "label": "Side",
+   "default": "A",
+   "options": [
+    {
+     "value": "A",
+     "label": "A"
+    },
+    {
+     "value": "B",
+     "label": "B"
+    }
+   ]
+  },
+  {
+   "id": "length",
+   "type": "select",
+   "label": "Tape length",
+   "default": "C90",
+   "options": [
+    {
+     "value": "C60",
+     "label": "C60"
+    },
+    {
+     "value": "C90",
+     "label": "C90"
+    },
+    {
+     "value": "C120",
+     "label": "C120"
+    }
+   ]
+  }
+ ],
+ "root": {
+  "type": "stack",
+  "width": 340,
+  "height": 200,
+  "children": [
+   {
+    "type": "shape",
+    "shape": "rect",
+    "inset": true,
+    "corner": 18,
+    "fill": {
+     "colors": [
+      "$shellHi",
+      "$shell"
+     ],
+     "angle": 160
+    },
+    "border": 1,
+    "borderColor": "#fff@0.1",
+    "shadow": {
+     "blur": 18,
+     "y": 6,
+     "color": "#000@0.45"
+    }
+   },
+   {
+    "type": "shape",
+    "shape": "rect",
+    "left": 16,
+    "top": 138,
+    "width": 308,
+    "height": 1,
+    "fill": "#000@0.3"
+   },
+   {
+    "type": "shape",
+    "shape": "rect",
+    "left": 16,
+    "top": 139,
+    "width": 308,
+    "height": 1,
+    "fill": "#fff@0.06"
+   },
+   {
+    "type": "stack",
+    "width": 9,
+    "height": 9,
+    "corner": 4.5,
+    "left": 5,
+    "top": 5,
+    "background": "$screw",
+    "children": [
+     {
+      "type": "shape",
+      "shape": "rect",
+      "width": 5,
+      "height": 1.2,
+      "fill": "#000@0.5",
+      "rotate": 45
+     }
+    ]
+   },
+   {
+    "type": "stack",
+    "width": 9,
+    "height": 9,
+    "corner": 4.5,
+    "left": 326,
+    "top": 5,
+    "background": "$screw",
+    "children": [
+     {
+      "type": "shape",
+      "shape": "rect",
+      "width": 5,
+      "height": 1.2,
+      "fill": "#000@0.5",
+      "rotate": 45
+     }
+    ]
+   },
+   {
+    "type": "stack",
+    "width": 9,
+    "height": 9,
+    "corner": 4.5,
+    "left": 5,
+    "top": 186,
+    "background": "$screw",
+    "children": [
+     {
+      "type": "shape",
+      "shape": "rect",
+      "width": 5,
+      "height": 1.2,
+      "fill": "#000@0.5",
+      "rotate": 45
+     }
+    ]
+   },
+   {
+    "type": "stack",
+    "width": 9,
+    "height": 9,
+    "corner": 4.5,
+    "left": 326,
+    "top": 186,
+    "background": "$screw",
+    "children": [
+     {
+      "type": "shape",
+      "shape": "rect",
+      "width": 5,
+      "height": 1.2,
+      "fill": "#000@0.5",
+      "rotate": 45
+     }
+    ]
+   },
+   {
+    "type": "stack",
+    "left": 16,
+    "top": 12,
+    "width": 308,
+    "height": 122,
+    "corner": 10,
+    "clip": true,
+    "background": "$paper",
+    "tap": "open",
+    "children": [
+     {
+      "type": "shape",
+      "shape": "rect",
+      "left": 0,
+      "top": 50,
+      "width": 308,
+      "height": 72,
+      "fill": {
+       "colors": [
+        "$coverVibrant",
+        "$coverAlt"
+       ],
+       "angle": 90
+      }
+     },
+     {
+      "type": "shape",
+      "shape": "rect",
+      "left": 0,
+      "top": 46,
+      "width": 308,
+      "height": 2,
+      "fill": "$coverVibrant@0.8"
+     },
+     {
+      "type": "shape",
+      "shape": "rect",
+      "left": 0,
+      "top": 42,
+      "width": 308,
+      "height": 1,
+      "fill": "$coverVibrant@0.5"
+     },
+     {
+      "type": "stack",
+      "left": 10,
+      "top": 9,
+      "width": 26,
+      "height": 26,
+      "corner": 13,
+      "background": "$label",
+      "children": [
+       {
+        "type": "text",
+        "text": "{=setting.side}",
+        "size": 13,
+        "weight": 800,
+        "color": "$paper",
+        "align": "center"
+       }
+      ]
+     },
+     {
+      "type": "column",
+      "left": 44,
+      "top": 6,
+      "right": 12,
+      "gap": 0,
+      "align": "start",
+      "children": [
+       {
+        "type": "text",
+        "text": "{=hasSong ? title : 'Nothing playing'}",
+        "size": 15,
+        "weight": 800,
+        "color": "$label",
+        "lines": 1
+       },
+       {
+        "type": "text",
+        "text": "{=hasSong ? artist : 'Gecko'}",
+        "size": 11,
+        "weight": 600,
+        "color": "$label@0.6",
+        "lines": 1
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "left": 10,
+      "top": 58,
+      "text": "{=setting.side}",
+      "size": 22,
+      "weight": 900,
+      "color": "#fff@0.9"
+     },
+     {
+      "type": "text",
+      "left": 10,
+      "bottom": 9,
+      "text": "{=quality ? quality : 'HI-FI'}",
+      "font": "mono",
+      "size": 8,
+      "weight": 700,
+      "spacing": 0.6,
+      "color": "#fff@0.9"
+     },
+     {
+      "type": "text",
+      "right": 10,
+      "top": 60,
+      "text": "{=setting.length}",
+      "font": "mono",
+      "size": 13,
+      "weight": 800,
+      "color": "#fff@0.9"
+     },
+     {
+      "type": "text",
+      "right": 10,
+      "bottom": 9,
+      "text": "{=round(progress*100)}%",
+      "font": "mono",
+      "size": 9,
+      "weight": 700,
+      "color": "#fff@0.9"
+     }
+    ]
+   },
+   {
+    "type": "stack",
+    "left": 82,
+    "top": 70,
+    "width": 176,
+    "height": 56,
+    "corner": 28.0,
+    "clip": true,
+    "background": "$window",
+    "border": 1,
+    "borderColor": "#000@0.5",
+    "children": [
+     {
+      "type": "shape",
+      "shape": "circle",
+      "size": "=2*sqrt(225 + 1711*(1 - progress))",
+      "left": "=38 - sqrt(225 + 1711*(1 - progress))",
+      "top": "=28 - sqrt(225 + 1711*(1 - progress))",
+      "fill": {
+       "colors": [
+        "$tapeHi",
+        "$tape"
+       ],
+       "type": "radial",
+       "radius": 0.9
+      }
+     },
+     {
+      "type": "shape",
+      "shape": "ring",
+      "stroke": 0.8,
+      "strokeColor": "#000@0.25",
+      "size": "=2*sqrt(225 + 1711*(1 - progress))*0.78",
+      "left": "=38 - sqrt(225 + 1711*(1 - progress))*0.78",
+      "top": "=28 - sqrt(225 + 1711*(1 - progress))*0.78"
+     },
+     {
+      "type": "shape",
+      "shape": "ring",
+      "stroke": 0.8,
+      "strokeColor": "#fff@0.06",
+      "size": "=2*sqrt(225 + 1711*(1 - progress))*0.56",
+      "left": "=38 - sqrt(225 + 1711*(1 - progress))*0.56",
+      "top": "=28 - sqrt(225 + 1711*(1 - progress))*0.56"
+     },
+     {
+      "type": "shape",
+      "shape": "circle",
+      "size": "=2*sqrt(225 + 1711*(progress))",
+      "left": "=138 - sqrt(225 + 1711*(progress))",
+      "top": "=28 - sqrt(225 + 1711*(progress))",
+      "fill": {
+       "colors": [
+        "$tapeHi",
+        "$tape"
+       ],
+       "type": "radial",
+       "radius": 0.9
+      }
+     },
+     {
+      "type": "shape",
+      "shape": "ring",
+      "stroke": 0.8,
+      "strokeColor": "#000@0.25",
+      "size": "=2*sqrt(225 + 1711*(progress))*0.78",
+      "left": "=138 - sqrt(225 + 1711*(progress))*0.78",
+      "top": "=28 - sqrt(225 + 1711*(progress))*0.78"
+     },
+     {
+      "type": "shape",
+      "shape": "ring",
+      "stroke": 0.8,
+      "strokeColor": "#fff@0.06",
+      "size": "=2*sqrt(225 + 1711*(progress))*0.56",
+      "left": "=138 - sqrt(225 + 1711*(progress))*0.56",
+      "top": "=28 - sqrt(225 + 1711*(progress))*0.56"
+     },
+     {
+      "type": "shape",
+      "shape": "rect",
+      "left": 0,
+      "top": 49,
+      "width": 176,
+      "height": 2.5,
+      "fill": "$tape@0.9"
+     },
+     {
+      "type": "shape",
+      "shape": "circle",
+      "size": 26,
+      "left": 25,
+      "top": 15,
+      "fill": "$hub",
+      "shadow": {
+       "blur": 6,
+       "color": "#000@0.5"
+      }
+     },
+     {
+      "type": "shape",
+      "shape": "circle",
+      "size": 12,
+      "left": 32,
+      "top": 22,
+      "fill": "$hole"
+     },
+     {
+      "type": "path",
+      "d": "M14.40 8.40 L14.40 4.00 L11.60 4.00 L11.60 8.40 Z M17.68 11.91 L21.49 9.71 L20.09 7.29 L16.28 9.49 Z M16.28 16.51 L20.09 18.71 L21.49 16.29 L17.68 14.09 Z M11.60 17.60 L11.60 22.00 L14.40 22.00 L14.40 17.60 Z M8.32 14.09 L4.51 16.29 L5.91 18.71 L9.72 16.51 Z M9.72 9.49 L5.91 7.29 L4.51 9.71 L8.32 11.91 Z",
+      "viewBox": "0 0 26 26",
+      "size": 26,
+      "left": 25,
+      "top": 15,
+      "fill": "$hub",
+      "rotate": "=phase * -60"
+     },
+     {
+      "type": "shape",
+      "shape": "circle",
+      "size": 26,
+      "left": 125,
+      "top": 15,
+      "fill": "$hub",
+      "shadow": {
+       "blur": 6,
+       "color": "#000@0.5"
+      }
+     },
+     {
+      "type": "shape",
+      "shape": "circle",
+      "size": 12,
+      "left": 132,
+      "top": 22,
+      "fill": "$hole"
+     },
+     {
+      "type": "path",
+      "d": "M14.40 8.40 L14.40 4.00 L11.60 4.00 L11.60 8.40 Z M17.68 11.91 L21.49 9.71 L20.09 7.29 L16.28 9.49 Z M16.28 16.51 L20.09 18.71 L21.49 16.29 L17.68 14.09 Z M11.60 17.60 L11.60 22.00 L14.40 22.00 L14.40 17.60 Z M8.32 14.09 L4.51 16.29 L5.91 18.71 L9.72 16.51 Z M9.72 9.49 L5.91 7.29 L4.51 9.71 L8.32 11.91 Z",
+      "viewBox": "0 0 26 26",
+      "size": 26,
+      "left": 125,
+      "top": 15,
+      "fill": "$hub",
+      "rotate": "=phase * -60"
+     },
+     {
+      "type": "shape",
+      "shape": "rect",
+      "inset": true,
+      "fill": {
+       "colors": [
+        "#fff@0.16",
+        "#fff@0.0",
+        "#fff@0.0",
+        "#fff@0.07"
+       ],
+       "stops": [
+        0,
+        0.35,
+        0.7,
+        1
+       ],
+       "angle": 160
+      }
+     }
+    ]
+   },
+   {
+    "type": "path",
+    "d": "M0 30 L14 0 L126 0 L140 30 Z",
+    "viewBox": "0 0 140 30",
+    "width": 140,
+    "height": 30,
+    "left": 100,
+    "top": 170,
+    "fill": "$notch"
+   },
+   {
+    "type": "shape",
+    "shape": "rect",
+    "width": 9,
+    "height": 7,
+    "corner": 2,
+    "left": 132,
+    "top": 182,
+    "fill": "$hole"
+   },
+   {
+    "type": "shape",
+    "shape": "rect",
+    "width": 9,
+    "height": 7,
+    "corner": 2,
+    "left": 166,
+    "top": 182,
+    "fill": "$hole"
+   },
+   {
+    "type": "shape",
+    "shape": "rect",
+    "width": 9,
+    "height": 7,
+    "corner": 2,
+    "left": 195,
+    "top": 182,
+    "fill": "$hole"
+   },
+   {
+    "type": "shape",
+    "shape": "rect",
+    "left": 112,
+    "top": 192,
+    "width": 116,
+    "height": 2,
+    "fill": "$tape"
+   },
+   {
+    "type": "shape",
+    "shape": "circle",
+    "size": 8,
+    "left": 22,
+    "top": 146,
+    "fill": "=playing ? '#FF453A' : '#4A1A18'",
+    "shadow": "=playing",
+    "opacity": "=playing ? 0.75 + 0.25 * (0.5 + 0.5 * cos(phase * 2 * pi)) : 1"
+   },
+   {
+    "type": "text",
+    "left": 36,
+    "top": 143,
+    "text": "{=playing ? 'PLAY' : 'PAUSE'}",
+    "font": "mono",
+    "size": 9,
+    "weight": 700,
+    "spacing": 1.5,
+    "color": "$ink@0.7"
+   },
+   {
+    "type": "text",
+    "left": 22,
+    "top": 160,
+    "text": "{=out.bitPerfect ? 'BIT-PERFECT' : 'DOLBY NR OFF'}",
+    "font": "mono",
+    "size": 8,
+    "weight": 600,
+    "spacing": 1.2,
+    "color": "$ink@0.4"
+   },
+   {
+    "type": "button",
+    "action": "previous",
+    "icon": "previous",
+    "size": 26,
+    "iconSize": 13,
+    "left": 236,
+    "top": 143,
+    "color": "$ink",
+    "background": "$key",
+    "corner": 7,
+    "border": 1,
+    "borderColor": "#fff@0.08"
+   },
+   {
+    "type": "button",
+    "action": "playPause",
+    "icon": "=playing ? 'pause' : 'play'",
+    "size": 30,
+    "iconSize": 15,
+    "left": 266,
+    "top": 141,
+    "color": "$ink",
+    "background": "$key",
+    "corner": 7,
+    "border": 1,
+    "borderColor": "#fff@0.08"
+   },
+   {
+    "type": "button",
+    "action": "next",
+    "icon": "next",
+    "size": 26,
+    "iconSize": 13,
+    "left": 300,
+    "top": 143,
+    "color": "$ink",
+    "background": "$key",
+    "corner": 7,
+    "border": 1,
+    "borderColor": "#fff@0.08"
+   },
+   {
+    "type": "shape",
+    "shape": "rect",
+    "inset": true,
+    "corner": 18,
+    "fill": {
+     "colors": [
+      "#fff@0.10",
+      "#fff@0.0",
+      "#fff@0.0"
+     ],
+     "stops": [
+      0,
+      0.4,
+      1
+     ],
+     "angle": 120
+    }
+   }
+  ]
+ },
+ "fonts": {
+  "mono": "fonts/JetBrainsMono.ttf"
+ }
+}

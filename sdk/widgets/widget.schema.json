@@ -1,0 +1,510 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/GhostKrampus/gecko-music/sdk/widgets/widget.schema.json",
+  "title": "Gecko home-screen widget (gecko.widget/1)",
+  "type": "object",
+  "required": [
+    "format",
+    "root"
+  ],
+  "properties": {
+    "format": {
+      "const": "gecko.widget/1"
+    },
+    "name": {
+      "type": "string"
+    },
+    "author": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "size": {
+      "type": "object",
+      "description": "Home-screen cells",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "minWidth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "minHeight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        }
+      },
+      "additionalProperties": false
+    },
+    "frames": {
+      "type": "object",
+      "description": "Animation: count pictures, interval ms apart, while `when` holds",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "interval": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 10000
+        },
+        "when": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "canvas": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": 1,
+        "maximum": 4000
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "Design at a fixed size; it is scaled to fit and centred"
+    },
+    "fonts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "colors": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "description": "#RGB, #RRGGBB, #RRGGBBAA, $name, $name@0.5, white/black/none, or an =expression"
+      }
+    },
+    "styles": {
+      "type": "object"
+    },
+    "components": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/block"
+      }
+    },
+    "keyframes": {
+      "type": "object"
+    },
+    "settings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "type"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "toggle",
+              "select",
+              "slider",
+              "color"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "default": {},
+          "options": {
+            "type": "array"
+          },
+          "group": {
+            "type": "string"
+          },
+          "when": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "variants": {
+      "type": "array"
+    },
+    "background": {
+      "$ref": "#/definitions/block"
+    },
+    "root": {
+      "$ref": "#/definitions/block"
+    }
+  },
+  "definitions": {
+    "block": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "type": {
+          "enum": [
+            "column",
+            "row",
+            "box",
+            "stack",
+            "space",
+            "text",
+            "title",
+            "artist",
+            "album",
+            "time",
+            "quality",
+            "cover",
+            "image",
+            "shape",
+            "path",
+            "icon",
+            "button",
+            "progress",
+            "effect",
+            "blur",
+            "use"
+          ],
+          "description": "Block type (default column)"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/block"
+          }
+        },
+        "when": {
+          "type": "string",
+          "description": "Leave the block out unless this holds"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Number (dp), \"50%\", \"fill\" or an =expression (w and h are the widget's size)"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Number (dp), \"50%\", \"fill\" or an =expression (w and h are the widget's size)"
+        },
+        "aspect": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "left": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "^="
+            }
+          ]
+        },
+        "top": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "^="
+            }
+          ]
+        },
+        "right": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "^="
+            }
+          ]
+        },
+        "bottom": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "^="
+            }
+          ]
+        },
+        "inset": {
+          "type": "boolean"
+        },
+        "align": {
+          "type": "string"
+        },
+        "justify": {
+          "enum": [
+            "start",
+            "center",
+            "end",
+            "between",
+            "around",
+            "evenly"
+          ]
+        },
+        "gap": {
+          "type": "number"
+        },
+        "grow": {
+          "type": "boolean"
+        },
+        "flex": {
+          "type": "number"
+        },
+        "padding": {},
+        "margin": {},
+        "background": {},
+        "corner": {},
+        "border": {
+          "type": "number"
+        },
+        "borderColor": {
+          "type": "string",
+          "description": "#RGB, #RRGGBB, #RRGGBBAA, $name, $name@0.5, white/black/none, or an =expression"
+        },
+        "shadow": {},
+        "glass": {},
+        "clip": {
+          "type": "boolean"
+        },
+        "tap": {
+          "type": "string",
+          "description": "An action: playPause, next, previous, shuffle, repeat, forward[:s], back[:s], seek:0.5, open, customise"
+        },
+        "action": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "size": {},
+        "weight": {},
+        "color": {
+          "type": "string",
+          "description": "#RGB, #RRGGBB, #RRGGBBAA, $name, $name@0.5, white/black/none, or an =expression"
+        },
+        "font": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "number"
+        },
+        "spacing": {
+          "type": "number"
+        },
+        "shape": {
+          "enum": [
+            "rect",
+            "circle",
+            "pill",
+            "line",
+            "ring"
+          ]
+        },
+        "fill": {},
+        "stroke": {
+          "type": "number"
+        },
+        "strokeColor": {
+          "type": "string",
+          "description": "#RGB, #RRGGBB, #RRGGBBAA, $name, $name@0.5, white/black/none, or an =expression"
+        },
+        "d": {
+          "type": "string"
+        },
+        "viewBox": {
+          "type": "string"
+        },
+        "icon": {
+          "type": "string"
+        },
+        "src": {
+          "type": "string"
+        },
+        "x": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "^="
+            }
+          ]
+        },
+        "y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "^="
+            }
+          ]
+        },
+        "scale": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "^="
+            }
+          ]
+        },
+        "scaleX": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "^="
+            }
+          ]
+        },
+        "scaleY": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "^="
+            }
+          ]
+        },
+        "rotate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "^="
+            }
+          ]
+        },
+        "rotateX": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "^="
+            }
+          ]
+        },
+        "rotateY": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "^="
+            }
+          ]
+        },
+        "opacity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "^="
+            }
+          ]
+        },
+        "blur": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "^="
+            }
+          ]
+        },
+        "origin": {
+          "type": "string"
+        },
+        "class": {
+          "type": "string"
+        },
+        "use": {
+          "type": "string"
+        },
+        "thickness": {
+          "type": "number"
+        },
+        "track": {
+          "type": "string",
+          "description": "#RGB, #RRGGBB, #RRGGBBAA, $name, $name@0.5, white/black/none, or an =expression"
+        },
+        "thumb": {
+          "type": "boolean"
+        },
+        "kind": {
+          "enum": [
+            "mesh",
+            "grain"
+          ]
+        },
+        "colors": {
+          "type": "array"
+        },
+        "base": {
+          "type": "string",
+          "description": "#RGB, #RRGGBB, #RRGGBBAA, $name, $name@0.5, white/black/none, or an =expression"
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

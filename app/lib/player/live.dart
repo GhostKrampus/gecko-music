@@ -187,6 +187,10 @@ class PlayerLive extends ChangeNotifier {
   Map<String, Object?> settings = const {};
   String? variant;
   bool landscape = false;
+
+  /// Drawn as still pictures (a home-screen widget): nothing ticks, so
+  /// entrances start finished.
+  bool still = false;
   PlayerHooks hooks = const PlayerHooks();
 
   PlayerSnapshot _snap;

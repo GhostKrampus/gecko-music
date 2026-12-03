@@ -1,0 +1,199 @@
+{
+  "format": "gecko.widget/1",
+  "name": "My Widget",
+  "author": "You",
+  "description": "A starting point: the cover, the song, a progress bar, three buttons and bars that dance while it plays.",
+  "size": {
+    "width": 4,
+    "height": 2,
+    "minWidth": 3,
+    "minHeight": 2
+  },
+  "frames": {
+    "count": 8,
+    "interval": 90,
+    "when": "playing"
+  },
+  "colors": {
+    "card": "#101014",
+    "ink": "#F5F4FA",
+    "inkSoft": "#F5F4FA@0.65",
+    "accent": "$coverVibrant"
+  },
+  "settings": [
+    {
+      "id": "tint",
+      "type": "toggle",
+      "label": "Tint with the cover",
+      "default": true
+    },
+    {
+      "id": "bars",
+      "type": "toggle",
+      "label": "Dancing bars",
+      "default": true
+    }
+  ],
+  "root": {
+    "type": "stack",
+    "corner": 26,
+    "clip": true,
+    "tap": "open",
+    "press": false,
+    "children": [
+      {
+        "type": "box",
+        "inset": true,
+        "background": "$card"
+      },
+      {
+        "type": "box",
+        "inset": true,
+        "when": "setting.tint",
+        "background": {
+          "colors": [
+            "$coverVibrant@0.55",
+            "$coverAlt@0.25",
+            "#0000"
+          ],
+          "type": "radial",
+          "center": "top left",
+          "radius": 1.4
+        }
+      },
+      {
+        "type": "row",
+        "inset": true,
+        "padding": 14,
+        "gap": 14,
+        "align": "center",
+        "children": [
+          {
+            "type": "cover",
+            "height": "fill",
+            "aspect": 1,
+            "corner": 18,
+            "when": "w > h * 1.6"
+          },
+          {
+            "type": "column",
+            "grow": true,
+            "gap": 2,
+            "justify": "center",
+            "children": [
+              {
+                "type": "row",
+                "gap": 8,
+                "align": "center",
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "{=hasSong ? title : 'Nothing playing'}",
+                    "size": 16,
+                    "weight": 800,
+                    "color": "$ink"
+                  },
+                  {
+                    "type": "row",
+                    "gap": 3,
+                    "align": "end",
+                    "height": 20,
+                    "when": "setting.bars",
+                    "children": [
+                      {
+                        "type": "shape",
+                        "shape": "pill",
+                        "width": 4,
+                        "height": "=playing ? 6 + 14 * (0.5 + 0.5 * sin((phase + 0.00) * 2 * pi)) : 4",
+                        "fill": "$accent"
+                      },
+                      {
+                        "type": "shape",
+                        "shape": "pill",
+                        "width": 4,
+                        "height": "=playing ? 6 + 14 * (0.5 + 0.5 * sin((phase + 0.17) * 2 * pi)) : 4",
+                        "fill": "$accent"
+                      },
+                      {
+                        "type": "shape",
+                        "shape": "pill",
+                        "width": 4,
+                        "height": "=playing ? 6 + 14 * (0.5 + 0.5 * sin((phase + 0.34) * 2 * pi)) : 4",
+                        "fill": "$accent"
+                      },
+                      {
+                        "type": "shape",
+                        "shape": "pill",
+                        "width": 4,
+                        "height": "=playing ? 6 + 14 * (0.5 + 0.5 * sin((phase + 0.51) * 2 * pi)) : 4",
+                        "fill": "$accent"
+                      },
+                      {
+                        "type": "shape",
+                        "shape": "pill",
+                        "width": 4,
+                        "height": "=playing ? 6 + 14 * (0.5 + 0.5 * sin((phase + 0.68) * 2 * pi)) : 4",
+                        "fill": "$accent"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "{=hasSong ? artist : 'Open Gecko'}",
+                "size": 12,
+                "weight": 600,
+                "color": "$inkSoft"
+              },
+              {
+                "type": "space",
+                "size": 10
+              },
+              {
+                "type": "progress",
+                "thickness": 4,
+                "color": "$ink",
+                "track": "$ink@0.2",
+                "thumb": false
+              },
+              {
+                "type": "space",
+                "size": 8
+              },
+              {
+                "type": "row",
+                "justify": "between",
+                "children": [
+                  {
+                    "type": "button",
+                    "action": "previous",
+                    "icon": "previous",
+                    "size": 40,
+                    "color": "$ink"
+                  },
+                  {
+                    "type": "button",
+                    "action": "playPause",
+                    "icon": "=playing ? 'pause' : 'play'",
+                    "size": 46,
+                    "color": "$card",
+                    "background": "$ink"
+                  },
+                  {
+                    "type": "button",
+                    "action": "next",
+                    "icon": "next",
+                    "size": 40,
+                    "color": "$ink"
+                  }
+                ]
+              }
+            ],
+            "align": "stretch"
+          }
+        ]
+      }
+    ]
+  }
+}

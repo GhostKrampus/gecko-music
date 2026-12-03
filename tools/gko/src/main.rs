@@ -9,6 +9,7 @@
 //! gko pack <package-dir> <out.gko>        zip a signed package folder
 //! gko index <dir> <base-url>             write <dir>/index.json for the .gko files in <dir>
 //! gko install <file.gko> <store-dir> <public-key-hex>...   verify and unpack
+//! gko new widget <dir> <id> [name]       start a home-screen widget package
 //! ```
 //!
 //! `new`, `build`, `test`, `doctor`, `pack` and `run` arrive in phase 3.
@@ -105,8 +106,17 @@ fn main() -> Result<()> {
                 serde_json::to_string_pretty(&pkg.call(method, &input)?)?
             );
         }
+        ["new", "widget", dir, id, rest @ ..] => {
+            let name = if rest.is_empty() {
+                "My Widget".to_string()
+            } else {
+                rest.join(" ")
+            };
+            new_widget(Path::new(dir), id, &name)?;
+            println!("made {dir}: edit widget.json, then preview it with scripts/widget-preview.sh {dir}");
+        }
         _ => {
-            eprintln!("usage: gko keygen|pubkey|sign|verify|pack|index|install|call ... (see source header)");
+            eprintln!("usage: gko keygen|pubkey|sign|verify|pack|index|install|call|new ... (see source header)");
             std::process::exit(2);
         }
     }
@@ -157,4 +167,49 @@ fn write_index(dir: &Path, base: &str) -> Result<usize> {
         serde_json::to_string_pretty(&index)?,
     )?;
     Ok(entries.len())
+}
+
+/// The starter widget in sdk/widgets/template, built in.
+const WIDGET_TEMPLATE: &str = include_str!("../../../sdk/widgets/template/widget.json");
+const WIDGET_README: &str = include_str!("../../../sdk/widgets/template/README.md");
+
+fn new_widget(dir: &Path, id: &str, name: &str) -> Result<()> {
+    let ok_id = !id.is_empty()
+        && id.contains('.')
+        && id.chars().all(|c| {
+            c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-' || c == '_'
+        });
+    if !ok_id {
+        bail!("the id must be lower case and dotted, like com.you.my-widget");
+    }
+    if dir.exists() && std::fs::read_dir(dir)?.next().is_some() {
+        bail!("{} is not empty", dir.display());
+    }
+    std::fs::create_dir_all(dir)?;
+    let manifest = serde_json::json!({
+        "gko": 1,
+        "id": id,
+        "name": name,
+        "version": "1.0.0",
+        "api": "gko:host@0.1",
+        "description": format!("{name}, a home-screen widget for Gecko."),
+        "capabilities": ["ui.widget"],
+        "widget": "widget.json",
+        "author": "You",
+    });
+    std::fs::write(
+        dir.join("gko.json"),
+        serde_json::to_string_pretty(&manifest)? + "\n",
+    )?;
+    let mut widget: serde_json::Value = serde_json::from_str(WIDGET_TEMPLATE)?;
+    widget["name"] = serde_json::Value::String(name.to_string());
+    std::fs::write(
+        dir.join("widget.json"),
+        serde_json::to_string_pretty(&widget)? + "\n",
+    )?;
+    std::fs::write(
+        dir.join("README.md"),
+        WIDGET_README.replace("My Widget", name),
+    )?;
+    Ok(())
 }

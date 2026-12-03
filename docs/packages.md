@@ -38,9 +38,12 @@ releases attach them too.
 | `packages/players/signal` | Signal player |
 | `packages/players/aurora` | Aurora player |
 | `packages/players/turntable` | Turntable player |
+| `packages/widgets/cassette` | Cassette home-screen widget |
+| `packages/widgets/vinyl` | Vinyl home-screen widget |
+| `packages/widgets/glass` | Glass home-screen widget |
 | `packages/local-library` | Local Library (Rust crate + `package/gko.json`) |
 
-To add one, put a folder under `packages/players/` (data-only) or extend
+To add one, put a folder under `packages/players/` or `packages/widgets/` (data-only) or extend
 `scripts/build-packages.sh` for native packages.
 
 ## Building and signing yourself

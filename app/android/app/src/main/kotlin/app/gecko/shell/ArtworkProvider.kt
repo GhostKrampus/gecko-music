@@ -10,7 +10,8 @@ import java.io.FileNotFoundException
 
 /**
  * Serves album covers to Android Auto, the lockscreen and the notification,
- * which can't read the app's private files. Read-only, and only plain file
+ * and home-screen widget pictures to the launcher, which can't read the
+ * app's private files. Read-only, and only plain file
  * names inside the covers folder.
  */
 class ArtworkProvider : ContentProvider() {
@@ -19,7 +20,9 @@ class ArtworkProvider : ContentProvider() {
     private fun file(uri: Uri): File {
         val name = uri.lastPathSegment ?: throw FileNotFoundException()
         if (!SAFE_NAME.matches(name)) throw FileNotFoundException(name)
-        val dir = File(context!!.filesDir, "core/artwork")
+        // content://app.gecko.artwork/w/<name>: a home-screen widget's picture.
+        val widget = uri.pathSegments.size == 2 && uri.pathSegments[0] == "w"
+        val dir = File(context!!.filesDir, if (widget) "widgets/frames" else "core/artwork")
         val f = File(dir, name)
         if (f.parentFile?.canonicalPath != dir.canonicalPath || !f.isFile) throw FileNotFoundException(name)
         return f
@@ -44,6 +47,8 @@ class ArtworkProvider : ContentProvider() {
     companion object {
         const val AUTHORITY = "app.gecko.artwork"
         private val SAFE_NAME = Regex("[A-Za-z0-9._-]{1,128}")
+
+        fun widgetUri(name: String): Uri = Uri.parse("content://$AUTHORITY/w/$name")
 
         fun uri(name: String?): Uri? =
             name?.takeIf { SAFE_NAME.matches(it) }?.let { Uri.parse("content://$AUTHORITY/$it") }

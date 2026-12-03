@@ -15,6 +15,7 @@ import 'store/store_screen.dart';
 import 'src/rust/api/core.dart' as core;
 import 'src/rust/frb_generated.dart';
 import 'ui/theme.dart';
+import 'widgets/host.dart';
 
 /// Public key of the key that signed the spike package, set by CI with
 /// `--dart-define=GKO_SPIKE_KEY=<hex>`.
@@ -27,6 +28,33 @@ Future<void> main() async {
     externalLibrary: ExternalLibrary.open('libgecko_bridge.so'),
   );
   runApp(const GeckoDebugApp());
+}
+
+/// Android's home-screen widgets: a background engine with no screen that
+/// draws widget pictures when asked (see widgets/host.dart).
+@pragma('vm:entry-point')
+Future<void> widgetMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await GeckoCore.init(externalLibrary: ExternalLibrary.open('libgecko_bridge.so'));
+  WidgetService.start();
+}
+
+/// The screen that opens when a widget is added to the home screen.
+@pragma('vm:entry-point')
+Future<void> widgetSetupMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await GeckoCore.init(externalLibrary: ExternalLibrary.open('libgecko_bridge.so'));
+  const channel = MethodChannel('app.gecko/widgetSetup');
+  final a = ((await channel.invokeMethod<Map<Object?, Object?>>('args')) ?? const {}).cast<String, Object?>();
+  runApp(WidgetSetupApp(
+    args: WidgetSetupArgs(
+      (a['id'] as num? ?? 0).toInt(),
+      a['root'] as String? ?? '',
+      Size((a['width'] as num? ?? 320).toDouble(), (a['height'] as num? ?? 160).toDouble()),
+      (a['density'] as num? ?? 2).toDouble(),
+    ),
+    onDone: (ok) => channel.invokeMethod<void>('done', ok),
+  ));
 }
 
 class GeckoDebugApp extends StatelessWidget {

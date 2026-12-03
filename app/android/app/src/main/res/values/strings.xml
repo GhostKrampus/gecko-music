@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_label">Gecko</string>
+    <string name="widget_description">What is playing, drawn by a widget design you choose: a cassette, a record, glass, or your own.</string>
+</resources>

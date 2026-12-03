@@ -85,6 +85,14 @@ class PScope {
   /// themselves (screens use 0.96; players default to none).
   final double? press;
 
+  /// Drawing a home-screen widget: mark where taps and live progress go
+  /// (see [BlockZone]), since the picture itself can't be tapped.
+  final bool zones;
+
+  /// The widget host draws progress bars itself (they move without a new
+  /// picture), so they are left out of the picture.
+  final bool nativeProgress;
+
   PScope({
     required this.live,
     required this.player,
@@ -97,6 +105,8 @@ class PScope {
     this.pagePalette,
     this.onScroll,
     this.press,
+    this.zones = false,
+    this.nativeProgress = false,
     Lookup? look,
     // A named parameter can't be private, so it can't initialise `_look` itself.
     // ignore: prefer_initializing_formals
@@ -115,6 +125,8 @@ class PScope {
     pagePalette: pagePalette,
     onScroll: onScroll,
     press: press,
+    zones: zones,
+    nativeProgress: nativeProgress,
     look: look,
   );
 
@@ -390,7 +402,7 @@ class _Block extends StatelessWidget {
       'icon' => _icon(context),
       'button' => _button(context),
       'controls' => _controls(context),
-      'progress' => _ProgressBar(n: n, s: s),
+      'progress' => s.zones ? _progressZone() : _ProgressBar(n: n, s: s),
       'meter' => _meter(context),
       'spectrum' => _spectrum(context),
       'queue' => _queue(context),
@@ -429,6 +441,10 @@ class _Block extends StatelessWidget {
       final press = n['press'] == false ? null : (n.num('press', 0.5, 1.2) ?? s.press);
       if (press != null && press != 1) w = _Pressable(scale: press, child: w);
     }
+    if (s.zones && tappable) {
+      final action = tap ?? n.str('action');
+      if (action != null) w = MetaData(metaData: BlockZone('tap', action: fillTemplate(action, s.look)), behavior: HitTestBehavior.opaque, child: w);
+    }
     final hero = n.str('hero');
     if (hero != null && hero.isNotEmpty) {
       final tag = fillTemplate(hero, s.look);
@@ -437,6 +453,20 @@ class _Block extends StatelessWidget {
     final margin = insetsOf(n['margin']);
     if (margin != null) w = Padding(padding: margin, child: w);
     return Motion(node: n, live: s.live, keyframes: s.keyframes, lookup: s.look, child: w);
+  }
+
+  /// A progress bar in a home-screen widget: marked so the host can lay a
+  /// live bar over it, and left out of the picture when it does.
+  Widget _progressZone() {
+    final color = s.color(n['color']) ?? s.ink();
+    final zone = BlockZone(
+      'progress',
+      color: color,
+      track: s.color(n['track']) ?? color.withValues(alpha: 0.22),
+      thickness: n.num('thickness', 1, 60) ?? 4,
+    );
+    final bar = _ProgressBar(n: n, s: s);
+    return MetaData(metaData: zone, child: s.nativeProgress ? Opacity(opacity: 0, child: bar) : bar);
   }
 
   // ------------------------------------------------ decoration and size
@@ -1289,6 +1319,17 @@ IconData? iconNamed(String? name) => switch (name) {
       'info' => Icons.info_outline_rounded,
       _ => null,
     };
+
+/// Where a home-screen widget's taps (`tap`) and live progress bars
+/// (`progress`) are, found after layout.
+class BlockZone {
+  final String kind;
+  final String? action;
+  final Color? color;
+  final Color? track;
+  final double thickness;
+  const BlockZone(this.kind, {this.action, this.color, this.track, this.thickness = 4});
+}
 
 /// Draw shadows as blurred layers instead of box shadows. Only for
 /// preview pictures: the test renderer draws box shadows without blur.

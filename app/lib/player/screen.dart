@@ -255,6 +255,48 @@ class CoreSource implements PlayerSource {
     }
   }
 
+  /// The player as it is now, read once (for pictures drawn away from the
+  /// app, like home-screen widgets).
+  static Future<PlayerSnapshot> once() async {
+    final st = await core.coreStatus();
+    lib.NowPlaying? np;
+    try {
+      np = await lib.libraryNowPlaying(ahead: 1);
+    } on Object {
+      // No library package: the song is unknown.
+    }
+    var out = const POutput();
+    try {
+      final o = await core.outputInfo();
+      out = POutput(
+        bitPerfect: o.bitPerfect,
+        route: o.route,
+        device: o.device,
+        format: o.format,
+        sampleRate: o.sampleRate,
+        sourceRate: o.sourceRate,
+        sourceBits: o.sourceBits,
+        dsd: o.dsd,
+        reason: o.reason,
+        bufferedMs: o.bufferedMs.toInt(),
+        underruns: o.underruns.toInt(),
+      );
+    } on Object {
+      // Not open yet.
+    }
+    return PlayerSnapshot(
+      song: np?.current == null ? null : _song(np!.current!),
+      previous: np?.previous == null ? null : _song(np!.previous!),
+      upcoming: [for (final x in np?.upcoming ?? const <lib.SongInfo>[]) _song(x)],
+      playing: st.state == 'playing',
+      shuffle: st.shuffle,
+      repeat: st.repeat,
+      positionMs: st.positionMs.toInt(),
+      durationMs: st.durationMs?.toInt() ?? 0,
+      output: out,
+    );
+  }
+
   static PSong _song(lib.SongInfo s) => PSong(
         id: s.id,
         title: s.title,

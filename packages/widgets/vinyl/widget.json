@@ -1,0 +1,303 @@
+{
+ "format": "gecko.widget/1",
+ "name": "Vinyl",
+ "author": "Gecko",
+ "description": "A record that turns while it plays, with the cover as its label and a tonearm that lifts when you pause.",
+ "size": {
+  "width": 2,
+  "height": 2,
+  "minWidth": 2,
+  "minHeight": 2
+ },
+ "frames": {
+  "count": 12,
+  "interval": 80,
+  "when": "playing"
+ },
+ "canvas": [
+  200,
+  200
+ ],
+ "colors": {
+  "plate": "#121014",
+  "vinyl": "#0B0A0C",
+  "arm": "#D8D2C8",
+  "ink": "#F4F0EA"
+ },
+ "settings": [
+  {
+   "id": "backdrop",
+   "type": "select",
+   "label": "Backdrop",
+   "default": "cover",
+   "options": [
+    {
+     "value": "cover",
+     "label": "Blurred cover"
+    },
+    {
+     "value": "dark",
+     "label": "Dark"
+    },
+    {
+     "value": "glass",
+     "label": "Clear"
+    }
+   ]
+  },
+  {
+   "id": "colour",
+   "type": "select",
+   "label": "Record",
+   "default": "black",
+   "options": [
+    {
+     "value": "black",
+     "label": "Black"
+    },
+    {
+     "value": "cover",
+     "label": "Cover colour",
+     "colors": {
+      "vinyl": "$coverVibrant"
+     }
+    },
+    {
+     "value": "smoke",
+     "label": "Smoke",
+     "colors": {
+      "vinyl": "#2A2630@0.92"
+     }
+    }
+   ]
+  }
+ ],
+ "root": {
+  "type": "stack",
+  "width": 200,
+  "height": 200,
+  "children": [
+   {
+    "type": "box",
+    "inset": true,
+    "corner": 30,
+    "clip": true,
+    "tap": "open",
+    "press": false,
+    "background": "=setting.backdrop == 'cover' ? '$coverDark' : (setting.backdrop == 'glass' ? '#000@0.25' : '$plate')",
+    "children": []
+   },
+   {
+    "type": "box",
+    "inset": true,
+    "corner": 30,
+    "clip": true,
+    "when": "setting.backdrop == 'cover' && hasSong",
+    "background": {
+     "cover": true,
+     "blur": 24,
+     "dim": 0.5
+    }
+   },
+   {
+    "type": "box",
+    "inset": true,
+    "corner": 30,
+    "border": 1,
+    "borderColor": "#fff@0.1"
+   },
+   {
+    "type": "stack",
+    "left": 14,
+    "top": 14,
+    "width": 166,
+    "height": 166,
+    "tap": "open",
+    "children": [
+     {
+      "type": "shape",
+      "shape": "circle",
+      "size": 166,
+      "align": "center",
+      "fill": {
+       "colors": [
+        "$vinyl",
+        "$vinyl",
+        "#000"
+       ],
+       "stops": [
+        0,
+        0.75,
+        1
+       ],
+       "type": "radial"
+      },
+      "shadow": {
+       "blur": 16,
+       "y": 6,
+       "color": "#000@0.55"
+      }
+     },
+     {
+      "type": "shape",
+      "shape": "ring",
+      "stroke": 0.7,
+      "strokeColor": "#fff@0.05",
+      "size": 156,
+      "align": "center"
+     },
+     {
+      "type": "shape",
+      "shape": "ring",
+      "stroke": 0.7,
+      "strokeColor": "#fff@0.07",
+      "size": 146,
+      "align": "center"
+     },
+     {
+      "type": "shape",
+      "shape": "ring",
+      "stroke": 0.7,
+      "strokeColor": "#fff@0.04",
+      "size": 134,
+      "align": "center"
+     },
+     {
+      "type": "shape",
+      "shape": "ring",
+      "stroke": 0.7,
+      "strokeColor": "#fff@0.06",
+      "size": 122,
+      "align": "center"
+     },
+     {
+      "type": "shape",
+      "shape": "ring",
+      "stroke": 0.7,
+      "strokeColor": "#fff@0.05",
+      "size": 110,
+      "align": "center"
+     },
+     {
+      "type": "shape",
+      "shape": "ring",
+      "stroke": 0.7,
+      "strokeColor": "#fff@0.07",
+      "size": 98,
+      "align": "center"
+     },
+     {
+      "type": "shape",
+      "shape": "ring",
+      "stroke": 0.7,
+      "strokeColor": "#fff@0.04",
+      "size": 88,
+      "align": "center"
+     },
+     {
+      "type": "cover",
+      "shape": "circle",
+      "width": 62,
+      "height": 62,
+      "shadow": false,
+      "align": "center",
+      "rotate": "=phase * 360"
+     },
+     {
+      "type": "shape",
+      "shape": "circle",
+      "size": 7,
+      "align": "center",
+      "fill": "#0B0A0C"
+     },
+     {
+      "type": "shape",
+      "shape": "circle",
+      "size": 166,
+      "align": "center",
+      "fill": {
+       "colors": [
+        "#fff@0",
+        "#fff@0.13",
+        "#fff@0",
+        "#fff@0",
+        "#fff@0.10",
+        "#fff@0"
+       ],
+       "stops": [
+        0,
+        0.12,
+        0.25,
+        0.5,
+        0.62,
+        0.75
+       ],
+       "type": "sweep"
+      }
+     }
+    ]
+   },
+   {
+    "type": "stack",
+    "left": 146,
+    "top": 10,
+    "width": 44,
+    "height": 120,
+    "origin": "top",
+    "rotate": "=playing ? 17 : 2",
+    "children": [
+     {
+      "type": "shape",
+      "shape": "circle",
+      "size": 20,
+      "left": 12,
+      "top": 0,
+      "fill": "$arm",
+      "shadow": {
+       "blur": 6,
+       "color": "#000@0.5"
+      }
+     },
+     {
+      "type": "shape",
+      "shape": "rect",
+      "left": 20,
+      "top": 10,
+      "width": 4,
+      "height": 92,
+      "corner": 2,
+      "fill": "$arm"
+     },
+     {
+      "type": "shape",
+      "shape": "rect",
+      "left": 15,
+      "top": 98,
+      "width": 14,
+      "height": 20,
+      "corner": 3,
+      "fill": "#2B2A2E",
+      "border": 1,
+      "borderColor": "$arm@0.6"
+     }
+    ]
+   },
+   {
+    "type": "button",
+    "action": "playPause",
+    "icon": "=playing ? 'pause' : 'play'",
+    "size": 44,
+    "iconSize": 22,
+    "right": 8,
+    "bottom": 8,
+    "color": "#0B0A0C",
+    "background": "$ink",
+    "shadow": {
+     "blur": 12,
+     "y": 4,
+     "color": "#000@0.45"
+    }
+   }
+  ]
+ }
+}
