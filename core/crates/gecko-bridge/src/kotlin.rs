@@ -2,9 +2,10 @@
 //! (Android Auto, lockscreen, Media3 session) with no Flutter engine.
 //!
 //! # Errors
-//! Every fallible call fails with [`GeckoError::Failed`], whose reason is the
-//! readable message Kotlin shows or logs. Calls that need the core fail when
-//! it hasn't been started with [`shell_start_core`].
+//! Every fallible call fails with a [`GeckoError`]. Its variants name the
+//! cases the shell can act on (the core not started, a bad index, an
+//! unknown node, bad input); everything else is [`GeckoError::Failed`] with
+//! a readable reason to show or log.
 #![allow(
     clippy::missing_errors_doc,
     reason = "one error convention for every export, documented above"
@@ -16,45 +17,84 @@ use gecko_core::{Core, CoreConfig};
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum GeckoError {
+    /// Start the core with [`shell_start_core`] first.
+    #[error("the core has not been started")]
+    NotStarted,
+    #[error("the queue is empty")]
+    EmptyQueue,
+    #[error("index {index} is outside the queue")]
+    OutOfRange { index: u32 },
+    /// The player can't do that in its current state.
+    #[error("{reason}")]
+    InvalidTransition { reason: String },
+    #[error("no such node: {id}")]
+    NoNode { id: String },
+    /// An argument the shell passed couldn't be understood.
+    #[error("bad input: {reason}")]
+    BadInput { reason: String },
     #[error("{reason}")]
     Failed { reason: String },
 }
 
-impl From<std::io::Error> for GeckoError {
-    fn from(e: std::io::Error) -> Self {
+impl GeckoError {
+    fn failed(e: impl std::fmt::Display) -> Self {
         GeckoError::Failed {
             reason: e.to_string(),
         }
+    }
+}
+
+impl From<std::io::Error> for GeckoError {
+    fn from(e: std::io::Error) -> Self {
+        GeckoError::failed(e)
     }
 }
 
 impl From<anyhow::Error> for GeckoError {
     fn from(e: anyhow::Error) -> Self {
-        GeckoError::Failed {
-            reason: format!("{e:#}"),
-        }
+        GeckoError::failed(format!("{e:#}"))
     }
 }
 
-impl From<gecko_core::CoreError> for GeckoError {
-    fn from(e: gecko_core::CoreError) -> Self {
-        GeckoError::Failed {
-            reason: e.to_string(),
+impl From<gecko_core::PlayerError> for GeckoError {
+    fn from(e: gecko_core::PlayerError) -> Self {
+        use gecko_core::PlayerError as P;
+        match e {
+            P::EmptyQueue => GeckoError::EmptyQueue,
+            P::OutOfRange(i) => GeckoError::OutOfRange {
+                index: u32::try_from(i).unwrap_or(u32::MAX),
+            },
+            P::InvalidTransition { .. } => GeckoError::InvalidTransition {
+                reason: e.to_string(),
+            },
         }
     }
 }
 
 impl From<gecko_core::library::LibraryError> for GeckoError {
     fn from(e: gecko_core::library::LibraryError) -> Self {
-        GeckoError::Failed {
-            reason: e.to_string(),
+        match e {
+            gecko_core::library::LibraryError::NoNode(id) => GeckoError::NoNode { id },
+            other => GeckoError::failed(other),
         }
     }
 }
 
-impl From<gecko_core::PlayerError> for GeckoError {
-    fn from(e: gecko_core::PlayerError) -> Self {
-        GeckoError::Failed {
+impl From<gecko_core::CoreError> for GeckoError {
+    fn from(e: gecko_core::CoreError) -> Self {
+        use gecko_core::CoreError as C;
+        match e {
+            C::NotStarted => GeckoError::NotStarted,
+            C::Player(p) => p.into(),
+            C::Library(l) => l.into(),
+            other => GeckoError::failed(other),
+        }
+    }
+}
+
+impl From<gecko_core::UnknownRepeatMode> for GeckoError {
+    fn from(e: gecko_core::UnknownRepeatMode) -> Self {
+        GeckoError::BadInput {
             reason: e.to_string(),
         }
     }
@@ -283,11 +323,7 @@ pub fn shell_set_shuffle(on: bool) -> Result<(), GeckoError> {
 /// "off", "one" or "all"; anything else fails.
 #[uniffi::export]
 pub fn shell_set_repeat(mode: String) -> Result<(), GeckoError> {
-    let mode: gecko_core::RepeatMode =
-        mode.parse()
-            .map_err(|e: gecko_core::UnknownRepeatMode| GeckoError::Failed {
-                reason: e.to_string(),
-            })?;
+    let mode: gecko_core::RepeatMode = mode.parse()?;
     Ok(Core::get()?.command(|p| {
         p.set_repeat(mode);
         Ok(())
@@ -389,9 +425,7 @@ pub fn shell_listen(listener: Arc<dyn CoreListener>) -> Result<(), GeckoError> {
                 listener.on_event(serde_json::to_string(&event).unwrap_or_default());
             }
         })
-        .map_err(|e| GeckoError::Failed {
-            reason: e.to_string(),
-        })?;
+        .map_err(GeckoError::failed)?;
     Ok(())
 }
 
@@ -460,10 +494,10 @@ pub fn shell_registered_packages() -> Result<Vec<String>, GeckoError> {
 /// run (a headless start has no Flutter side to send them).
 #[uniffi::export]
 pub fn shell_package_secrets(id: String, secrets_json: String) -> Result<(), GeckoError> {
-    let secrets: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&secrets_json)
-        .map_err(|e| GeckoError::Failed {
-        reason: format!("bad input: {e}"),
-    })?;
+    let secrets: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(&secrets_json).map_err(|e| GeckoError::BadInput {
+            reason: e.to_string(),
+        })?;
     Core::get()?.packages().set_secrets(&id, secrets);
     Ok(())
 }

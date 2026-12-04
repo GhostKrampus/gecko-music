@@ -44,6 +44,12 @@ jobs:
       - run: scripts/gen-bindings.sh
       - name: Fail if generated code changed
         run: git diff --exit-code -- app/lib/src/rust core/crates/gecko-bridge/src/frb_generated.rs app/android/app/src/main/kotlin/app/gecko/core
+      - name: Dart analysis and tests
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
 
   apk:
     name: Android APK (arm64)

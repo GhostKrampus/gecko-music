@@ -659,8 +659,9 @@ impl Player {
         Ok(())
     }
 
-    /// Advance the clock by wall time. Debug and tests only: real playback
-    /// drives position from the output with [`Player::on_frames_played`].
+    /// Advance the clock by wall time, for tests. Real playback drives
+    /// position from the output with [`Player::on_frames_played`].
+    #[cfg(test)]
     pub fn tick(&mut self, elapsed_ms: u64) {
         if !self.current_is_real() {
             self.advance(elapsed_ms);

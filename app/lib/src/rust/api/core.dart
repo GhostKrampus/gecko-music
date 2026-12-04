@@ -18,10 +18,6 @@ Future<CoreStatus> coreStatus() =>
 
 String ping() => GeckoCore.instance.api.crateApiCorePing();
 
-/// Debug helper: queue `n` simulated (silent) test tracks of 30 s each.
-Future<void> queueTestTracks({required int n}) =>
-    GeckoCore.instance.api.crateApiCoreQueueTestTracks(n: n);
-
 /// Write the gapless test album (three 8 s tracks of one continuous tone)
 /// into app storage and play it. A click between tracks means a gap.
 Future<void> playTestAlbum() =>
@@ -39,10 +35,6 @@ Future<void> previous() => GeckoCore.instance.api.crateApiCorePrevious();
 
 Future<void> seek({required BigInt positionMs}) =>
     GeckoCore.instance.api.crateApiCoreSeek(positionMs: positionMs);
-
-/// Clock for simulated test tracks; real tracks follow the audio output.
-Future<void> tick({required BigInt elapsedMs}) =>
-    GeckoCore.instance.api.crateApiCoreTick(elapsedMs: elapsedMs);
 
 /// Play a 1 kHz test tone at `sample_rate` and `bits` (16, 24 or 32-bit
 /// integer): a hi-res output should switch to exactly that format. Tones

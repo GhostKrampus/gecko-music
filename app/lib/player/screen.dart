@@ -302,7 +302,7 @@ class CoreSource implements PlayerSource {
         title: s.title,
         artist: s.artist,
         album: s.album,
-        artwork: s.artwork,
+        artwork: s.artworkPath,
         quality: s.quality,
         codec: s.codec,
         sampleRate: s.sampleRate,

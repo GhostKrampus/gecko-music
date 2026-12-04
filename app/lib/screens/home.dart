@@ -8,6 +8,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../library_screen.dart' show LibraryScreen;
+import '../packages/packages.dart';
+import '../packages/services.dart';
+import '../player/lyrics.dart';
 import '../player/model.dart';
 import '../player/screen.dart';
 import '../shell/android_auto_card.dart';
@@ -51,6 +54,10 @@ class _GeckoHomeState extends State<GeckoHome> {
     try {
       final dir = await getApplicationSupportDirectory();
       await core.startCore(dataDir: '${dir.path}/core');
+      // Tell the core where packages are (the player asks them for their
+      // streams), and let them supply lyrics.
+      LyricsService.instance.fetcher = packageLyrics;
+      unawaited(Packages.instance.refresh());
       _data = CoreScreenData();
       await _data!.ready();
     } on Object catch (e) {

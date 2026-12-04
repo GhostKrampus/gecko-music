@@ -7,8 +7,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `json_object`, `load`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
+// These functions are ignored because they are not marked as `pub`: `bad_input`, `failed`, `json_object`, `load`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
 
 /// Tell the core where package `id` lives, its plain settings and its
 /// secrets (both JSON objects). Plain settings are kept across restarts;
@@ -54,6 +54,39 @@ Future<SyncSummary> sourceSync({
   trustedKeys: trustedKeys,
   extraJson: extraJson,
 );
+
+/// A failed package call: its kind and a readable message.
+class PackageCallError implements FrbException {
+  final PackageErrorKind kind;
+  final String message;
+
+  const PackageCallError({required this.kind, required this.message});
+
+  @override
+  int get hashCode => kind.hashCode ^ message.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PackageCallError &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          message == other.message;
+}
+
+/// What kind of failure a package call had, so the app can react (show a
+/// login, back off) without reading the message.
+enum PackageErrorKind {
+  /// The person has to log in (again).
+  loginNeeded,
+
+  /// The service is limiting requests; try again later.
+  rateLimited,
+
+  /// The app sent input the package couldn't use.
+  badInput,
+  failed,
+}
 
 /// What one library sync did.
 class SyncSummary {

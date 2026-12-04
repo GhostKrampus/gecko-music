@@ -23,17 +23,16 @@ class PackageError implements Exception {
   final bool rateLimited;
   const PackageError(this.message, {this.loginNeeded = false, this.rateLimited = false});
 
-  static PackageError from(Object e) {
-    var m = e.toString();
-    // "AnyhowException(login needed: Wrong user name or password)" → the reason.
-    final inner = RegExp(r'^\w+Exception\((.*)\)$', dotAll: true).firstMatch(m);
-    if (inner != null) m = inner.group(1)!;
-    for (final (prefix, login, rate) in const [('login needed: ', true, false), ('rate limited: ', false, true), ('package error: ', false, false), ('bad input: ', false, false)]) {
-      final i = m.indexOf(prefix);
-      if (i >= 0) return PackageError(m.substring(i + prefix.length).trim(), loginNeeded: login, rateLimited: rate);
-    }
-    return PackageError(m);
-  }
+  /// The app-side error for anything a package call threw.
+  static PackageError from(Object e) => switch (e) {
+        rs.PackageCallError(:final kind, :final message) => PackageError(
+            message,
+            loginNeeded: kind == rs.PackageErrorKind.loginNeeded,
+            rateLimited: kind == rs.PackageErrorKind.rateLimited,
+          ),
+        PackageError() => e,
+        _ => PackageError('$e'),
+      };
 
   @override
   String toString() => message;

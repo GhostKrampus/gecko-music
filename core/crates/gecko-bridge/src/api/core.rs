@@ -64,14 +64,6 @@ pub fn ping() -> String {
     format!("gecko-core {}", gecko_core::CORE_VERSION)
 }
 
-/// Debug helper: queue `n` simulated (silent) test tracks of 30 s each.
-pub fn queue_test_tracks(n: u32) -> anyhow::Result<()> {
-    let tracks = (0..n.max(1))
-        .map(|i| TrackRef::new(format!("test:{i}"), Some(30_000)))
-        .collect();
-    Ok(Core::get()?.command(|p| p.set_queue(tracks, 0))?)
-}
-
 /// Write the gapless test album (three 8 s tracks of one continuous tone)
 /// into app storage and play it. A click between tracks means a gap.
 pub fn play_test_album() -> anyhow::Result<()> {
@@ -107,14 +99,6 @@ pub fn previous() -> anyhow::Result<()> {
 
 pub fn seek(position_ms: u64) -> anyhow::Result<()> {
     Ok(Core::get()?.command(|p| p.seek(position_ms))?)
-}
-
-/// Clock for simulated test tracks; real tracks follow the audio output.
-pub fn tick(elapsed_ms: u64) -> anyhow::Result<()> {
-    Ok(Core::get()?.command(|p| {
-        p.tick(elapsed_ms);
-        Ok(())
-    })?)
 }
 
 /// Play a 1 kHz test tone at `sample_rate` and `bits` (16, 24 or 32-bit

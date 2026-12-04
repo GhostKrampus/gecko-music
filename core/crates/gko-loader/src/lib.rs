@@ -19,5 +19,5 @@ pub mod signature;
 
 pub use android::{install_android_code, AndroidCode};
 pub use crash::CrashGuard;
-pub use native::{LoadError, NativePackage};
+pub use native::{CallError, LoadError, NativePackage};
 pub use signature::{parse_trusted_keys, sign_dir, verify_dir, SignatureError, SIGNATURE_FILE};

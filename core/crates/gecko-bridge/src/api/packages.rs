@@ -2,12 +2,77 @@
 //! methods and sync library sources. The host itself (loading, settings,
 //! syncing, `gko://` streams) is in [`gecko_core::packages`], so it works
 //! the same from a headless Kotlin start.
+//!
+//! Calls into a package fail with a [`PackageCallError`], whose kind tells
+//! the app to show a login or back off.
 
 use std::path::Path;
 
 use gecko_core::packages::Registration;
 use gecko_core::Core;
 use gko_loader::NativePackage;
+
+/// What kind of failure a package call had, so the app can react (show a
+/// login, back off) without reading the message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PackageErrorKind {
+    /// The person has to log in (again).
+    LoginNeeded,
+    /// The service is limiting requests; try again later.
+    RateLimited,
+    /// The app sent input the package couldn't use.
+    BadInput,
+    Failed,
+}
+
+/// A failed package call: its kind and a readable message.
+#[derive(Debug)]
+pub struct PackageCallError {
+    pub kind: PackageErrorKind,
+    pub message: String,
+}
+
+impl PackageCallError {
+    fn failed(e: impl std::fmt::Display) -> Self {
+        PackageCallError {
+            kind: PackageErrorKind::Failed,
+            message: e.to_string(),
+        }
+    }
+}
+
+impl std::fmt::Display for PackageCallError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl From<gecko_core::packages::PackageError> for PackageCallError {
+    fn from(e: gecko_core::packages::PackageError) -> Self {
+        use gecko_core::packages::PackageError as P;
+        use gko_loader::CallError as C;
+        let (kind, message) = match e {
+            P::Call(C::AuthRequired(m)) => (PackageErrorKind::LoginNeeded, m),
+            P::Call(C::RateLimited(m)) => (PackageErrorKind::RateLimited, m),
+            P::Call(C::BadInput(m)) => (PackageErrorKind::BadInput, m),
+            P::Call(C::Failed(m)) => (PackageErrorKind::Failed, m),
+            other => (PackageErrorKind::Failed, other.to_string()),
+        };
+        PackageCallError { kind, message }
+    }
+}
+
+impl From<gecko_core::CoreError> for PackageCallError {
+    fn from(e: gecko_core::CoreError) -> Self {
+        PackageCallError::failed(e)
+    }
+}
+
+impl From<anyhow::Error> for PackageCallError {
+    fn from(e: anyhow::Error) -> Self {
+        PackageCallError::failed(format!("{e:#}"))
+    }
+}
 
 fn json_object(text: &str) -> anyhow::Result<serde_json::Map<String, serde_json::Value>> {
     if text.trim().is_empty() {
@@ -19,10 +84,20 @@ fn json_object(text: &str) -> anyhow::Result<serde_json::Map<String, serde_json:
     }
 }
 
+fn bad_input(e: anyhow::Error) -> PackageCallError {
+    PackageCallError {
+        kind: PackageErrorKind::BadInput,
+        message: format!("{e:#}"),
+    }
+}
+
 /// Load (once) the native package in `dir`, if one of `trusted_keys` (hex,
 /// comma separated) signed it.
-pub(crate) fn load(dir: &str, trusted_keys: &str) -> anyhow::Result<std::sync::Arc<NativePackage>> {
-    let keys = gko_loader::parse_trusted_keys(trusted_keys)?;
+pub(crate) fn load(
+    dir: &str,
+    trusted_keys: &str,
+) -> Result<std::sync::Arc<NativePackage>, PackageCallError> {
+    let keys = gko_loader::parse_trusted_keys(trusted_keys).map_err(PackageCallError::failed)?;
     Ok(Core::get()?.packages().load(Path::new(dir), &keys)?)
 }
 
@@ -63,9 +138,9 @@ pub fn package_call(
     trusted_keys: String,
     method: String,
     input_json: String,
-) -> anyhow::Result<String> {
+) -> Result<String, PackageCallError> {
     let pkg = load(&dir, &trusted_keys)?;
-    let input = serde_json::Value::Object(json_object(&input_json)?);
+    let input = serde_json::Value::Object(json_object(&input_json).map_err(bad_input)?);
     Ok(Core::get()?
         .packages()
         .call(&pkg, &method, input)?
@@ -104,16 +179,31 @@ pub fn source_sync(
     dir: String,
     trusted_keys: String,
     extra_json: String,
-) -> anyhow::Result<SyncSummary> {
+) -> Result<SyncSummary, PackageCallError> {
     let pkg = load(&dir, &trusted_keys)?;
-    Ok(Core::get()?
-        .sync_source(&pkg, json_object(&extra_json)?)?
-        .into())
+    let extra = json_object(&extra_json).map_err(bad_input)?;
+    Ok(Core::get()?.sync_source(&pkg, extra)?.into())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn call_errors_keep_their_kind() {
+        use gecko_core::packages::PackageError as P;
+        use gko_loader::CallError as C;
+        let e: PackageCallError = P::Call(C::AuthRequired("Wrong password".into())).into();
+        assert_eq!(
+            (e.kind, e.message.as_str()),
+            (PackageErrorKind::LoginNeeded, "Wrong password")
+        );
+        let e: PackageCallError = P::Call(C::RateLimited("slow down".into())).into();
+        assert_eq!(e.kind, PackageErrorKind::RateLimited);
+        let e: PackageCallError = P::NotRegistered("x.y".into()).into();
+        assert_eq!(e.kind, PackageErrorKind::Failed);
+        assert!(e.message.contains("x.y"));
+    }
 
     #[test]
     fn input_objects() {

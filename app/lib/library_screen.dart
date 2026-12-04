@@ -312,7 +312,7 @@ class _SearchPageState extends State<_SearchPage> {
   void _query(String q) {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 200), () async {
-      final r = q.trim().isEmpty ? const <lib.LibraryNode>[] : await lib.librarySearch(query: q);
+      final r = q.trim().isEmpty ? const <lib.LibraryNode>[] : await lib.librarySearch(query: q, limit: 50);
       if (mounted) setState(() => _results = r);
     });
   }

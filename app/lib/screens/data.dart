@@ -39,7 +39,7 @@ Map<String, Object?> songRow(lib.SongInfo s, int index, bool current) => {
       'subtitle': s.artist ?? '',
       'artist': s.artist ?? '',
       'album': s.album ?? '',
-      'artwork': s.artwork,
+      'artwork': s.artworkPath,
       'quality': s.quality,
       'hires': isHires(s.quality),
       'dsd': s.quality.startsWith('DSD'),
@@ -99,7 +99,7 @@ class CoreScreenData implements ScreenData {
       case 'search':
         if (arg.trim().isEmpty) return DataPage.empty;
         final art = await _art();
-        final all = await lib.librarySearch(query: arg.trim());
+        final all = await lib.librarySearch(query: arg.trim(), limit: 50);
         return DataPage([for (final (i, n) in all.skip(offset).take(limit).indexed) nodeRow(n, art, index: offset + i)], all.length);
       case 'queue' || 'upnext':
         final q = await lib.libraryQueue();

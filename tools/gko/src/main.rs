@@ -302,3 +302,63 @@ fn new_widget(dir: &Path, id: &str, name: &str) -> Result<()> {
     )?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn packed(store: &Path, key: &SigningKey, id: &str) -> std::path::PathBuf {
+        let src = tempfile::tempdir().unwrap();
+        std::fs::write(
+            src.path().join("gko.json"),
+            format!(
+                r#"{{"gko":1,"id":"{id}","name":"Test","version":"1.0.0","capabilities":["ui.player"],"author":"Me"}}"#
+            ),
+        )
+        .unwrap();
+        std::fs::write(src.path().join("player.json"), "{}").unwrap();
+        gko_loader::sign_dir(src.path(), key).unwrap();
+        let out = store.join(format!("{id}.gko"));
+        gko_loader::archive::pack(src.path(), &out).unwrap();
+        out
+    }
+
+    #[test]
+    fn index_lists_every_package_with_hash_and_signer() {
+        let store = tempfile::tempdir().unwrap();
+        let key = SigningKey::from_bytes(&[7; 32]);
+        let a = packed(store.path(), &key, "com.test.a");
+        packed(store.path(), &key, "com.test.b");
+        std::fs::write(store.path().join("notes.txt"), "not a package").unwrap();
+
+        assert_eq!(
+            write_index(store.path(), "https://cdn.example/gko/").unwrap(),
+            2
+        );
+        let index: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(store.path().join("index.json")).unwrap())
+                .unwrap();
+        let first = &index["packages"][0];
+        assert_eq!(first["id"], "com.test.a");
+        assert_eq!(first["url"], "https://cdn.example/gko/com.test.a.gko");
+        assert_eq!(first["author"], "Me");
+        assert_eq!(
+            first["blake3"],
+            blake3::hash(&std::fs::read(a).unwrap())
+                .to_hex()
+                .to_string()
+        );
+        assert_eq!(first["signer"], hex::encode(key.verifying_key().to_bytes()));
+        assert_eq!(index["packages"][1]["id"], "com.test.b");
+    }
+
+    #[test]
+    fn ids_must_be_lower_case_and_dotted() {
+        for good in ["com.you.thing", "a.b-c", "x.y_z9"] {
+            assert!(check_id(good).is_ok(), "{good}");
+        }
+        for bad in ["", "nodot", "Com.you", "com.you/../x", "com you.x"] {
+            assert!(check_id(bad).is_err(), "{bad}");
+        }
+    }
+}

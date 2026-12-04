@@ -2452,6 +2452,59 @@ public object FfiConverterTypeShellStatus: FfiConverterRustBuffer<ShellStatus> {
 
 sealed class GeckoException: kotlin.Exception() {
     
+    /**
+     * Start the core with [`shell_start_core`] first.
+     */
+    class NotStarted(
+        ) : GeckoException() {
+        override val message
+            get() = ""
+    }
+    
+    class EmptyQueue(
+        ) : GeckoException() {
+        override val message
+            get() = ""
+    }
+    
+    class OutOfRange(
+        
+        val `index`: kotlin.UInt
+        ) : GeckoException() {
+        override val message
+            get() = "index=${ `index` }"
+    }
+    
+    /**
+     * The player can't do that in its current state.
+     */
+    class InvalidTransition(
+        
+        val `reason`: kotlin.String
+        ) : GeckoException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
+    class NoNode(
+        
+        val `id`: kotlin.String
+        ) : GeckoException() {
+        override val message
+            get() = "id=${ `id` }"
+    }
+    
+    /**
+     * An argument the shell passed couldn't be understood.
+     */
+    class BadInput(
+        
+        val `reason`: kotlin.String
+        ) : GeckoException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
     class Failed(
         
         val `reason`: kotlin.String
@@ -2476,7 +2529,21 @@ public object FfiConverterTypeGeckoError : FfiConverterRustBuffer<GeckoException
         
 
         return when(buf.getInt()) {
-            1 -> GeckoException.Failed(
+            1 -> GeckoException.NotStarted()
+            2 -> GeckoException.EmptyQueue()
+            3 -> GeckoException.OutOfRange(
+                FfiConverterUInt.read(buf),
+                )
+            4 -> GeckoException.InvalidTransition(
+                FfiConverterString.read(buf),
+                )
+            5 -> GeckoException.NoNode(
+                FfiConverterString.read(buf),
+                )
+            6 -> GeckoException.BadInput(
+                FfiConverterString.read(buf),
+                )
+            7 -> GeckoException.Failed(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -2485,6 +2552,34 @@ public object FfiConverterTypeGeckoError : FfiConverterRustBuffer<GeckoException
 
     override fun allocationSize(value: GeckoException): ULong {
         return when(value) {
+            is GeckoException.NotStarted -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is GeckoException.EmptyQueue -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is GeckoException.OutOfRange -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterUInt.allocationSize(value.`index`)
+            )
+            is GeckoException.InvalidTransition -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+            is GeckoException.NoNode -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+            )
+            is GeckoException.BadInput -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
             is GeckoException.Failed -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
@@ -2495,8 +2590,36 @@ public object FfiConverterTypeGeckoError : FfiConverterRustBuffer<GeckoException
 
     override fun write(value: GeckoException, buf: ByteBuffer) {
         when(value) {
-            is GeckoException.Failed -> {
+            is GeckoException.NotStarted -> {
                 buf.putInt(1)
+                Unit
+            }
+            is GeckoException.EmptyQueue -> {
+                buf.putInt(2)
+                Unit
+            }
+            is GeckoException.OutOfRange -> {
+                buf.putInt(3)
+                FfiConverterUInt.write(value.`index`, buf)
+                Unit
+            }
+            is GeckoException.InvalidTransition -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is GeckoException.NoNode -> {
+                buf.putInt(5)
+                FfiConverterString.write(value.`id`, buf)
+                Unit
+            }
+            is GeckoException.BadInput -> {
+                buf.putInt(6)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is GeckoException.Failed -> {
+                buf.putInt(7)
                 FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
