@@ -968,11 +968,9 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "gecko-audio",
- "gko-abi",
+ "gko-sdk",
  "id3",
  "lofty",
- "serde",
- "serde_json",
  "tempfile",
 ]
 

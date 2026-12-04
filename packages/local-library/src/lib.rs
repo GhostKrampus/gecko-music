@@ -25,18 +25,17 @@ use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
 use std::time::UNIX_EPOCH;
 
-use gko_abi::{level, status, GkoBuf, GkoHostTable, GkoPackageTable, GkoStr, GKO_ABI_VERSION};
+use gko_sdk::source::{Batch, Known, ScanStart, Sessions, Started, Track};
+use gko_sdk::{from_input, gko_package, json, to_value, CallError, CallResult, Value};
 use lofty::file::{AudioFile, FileType, TaggedFileExt};
 use lofty::picture::{MimeType, PictureType};
 use lofty::tag::{Accessor, ItemKey};
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
 
 pub const ID: &str = "app.gecko.local-library";
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+gko_package!(ID, handle, || SCANS.clear());
 
 pub const EXTENSIONS: &[&str] = &[
     "flac", "m4a", "mp4", "aac", "mp3", "ogg", "oga", "wav", "aif", "aiff", "aifc", "dsf", "dff",
@@ -44,51 +43,11 @@ pub const EXTENSIONS: &[&str] = &[
 
 const COVER_NAMES: &[&str] = &["cover", "folder", "front", "albumart"];
 
-/// One track, in the shape the host's library store takes.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct Track {
-    pub source_id: String,
-    pub uri: String,
-    pub title: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub artist: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub album: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub album_artist: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub track_no: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub disc_no: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub year: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub genre: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub duration_ms: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub codec: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sample_rate: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub bits_per_sample: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub channels: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub dsd_rate: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub bitrate_kbps: Option<u32>,
-    pub file_size: u64,
-    pub mtime: i64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub artwork: Option<String>,
-}
-
 /// A scan in progress: a depth-first walk that can stop and resume.
 pub struct Scan {
     dirs: VecDeque<PathBuf>,
     files: VecDeque<PathBuf>,
-    known: HashMap<String, (i64, u64)>,
+    known: HashMap<String, Known>,
     artwork_dir: PathBuf,
     /// Folder cover per directory (None = looked, nothing there).
     folder_art: HashMap<PathBuf, Option<String>>,
@@ -96,22 +55,9 @@ pub struct Scan {
     pub errors: u64,
 }
 
-#[derive(Debug, Default, Serialize)]
-pub struct Batch {
-    pub tracks: Vec<Track>,
-    pub unchanged: Vec<String>,
-    pub done: bool,
-    pub files: u64,
-    pub errors: u64,
-}
-
 impl Scan {
     #[must_use]
-    pub fn new(
-        roots: Vec<PathBuf>,
-        artwork_dir: PathBuf,
-        known: HashMap<String, (i64, u64)>,
-    ) -> Self {
+    pub fn new(roots: Vec<PathBuf>, artwork_dir: PathBuf, known: HashMap<String, Known>) -> Self {
         Scan {
             dirs: roots.into(),
             files: VecDeque::new(),
@@ -191,16 +137,13 @@ impl Scan {
         }
     }
 
-    fn read_track(&mut self, path: &Path, (mtime, size): (i64, u64)) -> Option<Track> {
+    fn read_track(&mut self, path: &Path, (mtime, size): Known) -> Option<Track> {
         let key = path.to_string_lossy().into_owned();
         let ext = ext_of(path);
         let mut t = Track {
-            source_id: key.clone(),
-            uri: key,
-            title: String::new(),
-            file_size: size,
-            mtime,
-            ..Default::default()
+            file_size: Some(size),
+            mtime: Some(mtime),
+            ..Track::new(key.clone(), key, String::new())
         };
         let embedded = match ext.as_str() {
             "dsf" | "dff" => read_dsd(path, &mut t)?,
@@ -459,166 +402,49 @@ fn read_dsd(path: &Path, t: &mut Track) -> Option<Art> {
     }))
 }
 
-// ---- The .gko native entry point -------------------------------------
+// ---- Calls -----------------------------------------------------------
 
-struct Host(*const GkoHostTable);
-unsafe impl Send for Host {}
-unsafe impl Sync for Host {}
-
-struct TableBox(GkoPackageTable);
-unsafe impl Send for TableBox {}
-unsafe impl Sync for TableBox {}
-
-static HOST: OnceLock<Host> = OnceLock::new();
-static TABLE: OnceLock<TableBox> = OnceLock::new();
-
-struct Sessions {
-    next: u64,
-    scans: HashMap<u64, Scan>,
-}
-
-fn sessions() -> &'static Mutex<Sessions> {
-    static S: OnceLock<Mutex<Sessions>> = OnceLock::new();
-    S.get_or_init(|| {
-        Mutex::new(Sessions {
-            next: 1,
-            scans: HashMap::new(),
-        })
-    })
-}
-
-fn log(lvl: u32, msg: &str) {
-    if let Some(h) = HOST.get() {
-        let h = unsafe { &*h.0 };
-        (h.log)(h.ctx, lvl, GkoStr::new(msg));
-    }
-}
+/// Scans in progress, by session.
+static SCANS: Sessions<Scan> = Sessions::new();
 
 /// Handle one call. Public so the host-side tests can drive the package
 /// without loading the library.
 ///
 /// # Errors
-/// Unknown methods, bad input, or folders that can't be read.
-pub fn handle(method: &str, input: &Value) -> Result<Value, (i32, String)> {
-    let bad = |m: &str| (status::BAD_INPUT, m.to_string());
+/// Unknown methods, bad input (no `artwork_dir`), or an unknown session.
+pub fn handle(method: &str, input: &Value) -> CallResult {
     match method {
         "formats" => Ok(json!({ "extensions": EXTENSIONS })),
         "scan_start" => {
-            let roots: Vec<PathBuf> = input["roots"]
-                .as_array()
-                .ok_or_else(|| bad("roots must be a list"))?
-                .iter()
-                .filter_map(|v| v.as_str().map(PathBuf::from))
-                .collect();
-            let artwork_dir = PathBuf::from(
-                input["artwork_dir"]
-                    .as_str()
-                    .ok_or_else(|| bad("artwork_dir is required"))?,
-            );
-            let known: HashMap<String, (i64, u64)> = match input.get("known") {
-                Some(k) if !k.is_null() => {
-                    serde_json::from_value(k.clone()).map_err(|e| bad(&e.to_string()))?
-                }
-                _ => HashMap::new(),
-            };
-            log(
-                level::INFO,
-                &format!("scan of {} folder(s) started", roots.len()),
-            );
-            let mut s = sessions().lock().unwrap();
-            let id = s.next;
-            s.next += 1;
-            s.scans.insert(id, Scan::new(roots, artwork_dir, known));
-            Ok(json!({ "session": id }))
+            let start: ScanStart = from_input(input)?;
+            let artwork_dir = start
+                .artwork_dir
+                .ok_or_else(|| CallError::bad_input("artwork_dir is required"))?;
+            let roots: Vec<PathBuf> = start.roots.into_iter().map(PathBuf::from).collect();
+            gko_sdk::info(&format!("scan of {} folder(s) started", roots.len()));
+            let session = SCANS.open(Scan::new(roots, artwork_dir.into(), start.known));
+            to_value(Started { session })
         }
         "scan_next" => {
-            let id = input["session"]
-                .as_u64()
-                .ok_or_else(|| bad("session is required"))?;
-            let max = input["max"].as_u64().unwrap_or(200).clamp(1, 2000) as usize;
-            let mut s = sessions().lock().unwrap();
-            let scan = s
-                .scans
-                .get_mut(&id)
-                .ok_or((status::FAILED, format!("no scan session {id}")))?;
-            let batch = scan.next_batch(max);
+            let (session, mut scan) = SCANS.take(input)?;
+            let max = input["max"].as_u64().unwrap_or(200).clamp(1, 2000);
+            let batch = scan.next_batch(usize::try_from(max).unwrap_or(2000));
             if batch.done {
-                log(
-                    level::INFO,
-                    &format!(
-                        "scan done: {} files, {} unreadable",
-                        batch.files, batch.errors
-                    ),
-                );
-                s.scans.remove(&id);
+                gko_sdk::info(&format!(
+                    "scan done: {} files, {} unreadable",
+                    batch.files, batch.errors
+                ));
+            } else {
+                SCANS.put(session, scan);
             }
-            serde_json::to_value(batch).map_err(|e| (status::FAILED, e.to_string()))
+            to_value(batch)
         }
         "scan_cancel" => {
-            if let Some(id) = input["session"].as_u64() {
-                sessions().lock().unwrap().scans.remove(&id);
-            }
+            SCANS.close(input);
             Ok(json!({}))
         }
-        _ => Err((status::UNKNOWN_METHOD, format!("unknown method {method}"))),
+        _ => Err(CallError::unknown(method)),
     }
-}
-
-fn reply(out: *mut GkoBuf, code: i32, body: String) -> i32 {
-    if !out.is_null() {
-        unsafe { *out = GkoBuf::from_vec(body.into_bytes()) };
-    }
-    code
-}
-
-extern "C" fn call(method: GkoStr, input: GkoStr, out: *mut GkoBuf) -> i32 {
-    let (Ok(method), Ok(input)) = (unsafe { method.as_str() }, unsafe { input.as_str() }) else {
-        return reply(out, status::BAD_INPUT, "invalid utf-8".into());
-    };
-    let input: Value = match serde_json::from_str(if input.is_empty() { "{}" } else { input }) {
-        Ok(v) => v,
-        Err(e) => return reply(out, status::BAD_INPUT, e.to_string()),
-    };
-    // Never let a panic cross the C boundary.
-    match std::panic::catch_unwind(|| handle(method, &input)) {
-        Ok(Ok(v)) => reply(out, status::OK, v.to_string()),
-        Ok(Err((code, msg))) => reply(out, code, msg),
-        Err(_) => reply(out, status::FAILED, "package panicked".into()),
-    }
-}
-
-extern "C" fn free_buf(buf: GkoBuf) {
-    drop(unsafe { buf.into_vec() });
-}
-
-extern "C" fn shutdown() {
-    if let Ok(mut s) = sessions().lock() {
-        s.scans.clear();
-    }
-}
-
-/// # Safety
-/// `host` must stay valid until `shutdown` returns.
-#[no_mangle]
-pub unsafe extern "C" fn gko_entry(
-    host: *const GkoHostTable,
-    abi_version: u32,
-) -> *const GkoPackageTable {
-    if abi_version != GKO_ABI_VERSION || host.is_null() {
-        return std::ptr::null();
-    }
-    let _ = HOST.set(Host(host));
-    let table = TABLE.get_or_init(|| {
-        TableBox(GkoPackageTable {
-            abi_version: GKO_ABI_VERSION,
-            id: GkoStr::new(ID),
-            version: GkoStr::new(VERSION),
-            call,
-            free_buf,
-            shutdown,
-        })
-    });
-    &raw const table.0
 }
 
 #[cfg(test)]
@@ -660,7 +486,9 @@ mod tests {
         let mut tracks = Vec::new();
         loop {
             let b = handle("scan_next", &json!({ "session": session, "max": 2 })).unwrap();
-            tracks.extend(serde_json::from_value::<Vec<Track>>(b["tracks"].clone()).unwrap());
+            tracks.extend(
+                gko_sdk::serde_json::from_value::<Vec<Track>>(b["tracks"].clone()).unwrap(),
+            );
             if b["done"].as_bool().unwrap() {
                 assert_eq!(b["errors"], 0);
                 break;
@@ -687,9 +515,14 @@ mod tests {
             .all(|t| t.artwork.as_deref() == Some(cover.as_str())));
 
         // Second scan: everything known and unchanged.
-        let known: HashMap<String, (i64, u64)> = tracks
+        let known: HashMap<String, Known> = tracks
             .iter()
-            .map(|t| (t.source_id.clone(), (t.mtime, t.file_size)))
+            .map(|t| {
+                (
+                    t.source_id.clone(),
+                    (t.mtime.unwrap(), t.file_size.unwrap()),
+                )
+            })
             .collect();
         let s = handle(
             "scan_start",
@@ -707,12 +540,18 @@ mod tests {
     #[test]
     fn unknown_method_and_bad_input() {
         assert_eq!(
-            handle("nope", &json!({})).unwrap_err().0,
-            status::UNKNOWN_METHOD
+            handle("nope", &json!({})).unwrap_err().code,
+            gko_sdk::gko_abi::status::UNKNOWN_METHOD
         );
         assert_eq!(
-            handle("scan_start", &json!({})).unwrap_err().0,
-            status::BAD_INPUT
+            handle("scan_start", &json!({})).unwrap_err().code,
+            gko_sdk::gko_abi::status::BAD_INPUT
+        );
+        assert_eq!(
+            handle("scan_start", &json!({"roots": "x", "artwork_dir": "/a"}))
+                .unwrap_err()
+                .code,
+            gko_sdk::gko_abi::status::BAD_INPUT
         );
     }
 }
