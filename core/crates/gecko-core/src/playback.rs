@@ -24,6 +24,8 @@ pub(crate) struct Link {
     /// The engine has started decoding the preloaded track into the ring.
     preload_committed: bool,
     next_token: u64,
+    /// Tracks that failed to open in a row; reset when one loads.
+    failed_in_a_row: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,7 +106,9 @@ pub(crate) fn sync(p: &mut Player, link: &mut Link, engine: &AudioEngine) {
     }
     match next {
         Some((uid, uri)) => {
-            // Repeat-one preloads the same entry again: compare tokens too.
+            // Keep the preload if it already is this entry. With repeat-one
+            // that is the playing entry itself, held in its own slot with
+            // its own token.
             let have = link.preloaded.map(|e| e.uid) == Some(uid);
             if !have {
                 let token = link.token();
@@ -135,6 +139,7 @@ pub(crate) fn on_engine_event(
             token, duration_ms, ..
         } => {
             if link.loaded.map(|e| e.token) == Some(token) {
+                link.failed_in_a_row = 0;
                 p.set_current_duration(duration_ms);
                 if p.state() == PlaybackState::Loading {
                     let _ = p.on_ready();
@@ -180,9 +185,16 @@ pub(crate) fn on_engine_event(
                 message: message.clone(),
             });
             if link.loaded.map(|e| e.token) == Some(token) {
-                // Skip what cannot play, like most players.
+                // Skip what cannot play, like most players. With repeat on,
+                // `next` wraps, so stop once every entry has failed in a row
+                // instead of retrying forever.
                 link.loaded = None;
-                if p.next().is_ok() {
+                link.failed_in_a_row += 1;
+                if link.failed_in_a_row >= p.queue().len() {
+                    link.failed_in_a_row = 0;
+                    p.finish();
+                    sync(p, link, engine);
+                } else if p.next().is_ok() {
                     sync(p, link, engine);
                 }
             } else if link.preloaded.map(|e| e.token) == Some(token) {

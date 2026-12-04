@@ -409,7 +409,10 @@ impl Player {
             Some(i) if i > index => self.index = Some(i - 1),
             Some(i) if i == index => {
                 let was_paused = self.state == PlaybackState::Paused;
-                if i < self.queue.len() {
+                if self.state == PlaybackState::Ended {
+                    // Nothing is playing; stay ended on the entry that moved up.
+                    self.set_index(Some(i.min(self.queue.len() - 1)));
+                } else if i < self.queue.len() {
                     self.set_index(Some(i));
                     self.set_state(PlaybackState::Loading);
                     if was_paused {
@@ -456,8 +459,9 @@ impl Player {
                 i
             });
         }
-        // A manual move while shuffled also fixes that order for unshuffle:
-        // simplest predictable rule is to leave the unshuffled order alone.
+        // Moving while shuffled changes only the shuffled order; the
+        // unshuffled order is left alone, so unshuffling brings back the
+        // order the person built.
         self.emit_queue();
         Ok(())
     }
@@ -497,10 +501,8 @@ impl Player {
     /// The queue to save, or `None` when there is nothing to resume.
     #[must_use]
     pub fn saved(&self) -> Option<SavedQueue> {
+        // An index means a non-empty queue.
         let index = self.index?;
-        if self.queue.is_empty() {
-            return None;
-        }
         let unshuffled = self.unshuffled.as_ref().map(|order| {
             order
                 .iter()
@@ -585,10 +587,8 @@ impl Player {
             }
             PlaybackState::Playing | PlaybackState::Loading => Ok(()),
             PlaybackState::Ended => {
-                // Play again from the top of the queue.
-                if self.queue.is_empty() {
-                    return Err(PlayerError::EmptyQueue);
-                }
+                // Play again from the top of the queue (an ended queue is
+                // never empty: emptying it goes to Idle).
                 self.set_index(Some(0));
                 self.set_state(PlaybackState::Loading);
                 Ok(())
@@ -784,7 +784,9 @@ impl Player {
         }
     }
 
-    fn finish(&mut self) {
+    /// End the queue, as if it had played through (also used when nothing
+    /// in it can play).
+    pub(crate) fn finish(&mut self) {
         if let Some(d) = self.current().and_then(|t| t.duration_ms) {
             self.position_ms = d;
         }
@@ -894,6 +896,18 @@ mod tests {
         p.play().unwrap();
         assert_eq!(p.index(), Some(0));
         assert_eq!(p.state(), PlaybackState::Loading);
+    }
+
+    #[test]
+    fn removing_the_current_entry_keeps_an_ended_queue_ended() {
+        let (mut p, _s) = player_with(3);
+        p.play_index(1).unwrap();
+        p.on_ready().unwrap();
+        p.finish();
+        assert_eq!(p.state(), PlaybackState::Ended);
+        p.remove(1).unwrap();
+        assert_eq!(p.state(), PlaybackState::Ended);
+        assert_eq!(p.current().unwrap().id, "t2");
     }
 
     #[test]

@@ -110,17 +110,12 @@ impl Core {
         if let Some(core) = CORE.get() {
             return Ok(core.clone());
         }
-        let core = Arc::new(Self::open(config)?);
-        // Another thread may have won the race; use whichever got stored.
-        let mut first = false;
-        let stored = CORE.get_or_init(|| {
-            first = true;
-            core
-        });
-        if first {
-            stored.restore_session();
-            session::spawn_saver(stored);
-        }
+        let core = Self::open(config)?;
+        // CORE is still empty and only set under OPENING, so this core is
+        // the one stored.
+        let stored = CORE.get_or_init(|| Arc::new(core));
+        stored.restore_session();
+        session::spawn_saver(stored);
         stored.events.emit(CoreEvent::Started {
             started_by: stored.config.started_by.clone(),
         });
@@ -366,6 +361,33 @@ mod tests {
         assert_eq!(status.state, PlaybackState::Idle);
         assert_eq!(status.track_count, 0);
         assert_eq!(status.library_schema, library::SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn a_queue_where_nothing_plays_ends_even_with_repeat() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = Core::open_with_output(
+            CoreConfig {
+                data_dir: dir.path().into(),
+                started_by: "test".into(),
+            },
+            Box::new(gecko_audio::NullOutput::with_speed(10.0)),
+        )
+        .unwrap();
+        let missing = dir.path().join("missing.flac");
+        let tracks = (0..3)
+            .map(|i| TrackRef::new(format!("t{i}"), None).with_uri(missing.to_string_lossy()))
+            .collect();
+        core.command(|p| {
+            p.set_repeat(RepeatMode::All);
+            p.set_queue(tracks, 0)
+        })
+        .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while core.player().state() != PlaybackState::Ended {
+            assert!(std::time::Instant::now() < deadline, "still retrying");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
     }
 
     #[test]
