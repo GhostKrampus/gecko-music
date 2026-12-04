@@ -13,6 +13,7 @@ import '../packages/services.dart';
 import '../player/lyrics.dart';
 import '../player/model.dart';
 import '../player/screen.dart';
+import '../player/store.dart';
 import '../shell/android_auto_card.dart';
 import '../src/rust/api/core.dart' as core;
 import '../src/rust/api/library.dart' as lib;
@@ -24,6 +25,7 @@ import 'host.dart';
 import 'model.dart';
 import 'scanner.dart';
 import 'store.dart';
+import '../packages/capabilities.dart';
 
 /// The packages "Set up Gecko" installs, in order.
 const recommendedPackages = [officialScreensId, officialLookId, localLibraryId, 'app.gecko.player-signal'];
@@ -214,8 +216,8 @@ class _GeckoHomeState extends State<GeckoHome> {
   }
 
   Future<void> _chooseLook() async {
-    final screens = await ScreensStore.find('ui.screens');
-    final looks = await ScreensStore.find('ui.look');
+    final screens = await ScreensStore.find(capScreens);
+    final looks = await ScreensStore.find(capLook);
     if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,

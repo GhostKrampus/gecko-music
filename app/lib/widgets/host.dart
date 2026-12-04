@@ -8,7 +8,6 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../player/blocks.dart' show CoverPalette;
 import '../player/live.dart';
@@ -19,8 +18,9 @@ import '../store/store.dart';
 import '../ui/theme.dart';
 import 'model.dart';
 import 'render.dart';
+import '../packages/capabilities.dart';
+import '../packages/local_store.dart';
 
-const widgetCapability = 'ui.widget';
 
 /// One widget on the home screen: the design and the user's choices for it.
 class WidgetChoice {
@@ -37,83 +37,28 @@ class WidgetChoice {
 }
 
 /// A widget package found on the phone.
-class FoundWidget {
-  final String id, name, dir, origin;
-  const FoundWidget(this.id, this.name, this.dir, this.origin);
-}
-
 class WidgetStore {
   /// `files/widgets` in the app's private folder.
   final String root;
-  WidgetStore(this.root);
+  final JsonFileStore _config;
+  WidgetStore(this.root) : _config = JsonFileStore(() async => File('$root/config.json'));
 
-  File get _file => File('$root/config.json');
+  Future<WidgetChoice?> get(int widgetId) async => WidgetChoice.fromJson((await _config.read())['$widgetId']);
 
-  Future<Map<String, Object?>> _read() async {
-    try {
-      if (!await _file.exists()) return {};
-      final j = jsonDecode(await _file.readAsString());
-      return j is Map ? j.cast() : {};
-    } on Object {
-      return {};
-    }
-  }
+  Future<void> set(int widgetId, WidgetChoice c) => _config.update((all) => all['$widgetId'] = c.toJson());
 
-  Future<WidgetChoice?> get(int widgetId) async => WidgetChoice.fromJson((await _read())['$widgetId']);
-
-  Future<void> set(int widgetId, WidgetChoice c) async {
-    final all = await _read();
-    all['$widgetId'] = c.toJson();
-    await _file.parent.create(recursive: true);
-    await _file.writeAsString(jsonEncode(all));
-  }
-
-  Future<void> forget(Iterable<int> ids) async {
-    final all = await _read();
-    for (final id in ids) {
-      all.remove('$id');
-    }
-    await _file.parent.create(recursive: true);
-    await _file.writeAsString(jsonEncode(all));
-  }
+  Future<void> forget(Iterable<int> ids) => _config.update((all) {
+        for (final id in ids) {
+          all.remove('$id');
+        }
+      });
 
   /// Your own widget packages, one folder each in
   /// `Android/data/app.gecko/files/widgets/` (for making widgets).
-  static Future<Directory?> userFolder() async {
-    try {
-      final ext = await getExternalStorageDirectory();
-      if (ext == null) return null;
-      final d = Directory('${ext.path}/widgets');
-      if (!await d.exists()) await d.create(recursive: true);
-      return d;
-    } on Object {
-      return null;
-    }
-  }
+  static Future<Directory?> userFolder() => userPackageFolder('widgets');
 
   /// Installed widget packages: from the store first, then your own folder.
-  static Future<List<FoundWidget>> find() async {
-    final out = <FoundWidget>[];
-    try {
-      for (final p in await GkoStore.installed()) {
-        if (p.capabilities.contains(widgetCapability)) out.add(FoundWidget(p.id, p.name, p.dir, 'store'));
-      }
-    } on Object {
-      // The core isn't running.
-    }
-    final user = await userFolder();
-    if (user != null) {
-      for (final d in user.listSync().whereType<Directory>()) {
-        try {
-          final m = await readManifest(d.path, widgetCapability);
-          out.add(FoundWidget((m['id'] ?? d.path).toString(), (m['name'] ?? d.path.split('/').last).toString(), d.path, 'folder'));
-        } on Object {
-          // Not a widget package.
-        }
-      }
-    }
-    return out;
-  }
+  static Future<List<Found>> find() => findPackages(capWidget, 'widgets');
 }
 
 /// Loaded packages, reloaded when widget.json changes (so a widget you are
@@ -121,7 +66,7 @@ class WidgetStore {
 final Map<String, (DateTime, WidgetPackage)> _packages = {};
 
 Future<WidgetPackage> loadWidget(String dir) async {
-  final m = await readManifest(dir, widgetCapability);
+  final m = await readManifest(dir, capWidget);
   final f = File('$dir/${(m['widget'] ?? 'widget.json')}');
   final stamp = f.existsSync() ? f.lastModifiedSync() : DateTime(0);
   final hit = _packages[dir];
@@ -229,10 +174,10 @@ class WidgetSetupScreen extends StatefulWidget {
 }
 
 class _WidgetSetupScreenState extends State<WidgetSetupScreen> {
-  List<FoundWidget>? _found;
+  List<Found>? _found;
   List<StoreEntry> _more = const [];
   final Set<String> _installing = {};
-  FoundWidget? _pick;
+  Found? _pick;
   WidgetPackage? _pkg;
   PlayerChoices _choices = const PlayerChoices();
   PlayerSnapshot _snap = const PlayerSnapshot();
@@ -272,13 +217,13 @@ class _WidgetSetupScreenState extends State<WidgetSetupScreen> {
     try {
       final idx = await GkoStore.fetchIndex();
       final have = {for (final f in found) f.id};
-      if (mounted) setState(() => _more = [for (final e in idx) if (e.capabilities.contains(widgetCapability) && !have.contains(e.id)) e]);
+      if (mounted) setState(() => _more = [for (final e in idx) if (e.capabilities.contains(capWidget) && !have.contains(e.id)) e]);
     } on Object {
       // Offline: only installed widgets are shown.
     }
   }
 
-  Future<void> _choose(FoundWidget f, PlayerChoices c) async {
+  Future<void> _choose(Found f, PlayerChoices c) async {
     try {
       final pkg = await loadWidget(f.dir);
       setState(() {
@@ -297,7 +242,7 @@ class _WidgetSetupScreenState extends State<WidgetSetupScreen> {
     setState(() => _installing.add(e.id));
     try {
       final p = await GkoStore.install(e);
-      final f = FoundWidget(p.id, p.name, p.dir, 'store');
+      final f = Found(p.id, p.name, p.dir, 'store');
       setState(() {
         _found = [...?_found, f];
         _more = _more.where((m) => m.id != e.id).toList();

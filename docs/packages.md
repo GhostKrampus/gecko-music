@@ -76,5 +76,13 @@ format `gko keygen` writes) and builds the app to trust its public key. If
 the secret is missing, CI uses a one-off key per run: packages from that run
 install only on the APK from the same run.
 
-Players dropped into the phone's players folder for authoring are not
-signed; they are data only and never run code.
+### Trust tiers
+
+| Where it comes from | Signed? | What it may contain |
+|---|---|---|
+| The Store or a downloaded `.gko` | Yes, by a trusted key | Anything, including native (`.so`) and Android (`.dex`) code |
+| Your own folders under `Android/data/app.gecko/files/` (`players/`, `screens/`, `widgets/`) | No | Data only: players, screens, looks and widgets |
+
+The unsigned folders are for making packages on the phone. Gecko reads only
+JSON and pictures from them and never loads code from them, so a package
+that needs native or Android code has to be signed and installed.

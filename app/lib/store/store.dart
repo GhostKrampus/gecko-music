@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 
 import '../src/rust/api/store.dart' as rs;
+import '../packages/capabilities.dart';
 
 /// Public key official packages are signed with, set by CI with
 /// `--dart-define=GKO_OFFICIAL_KEY=<hex>`.
@@ -63,9 +64,9 @@ class StoreEntry {
 
   /// What kind of package it is, for grouping.
   String get kind {
-    if (capabilities.contains('ui.player')) return 'Players';
-    if (capabilities.contains('ui.screens') || capabilities.contains('ui.look')) return 'Screens';
-    if (capabilities.contains('ui.widget')) return 'Widgets';
+    if (capabilities.contains(capPlayer)) return 'Players';
+    if (capabilities.contains(capScreens) || capabilities.contains(capLook)) return 'Screens';
+    if (capabilities.contains(capWidget)) return 'Widgets';
     if (capabilities.any((c) => c.startsWith('library'))) return 'Library';
     if (capabilities.any((c) => c.startsWith('source') || c.startsWith('catalog'))) return 'Sources';
     if (capabilities.any((c) => c.startsWith('lyrics'))) return 'Lyrics';

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../ui/theme.dart';
 import 'packages.dart';
 import 'schema.dart';
+import 'capabilities.dart';
 
 class PackageSettingsPage extends StatefulWidget {
   final PackageManifest package;
@@ -124,7 +125,7 @@ class _PackageSettingsPageState extends State<PackageSettingsPage> {
   }
 
   Future<String> _action(PackageAction a) async {
-    if (a.id == 'sync' && p.can('library.source')) {
+    if (a.id == 'sync' && p.can(capLibrarySource)) {
       final s = await Packages.instance.sync(p);
       return 'Synced: ${s.tracks} tracks in your library (${s.added} new, ${s.removed} removed)';
     }
