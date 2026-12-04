@@ -11,5 +11,5 @@ name = "gko_navidrome"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-gko-sdk.workspace = true
+gko-sdk = { workspace = true, features = ["http"] }
 md-5 = "0.10"

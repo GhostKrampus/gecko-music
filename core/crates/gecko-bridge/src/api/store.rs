@@ -21,7 +21,7 @@ pub struct StorePackage {
 }
 
 fn store_path() -> anyhow::Result<PathBuf> {
-    Ok(Core::get()?.data_dir().join("packages/store"))
+    Ok(Core::get()?.packages().store_dir())
 }
 
 impl From<archive::Installed> for StorePackage {
@@ -40,14 +40,14 @@ impl From<archive::Installed> for StorePackage {
 
 /// Verify the `.gko` at `file` and install it (replacing an older version).
 pub fn store_install(file: String, trusted_keys: String) -> anyhow::Result<StorePackage> {
-    let keys = crate::host::trusted_keys(&trusted_keys)?;
+    let keys = gko_loader::parse_trusted_keys(&trusted_keys)?;
     let inst = archive::install(std::path::Path::new(&file), &store_path()?, &keys)?;
     Ok(inst.into())
 }
 
 /// Installed packages whose signature still checks out.
 pub fn store_installed(trusted_keys: String) -> anyhow::Result<Vec<StorePackage>> {
-    let keys = crate::host::trusted_keys(&trusted_keys)?;
+    let keys = gko_loader::parse_trusted_keys(&trusted_keys)?;
     Ok(archive::list(&store_path()?, &keys)
         .into_iter()
         .map(Into::into)

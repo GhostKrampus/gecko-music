@@ -255,7 +255,6 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 gko-sdk = {{ git = "https://github.com/GhostKrampus/gecko-music" }}
-serde_json = "1"
 
 [profile.release]
 lto = "thin"

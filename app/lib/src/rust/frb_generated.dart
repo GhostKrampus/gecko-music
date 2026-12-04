@@ -140,6 +140,7 @@ abstract class GeckoCoreApi extends BaseApi {
     required String dir,
     required String trustedKeys,
     required String settingsJson,
+    required String secretsJson,
   });
 
   String crateApiCorePing();
@@ -684,6 +685,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
     required String dir,
     required String trustedKeys,
     required String settingsJson,
+    required String secretsJson,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -693,6 +695,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           sse_encode_String(dir, serializer);
           sse_encode_String(trustedKeys, serializer);
           sse_encode_String(settingsJson, serializer);
+          sse_encode_String(secretsJson, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -705,7 +708,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiPackagesPackageRegisterConstMeta,
-        argValues: [id, dir, trustedKeys, settingsJson],
+        argValues: [id, dir, trustedKeys, settingsJson, secretsJson],
         apiImpl: this,
       ),
     );
@@ -714,7 +717,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   TaskConstMeta get kCrateApiPackagesPackageRegisterConstMeta =>
       const TaskConstMeta(
         debugName: "package_register",
-        argNames: ["id", "dir", "trustedKeys", "settingsJson"],
+        argNames: ["id", "dir", "trustedKeys", "settingsJson", "secretsJson"],
       );
 
   @override

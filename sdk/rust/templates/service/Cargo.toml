@@ -11,4 +11,4 @@ name = "gko_template_service"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-gko-sdk.workspace = true
+gko-sdk = { workspace = true, features = ["http"] }

@@ -11,7 +11,7 @@ name = "gko_lyrics"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-gko-sdk.workspace = true
+gko-sdk = { workspace = true, features = ["http"] }
 lofty.workspace = true
 
 [dev-dependencies]

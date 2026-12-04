@@ -812,6 +812,10 @@ internal open class UniffiVTableCallbackInterfaceRouteProvider(
 
 
 
+
+
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -843,6 +847,8 @@ fun uniffi_gecko_bridge_checksum_func_shell_package_call_end(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_package_reenable(
 ): Short
+fun uniffi_gecko_bridge_checksum_func_shell_package_secrets(
+): Short
 fun uniffi_gecko_bridge_checksum_func_shell_pause(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_ping(
@@ -858,6 +864,8 @@ fun uniffi_gecko_bridge_checksum_func_shell_previous(
 fun uniffi_gecko_bridge_checksum_func_shell_queue_ids(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_queue_songs(
+): Short
+fun uniffi_gecko_bridge_checksum_func_shell_registered_packages(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_reroute(
 ): Short
@@ -966,6 +974,8 @@ fun uniffi_gecko_bridge_fn_func_shell_package_call_end(`id`: RustBuffer.ByValue,
 ): Byte
 fun uniffi_gecko_bridge_fn_func_shell_package_reenable(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+fun uniffi_gecko_bridge_fn_func_shell_package_secrets(`id`: RustBuffer.ByValue,`secretsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
 fun uniffi_gecko_bridge_fn_func_shell_pause(uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_gecko_bridge_fn_func_shell_ping(uniffi_out_err: UniffiRustCallStatus, 
@@ -981,6 +991,8 @@ fun uniffi_gecko_bridge_fn_func_shell_previous(uniffi_out_err: UniffiRustCallSta
 fun uniffi_gecko_bridge_fn_func_shell_queue_ids(uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_queue_songs(uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_gecko_bridge_fn_func_shell_registered_packages(uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_reroute(uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
@@ -1152,6 +1164,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_gecko_bridge_checksum_func_shell_package_reenable() != 44860.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_package_secrets() != 174.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_pause() != 37344.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1174,6 +1189,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_queue_songs() != 11168.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_registered_packages() != 33158.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_reroute() != 11709.toShort()) {
@@ -2766,6 +2784,19 @@ public object FfiConverterSequenceTypeShellSong: FfiConverterRustBuffer<List<She
     
 
         /**
+         * Package `id`'s secrets from the keystore, as a JSON object, for this
+         * run (a headless start has no Flutter side to send them).
+         */
+    @Throws(GeckoException::class) fun `shellPackageSecrets`(`id`: kotlin.String, `secretsJson`: kotlin.String)
+        = 
+    uniffiRustCallWithError(GeckoException) { _status ->
+    UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_package_secrets(
+        FfiConverterString.lower(`id`),FfiConverterString.lower(`secretsJson`),_status)
+}
+    
+    
+
+        /**
          * Pause, for audio focus loss, headphones unplugged, calls.
          */
     @Throws(GeckoException::class) fun `shellPause`()
@@ -2849,6 +2880,20 @@ public object FfiConverterSequenceTypeShellSong: FfiConverterRustBuffer<List<She
             return FfiConverterSequenceTypeShellSong.lift(
     uniffiRustCallWithError(GeckoException) { _status ->
     UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_queue_songs(
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Ids of the packages the app registered (kept across restarts), so a
+         * headless start can hand over their secrets.
+         */
+    @Throws(GeckoException::class) fun `shellRegisteredPackages`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCallWithError(GeckoException) { _status ->
+    UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_registered_packages(
         _status)
 }
     )

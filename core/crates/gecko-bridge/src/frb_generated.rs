@@ -646,6 +646,7 @@ fn wire__crate__api__packages__package_register_impl(
             let api_dir = <String>::sse_decode(&mut deserializer);
             let api_trusted_keys = <String>::sse_decode(&mut deserializer);
             let api_settings_json = <String>::sse_decode(&mut deserializer);
+            let api_secrets_json = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
@@ -655,6 +656,7 @@ fn wire__crate__api__packages__package_register_impl(
                             api_dir,
                             api_trusted_keys,
                             api_settings_json,
+                            api_secrets_json,
                         )?;
                         std::result::Result::Ok(output_ok)
                     })(),

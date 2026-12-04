@@ -160,8 +160,8 @@ The host syncs a source with:
 | Method | Input | Answer |
 |---|---|---|
 | `test` | `settings` | `{"ok": true, "message": "Connected as kim"}` |
-| `scan_start` | `settings`, `artwork_dir`, `known` (`{source_id: mtime}`), `roots` (folders, for file sources) | `{"session": n}` |
-| `scan_next` | `session`, `max` | a `Batch`: `tracks`, `unchanged`, `done`, `files`, `errors` |
+| `scan_start` | `settings`, `artwork_dir`, `known` (`{source_id: [mtime, size]}`), `roots` (folders, for file sources) | `{"session": n}` |
+| `scan_next` | `session`, `max` | a `Batch`: `tracks` and `done` (both required), `unchanged`, `files`, `errors` |
 | `scan_cancel` | `session` | `{}` |
 
 Tracks land in the library batch by batch, so the screens fill in while a
@@ -285,8 +285,12 @@ To call a built package on a computer: `gko call <dir> <public-key> <method>
 - The C ABI is in `core/crates/gko-abi`: one exported `gko_entry` function
   that returns a table of `call`, `free_buf` and `shutdown`. `gko_package!`
   writes it for you.
-- The app keeps each package's settings, registers them with the core
-  (`package_register`), and the core passes them in on every call, including
-  the player's `resolve`. Packages register when the app starts.
+- The app keeps each package's settings and registers them with the core
+  (`package_register`); the core passes them in on every call, including
+  the player's `resolve`. Plain settings are kept by the core across
+  restarts; secrets stay in the Android keystore and are handed over at
+  each start (by Kotlin too, so Android Auto can play package tracks before
+  the app is opened). An answer the host can't parse fails the call instead
+  of being guessed at.
 - Signed packages only: the store installs a package only if a trusted key
   signed it, and checks the library's hash before loading it.

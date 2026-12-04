@@ -412,7 +412,11 @@ pub fn shell_install_android_code(
     package_dir: String,
     trusted_keys: String,
 ) -> Result<AndroidCodeInfo, GeckoError> {
-    let code = crate::host::install_android(&package_dir, &trusted_keys)?;
+    let keys = gko_loader::parse_trusted_keys(&trusted_keys).map_err(anyhow::Error::from)?;
+    let code = Core::get()?
+        .packages()
+        .install_android(std::path::Path::new(&package_dir), &keys)
+        .map_err(anyhow::Error::from)?;
     Ok(AndroidCodeInfo {
         id: code.id,
         version: code.version,
@@ -429,20 +433,39 @@ pub fn shell_install_android_code(
 /// is blamed on the package at the next start.
 #[uniffi::export]
 pub fn shell_package_call_begin(id: String) -> Result<(), GeckoError> {
-    Ok(crate::host::crash_guard()?.begin_call(&id)?)
+    Ok(Core::get()?.packages().crash_guard()?.begin_call(&id)?)
 }
 
 /// The call returned (`ok = true`) or threw. Returns whether the package is
 /// now disabled (two crashes in a row).
 #[uniffi::export]
 pub fn shell_package_call_end(id: String, ok: bool) -> Result<bool, GeckoError> {
-    Ok(crate::host::crash_guard()?.end_call(&id, ok)?)
+    Ok(Core::get()?.packages().crash_guard()?.end_call(&id, ok)?)
 }
 
 /// Re-enable a package the crash guard turned off.
 #[uniffi::export]
 pub fn shell_package_reenable(id: String) -> Result<(), GeckoError> {
-    Ok(crate::host::crash_guard()?.reenable(&id)?)
+    Ok(Core::get()?.packages().crash_guard()?.reenable(&id)?)
+}
+
+/// Ids of the packages the app registered (kept across restarts), so a
+/// headless start can hand over their secrets.
+#[uniffi::export]
+pub fn shell_registered_packages() -> Result<Vec<String>, GeckoError> {
+    Ok(Core::get()?.packages().registered())
+}
+
+/// Package `id`'s secrets from the keystore, as a JSON object, for this
+/// run (a headless start has no Flutter side to send them).
+#[uniffi::export]
+pub fn shell_package_secrets(id: String, secrets_json: String) -> Result<(), GeckoError> {
+    let secrets: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&secrets_json)
+        .map_err(|e| GeckoError::Failed {
+        reason: format!("bad input: {e}"),
+    })?;
+    Core::get()?.packages().set_secrets(&id, secrets);
+    Ok(())
 }
 
 #[cfg(test)]

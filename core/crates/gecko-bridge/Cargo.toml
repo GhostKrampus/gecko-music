@@ -12,7 +12,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 [dependencies]
 gecko-core.workspace = true
 gko-loader.workspace = true
-gko-sdk = { workspace = true, default-features = false }
+gko-sdk.workspace = true
 gecko-audio.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true

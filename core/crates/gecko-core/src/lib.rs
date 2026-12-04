@@ -7,6 +7,7 @@
 
 pub mod events;
 pub mod library;
+pub mod packages;
 pub mod playback;
 pub mod player;
 mod session;
@@ -62,6 +63,7 @@ pub struct Core {
     link: Arc<Mutex<Link>>,
     engine: Arc<AudioEngine>,
     events: EventBus,
+    packages: packages::PackageHost,
 }
 
 static CORE: OnceLock<Arc<Core>> = OnceLock::new();
@@ -114,6 +116,8 @@ impl Core {
         // CORE is still empty and only set under OPENING, so this core is
         // the one stored.
         let stored = CORE.get_or_init(|| Arc::new(core));
+        // Package tracks (`gko://`) play from here on, headless starts too.
+        packages::install_resolver();
         stored.restore_session();
         session::spawn_saver(stored);
         stored.events.emit(CoreEvent::Started {
@@ -159,7 +163,9 @@ impl Core {
             Arc::downgrade(&engine),
             events.clone(),
         )?;
+        let packages = packages::PackageHost::open(&config.data_dir);
         Ok(Core {
+            packages,
             player,
             link,
             engine,
@@ -247,7 +253,7 @@ impl Core {
     }
 
     /// Tell every client the library changed (after a scan batch).
-    pub fn library_changed(&self) {
+    pub fn notify_library_changed(&self) {
         let lib = self.library.lock();
         let tracks = lib.track_count().unwrap_or(0);
         drop(lib);

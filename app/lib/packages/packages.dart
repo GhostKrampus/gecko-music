@@ -105,14 +105,15 @@ class Packages extends ChangeNotifier {
   /// (OAuth tokens): always secret.
   Set<String> _extraSecrets(PackageManifest p) => {'access_token', 'refresh_token', 'token', 'session', 'cookie'};
 
-  /// Settings and secrets together: what calls get as `settings`.
-  Future<Map<String, Object?>> merged(PackageManifest p) async {
-    final values = await settings(p);
+  /// The secrets that are set, with their values: handed to the core for
+  /// this run only.
+  Future<Map<String, Object?>> _secrets(PackageManifest p) async {
+    final out = <String, Object?>{};
     for (final id in {...p.secretIds, ..._extraSecrets(p)}) {
       final v = await SecretVault.read(p.id, id);
-      if (v != null && v.isNotEmpty) values[id] = v;
+      if (v != null && v.isNotEmpty) out[id] = v;
     }
-    return values;
+    return out;
   }
 
   /// Save [values]; secrets go to the keystore. A secret left null keeps
@@ -148,9 +149,19 @@ class Packages extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Packages the core has been told about this run.
+  final Set<String> _registered = {};
+
   Future<void> register(PackageManifest p) async {
     try {
-      await rs.packageRegister(id: p.id, dir: p.dir, trustedKeys: trustedKeys, settingsJson: jsonEncode(await merged(p)));
+      await rs.packageRegister(
+        id: p.id,
+        dir: p.dir,
+        trustedKeys: trustedKeys,
+        settingsJson: jsonEncode(await settings(p)),
+        secretsJson: jsonEncode(await _secrets(p)),
+      );
+      _registered.add(p.id);
     } catch (e) {
       debugPrint('packages: could not register ${p.id}: $e');
     }
@@ -159,12 +170,14 @@ class Packages extends ChangeNotifier {
   /// Call [method] on a native package. Throws [PackageError].
   Future<Object?> call(PackageManifest p, String method, [Map<String, Object?> input = const {}]) async {
     if (!p.native) throw PackageError('${p.name} has no native code');
+    // The core adds the package's settings to every call.
+    if (!_registered.contains(p.id)) await register(p);
     try {
       final out = await rs.packageCall(
         dir: p.dir,
         trustedKeys: trustedKeys,
         method: method,
-        inputJson: jsonEncode({...input, 'settings': await merged(p)}),
+        inputJson: jsonEncode(input),
       );
       final answer = jsonDecode(out);
       await keep(p, answer);

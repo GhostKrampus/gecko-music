@@ -21,7 +21,7 @@ pub fn library_scan(
     let pkg = crate::api::packages::load(&package_dir, &trusted_keys)?;
     let mut start = serde_json::Map::new();
     start.insert("roots".into(), roots.into());
-    crate::api::packages::sync_package(&pkg, start)
+    Ok(Core::get()?.sync_source(&pkg, start)?.into())
 }
 
 fn artwork_dir_path(core: &Core) -> String {

@@ -14,7 +14,7 @@
 use std::path::Path;
 
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 /// v2: artists, albums, artwork, audio format columns, scan generations.
 pub const SCHEMA_VERSION: u32 = 2;
@@ -23,34 +23,9 @@ pub struct Library {
     conn: Connection,
 }
 
-/// A track as a package reports it.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct TrackInput {
-    /// The package's own id for the track (the file path, for local files).
-    pub source_id: String,
-    pub uri: String,
-    pub title: String,
-    pub artist: Option<String>,
-    pub album: Option<String>,
-    pub album_artist: Option<String>,
-    pub track_no: Option<u32>,
-    pub disc_no: Option<u32>,
-    pub year: Option<i32>,
-    pub genre: Option<String>,
-    pub duration_ms: Option<u64>,
-    pub codec: Option<String>,
-    pub sample_rate: Option<u32>,
-    pub bits_per_sample: Option<u32>,
-    pub channels: Option<u32>,
-    /// DSD bit rate (2822400 for DSD64), for DSD files.
-    pub dsd_rate: Option<u32>,
-    pub bitrate_kbps: Option<u32>,
-    pub file_size: Option<u64>,
-    pub mtime: Option<i64>,
-    /// File name of the cover in the artwork store, if any.
-    pub artwork: Option<String>,
-}
+/// A track as a package reports it: the SDK's [`gko_sdk::source::Track`],
+/// so the host and packages share one definition.
+pub use gko_sdk::source::Track as TrackInput;
 
 /// One stored track.
 #[derive(Debug, Clone, PartialEq, Serialize)]

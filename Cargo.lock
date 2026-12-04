@@ -866,7 +866,10 @@ name = "gecko-core"
 version = "0.1.0"
 dependencies = [
  "crossbeam-channel",
+ "ed25519-dalek",
  "gecko-audio",
+ "gko-loader",
+ "gko-sdk",
  "log",
  "parking_lot",
  "rusqlite",

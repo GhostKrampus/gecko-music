@@ -32,6 +32,26 @@ pub enum SignatureError {
     BadPath(PathBuf),
 }
 
+/// Trusted public keys from hex strings separated by commas (one key is
+/// fine; blanks are skipped).
+///
+/// # Errors
+/// [`SignatureError::Malformed`] if a key isn't 32 bytes of hex or isn't a
+/// valid ed25519 point.
+pub fn parse_trusted_keys(csv: &str) -> Result<Vec<VerifyingKey>, SignatureError> {
+    csv.split(',')
+        .map(str::trim)
+        .filter(|k| !k.is_empty())
+        .map(|k| {
+            let bytes: [u8; 32] = hex::decode(k).ok().and_then(|b| b.try_into().ok()).ok_or(
+                SignatureError::Malformed("a trusted key must be 32 bytes of hex"),
+            )?;
+            VerifyingKey::from_bytes(&bytes)
+                .map_err(|_| SignatureError::Malformed("a trusted key is not a valid ed25519 key"))
+        })
+        .collect()
+}
+
 /// Hash every file under `dir` (except `SIGNATURE`) into the manifest text.
 ///
 /// # Errors

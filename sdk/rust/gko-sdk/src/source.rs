@@ -3,9 +3,9 @@
 //!
 //! The host syncs a source with three calls:
 //!
-//! * `scan_start` `{settings, artwork_dir, known}` → `{"session": n}`.
-//!   `known` maps source ids the library already has to a change stamp
-//!   (`mtime` for files), so a source can skip what didn't change.
+//! * `scan_start` `{settings, artwork_dir, known}` → [`Started`].
+//!   `known` maps source ids the library already has to `[mtime, size]`
+//!   ([`Known`]), so a source can skip what didn't change.
 //! * `scan_next` `{session, max}` → a [`Batch`]. Called until `done`.
 //! * `scan_cancel` `{session}`.
 //!
@@ -86,27 +86,42 @@ impl Track {
     }
 }
 
-/// One `scan_next` answer.
-#[derive(Debug, Clone, Default, Serialize)]
+/// One `scan_next` answer. `tracks` and `done` must be present: the host
+/// refuses an answer without them rather than guess (a wrong guess could
+/// end a sync early and remove tracks).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Batch {
     pub tracks: Vec<Track>,
     /// Source ids from `known` that are still there, unchanged.
+    #[serde(default)]
     pub unchanged: Vec<String>,
     pub done: bool,
     /// Items looked at so far, and how many failed (for the progress line).
+    #[serde(default)]
     pub files: u64,
+    #[serde(default)]
     pub errors: u64,
 }
 
+/// What `scan_start` answers.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+pub struct Started {
+    pub session: u64,
+}
+
+/// A track the library already has: its `mtime` and file size as stored
+/// (0 when unknown). Sent as a `[mtime, size]` pair.
+pub type Known = (i64, u64);
+
 /// What `scan_start` gets.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ScanStart {
     #[serde(default)]
     pub settings: Value,
     #[serde(default)]
     pub artwork_dir: Option<String>,
     #[serde(default)]
-    pub known: HashMap<String, Option<i64>>,
+    pub known: HashMap<String, Known>,
     /// Folders, for file sources.
     #[serde(default)]
     pub roots: Vec<String>,

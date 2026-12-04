@@ -1,107 +1,57 @@
-//! Any native package, for Flutter: call its methods, sync a library
-//! source, and let the player open its `gko://` streams.
-//!
-//! Packages are loaded once per process and kept (unloading a mapped
-//! library that may still run code is not safe).
-//!
-//! Settings: Dart owns each package's settings (and its secrets, from the
-//! keystore) and registers them with [`package_register`]; every call made
-//! from here, including the player's `resolve`, gets them as `settings`.
+//! Native packages for Flutter: register their settings, call their
+//! methods and sync library sources. The host itself (loading, settings,
+//! syncing, `gko://` streams) is in [`gecko_core::packages`], so it works
+//! the same from a headless Kotlin start.
 
-use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Arc, Mutex, RwLock};
 
-use gecko_audio::{Stream, StreamKind};
-use gecko_core::library::TrackInput;
+use gecko_core::packages::Registration;
 use gecko_core::Core;
 use gko_loader::NativePackage;
 
-/// Loaded packages by folder.
-static LOADED: Mutex<Option<HashMap<String, Arc<NativePackage>>>> = Mutex::new(None);
-
-/// What Dart registered for each package id: its folder and settings.
-struct Registered {
-    dir: String,
-    keys: String,
-    settings: serde_json::Value,
-}
-
-static REGISTERED: RwLock<Option<HashMap<String, Registered>>> = RwLock::new(None);
-
-/// Load (once) the native package unpacked in `dir`. `keys`: trusted
-/// public keys, hex, comma separated.
-///
-/// A package already loaded is only handed out if the key that signed it
-/// is among `keys`: every caller's trust is checked, not just the first.
-pub(crate) fn load(dir: &str, keys: &str) -> anyhow::Result<Arc<NativePackage>> {
-    let trusted = crate::host::trusted_keys(keys)?;
-    let mut slot = LOADED.lock().unwrap();
-    let map = slot.get_or_insert_with(HashMap::new);
-    if let Some(p) = map.get(dir) {
-        anyhow::ensure!(
-            trusted.contains(&p.signer),
-            "package error: {} is signed by a key that is not trusted",
-            p.id
-        );
-        return Ok(p.clone());
+fn json_object(text: &str) -> anyhow::Result<serde_json::Map<String, serde_json::Value>> {
+    if text.trim().is_empty() {
+        return Ok(serde_json::Map::new());
     }
-    let core = Core::get()?;
-    let pkg = Arc::new(NativePackage::load(
-        Path::new(dir),
-        &core.data_dir().join("packages/native"),
-        &trusted,
-        crate::host::crash_guard()?,
-    )?);
-    map.insert(dir.to_string(), pkg.clone());
-    install_resolver();
-    Ok(pkg)
-}
-
-fn settings_of(id: &str) -> serde_json::Value {
-    REGISTERED
-        .read()
-        .unwrap()
-        .as_ref()
-        .and_then(|m| m.get(id))
-        .map(|r| r.settings.clone())
-        .unwrap_or(serde_json::Value::Object(Default::default()))
-}
-
-/// Merge `settings` into a call's input (unless the input has its own).
-fn with_settings(id: &str, mut input: serde_json::Value) -> serde_json::Value {
-    if let Some(o) = input.as_object_mut() {
-        o.entry("settings").or_insert_with(|| settings_of(id));
+    match serde_json::from_str(text)? {
+        serde_json::Value::Object(o) => Ok(o),
+        other => anyhow::bail!("bad input: expected a JSON object, got {other}"),
     }
-    input
 }
 
-/// Tell the core where package `id` lives and its current settings (JSON,
-/// secrets included). Call again whenever they change.
+/// Load (once) the native package in `dir`, if one of `trusted_keys` (hex,
+/// comma separated) signed it.
+pub(crate) fn load(dir: &str, trusted_keys: &str) -> anyhow::Result<std::sync::Arc<NativePackage>> {
+    let keys = gko_loader::parse_trusted_keys(trusted_keys)?;
+    Ok(Core::get()?.packages().load(Path::new(dir), &keys)?)
+}
+
+/// Tell the core where package `id` lives, its plain settings and its
+/// secrets (both JSON objects). Plain settings are kept across restarts;
+/// secrets only for this run. Call again whenever they change.
 pub fn package_register(
     id: String,
     dir: String,
     trusted_keys: String,
     settings_json: String,
+    secrets_json: String,
 ) -> anyhow::Result<()> {
-    let settings: serde_json::Value = if settings_json.trim().is_empty() {
-        serde_json::json!({})
-    } else {
-        serde_json::from_str(&settings_json)?
-    };
-    REGISTERED
-        .write()
-        .unwrap()
-        .get_or_insert_with(HashMap::new)
-        .insert(
-            id,
-            Registered {
-                dir,
-                keys: trusted_keys,
-                settings,
-            },
-        );
-    install_resolver();
+    let host_core = Core::get()?;
+    let host = host_core.packages();
+    host.register(
+        &id,
+        Registration {
+            dir: dir.into(),
+            trusted_keys: trusted_keys
+                .split(',')
+                .map(str::trim)
+                .filter(|k| !k.is_empty())
+                .map(str::to_string)
+                .collect(),
+            settings: json_object(&settings_json)?,
+        },
+    )?;
+    host.set_secrets(&id, json_object(&secrets_json)?);
     Ok(())
 }
 
@@ -115,33 +65,14 @@ pub fn package_call(
     input_json: String,
 ) -> anyhow::Result<String> {
     let pkg = load(&dir, &trusted_keys)?;
-    let input: serde_json::Value = if input_json.trim().is_empty() {
-        serde_json::json!({})
-    } else {
-        serde_json::from_str(&input_json)?
-    };
-    let out = pkg.call(&method, &with_settings(&pkg.id, input))?;
-    Ok(out.to_string())
+    let input = serde_json::Value::Object(json_object(&input_json)?);
+    Ok(Core::get()?
+        .packages()
+        .call(&pkg, &method, input)?
+        .to_string())
 }
 
-/// Call a registered package by id.
-pub(crate) fn call_registered(
-    id: &str,
-    method: &str,
-    input: serde_json::Value,
-) -> anyhow::Result<serde_json::Value> {
-    let (dir, keys) = {
-        let g = REGISTERED.read().unwrap();
-        let r = g
-            .as_ref()
-            .and_then(|m| m.get(id))
-            .ok_or_else(|| anyhow::anyhow!("package {id} is not installed"))?;
-        (r.dir.clone(), r.keys.clone())
-    };
-    let pkg = load(&dir, &keys)?;
-    Ok(pkg.call(method, &with_settings(id, input))?)
-}
-
+/// What one library sync did.
 pub struct SyncSummary {
     pub added: u64,
     pub updated: u64,
@@ -152,146 +83,32 @@ pub struct SyncSummary {
     pub tracks: u64,
 }
 
-/// Sync a `library.source` package into the library: `scan_start` with
-/// `extra_json` (folders for file sources, say) plus `artwork_dir`, `known`
-/// and the registered settings, then `scan_next` until done. Tracks land
-/// batch by batch with a library-changed event after each; tracks the sync
-/// didn't report are removed at the end.
+impl From<gecko_core::packages::SyncSummary> for SyncSummary {
+    fn from(s: gecko_core::packages::SyncSummary) -> Self {
+        SyncSummary {
+            added: s.added,
+            updated: s.updated,
+            unchanged: s.unchanged,
+            removed: s.removed,
+            files: s.files,
+            errors: s.errors,
+            tracks: s.tracks,
+        }
+    }
+}
+
+/// Sync a `library.source` package into the library (see
+/// [`Core::sync_source`]). `extra_json`: more `scan_start` input, such as
+/// `{"roots": [...]}` for file sources.
 pub fn source_sync(
     dir: String,
     trusted_keys: String,
     extra_json: String,
 ) -> anyhow::Result<SyncSummary> {
     let pkg = load(&dir, &trusted_keys)?;
-    let mut start: serde_json::Value = if extra_json.trim().is_empty() {
-        serde_json::json!({})
-    } else {
-        serde_json::from_str(&extra_json)?
-    };
-    sync_package(
-        &pkg,
-        start
-            .as_object_mut()
-            .map(std::mem::take)
-            .unwrap_or_default(),
-    )
-}
-
-pub(crate) fn sync_package(
-    pkg: &NativePackage,
-    mut start: serde_json::Map<String, serde_json::Value>,
-) -> anyhow::Result<SyncSummary> {
-    let core = Core::get()?;
-    let id = pkg.id.clone();
-    let (gen, known) = {
-        let lib = core.library();
-        (lib.begin_scan(&id)?, lib.known_files(&id)?)
-    };
-    start.insert(
-        "artwork_dir".into(),
-        crate::api::library::library_artwork_dir()?.into(),
-    );
-    start.insert("known".into(), serde_json::to_value(known)?);
-    let started = pkg.call(
-        "scan_start",
-        &with_settings(&id, serde_json::Value::Object(start)),
-    )?;
-    let session = started["session"].as_u64().unwrap_or(0);
-    let mut sum = SyncSummary {
-        added: 0,
-        updated: 0,
-        unchanged: 0,
-        removed: 0,
-        files: 0,
-        errors: 0,
-        tracks: 0,
-    };
-    loop {
-        let b = match pkg.call(
-            "scan_next",
-            &serde_json::json!({ "session": session, "max": 250 }),
-        ) {
-            Ok(b) => b,
-            Err(e) => {
-                // Keep what the library had: a failed sync removes nothing.
-                let _ = pkg.call("scan_cancel", &serde_json::json!({ "session": session }));
-                return Err(e.into());
-            }
-        };
-        let tracks: Vec<TrackInput> = serde_json::from_value(b["tracks"].clone())?;
-        let unchanged: Vec<String> =
-            serde_json::from_value(b["unchanged"].clone()).unwrap_or_default();
-        {
-            let mut lib = core.library();
-            let s = lib.upsert_tracks(&id, gen, &tracks)?;
-            lib.touch(&id, gen, &unchanged)?;
-            sum.added += s.added;
-            sum.updated += s.updated;
-            sum.unchanged += s.unchanged + unchanged.len() as u64;
-        }
-        sum.files = b["files"].as_u64().unwrap_or(0);
-        sum.errors = b["errors"].as_u64().unwrap_or(0);
-        if !tracks.is_empty() {
-            core.library_changed();
-        }
-        if b["done"].as_bool().unwrap_or(true) {
-            break;
-        }
-    }
-    sum.removed = core.library().finish_scan(&id, gen)?;
-    sum.tracks = core.library().track_count()?;
-    core.library_changed();
-    Ok(sum)
-}
-
-/// The player's hook for `gko://<package>/<id>`: ask the package.
-fn install_resolver() {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| gecko_audio::set_resolver(resolve));
-}
-
-pub(crate) fn resolve(uri: &str) -> std::io::Result<Stream> {
-    let rest = uri.strip_prefix("gko://").ok_or_else(|| {
-        std::io::Error::new(
-            std::io::ErrorKind::Unsupported,
-            format!("cannot open {uri}"),
-        )
-    })?;
-    let (package, id) = rest.split_once('/').unwrap_or((rest, ""));
-    let id = gko_sdk::stream::url_decode(id);
-    let out = call_registered(
-        package,
-        "resolve",
-        serde_json::json!({ "uri": uri, "id": id }),
-    )
-    .map_err(|e| std::io::Error::other(e.to_string()))?;
-    stream_from(&out)
-}
-
-/// A package's `resolve` answer as an engine stream.
-pub(crate) fn stream_from(v: &serde_json::Value) -> std::io::Result<Stream> {
-    let url = v["url"].as_str().filter(|u| !u.is_empty()).ok_or_else(|| {
-        std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "the package gave no stream",
-        )
-    })?;
-    let headers = match &v["headers"] {
-        serde_json::Value::Array(a) => a
-            .iter()
-            .filter_map(|h| Some((h[0].as_str()?.to_string(), h[1].as_str()?.to_string())))
-            .collect(),
-        serde_json::Value::Object(o) => o
-            .iter()
-            .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
-            .collect(),
-        _ => Vec::new(),
-    };
-    Ok(Stream {
-        url: url.to_string(),
-        kind: StreamKind::parse(v["kind"].as_str().unwrap_or("auto")),
-        headers,
-    })
+    Ok(Core::get()?
+        .sync_source(&pkg, json_object(&extra_json)?)?
+        .into())
 }
 
 #[cfg(test)]
@@ -299,24 +116,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn resolve_answers_become_streams() {
-        let s = stream_from(&serde_json::json!({"url": "https://cdn/x.mpd", "kind": "dash", "headers": [["Authorization", "Bearer t"]]})).unwrap();
-        assert_eq!(s.kind, StreamKind::Dash);
-        assert_eq!(
-            s.headers,
-            vec![("Authorization".to_string(), "Bearer t".to_string())]
-        );
-        let s = stream_from(&serde_json::json!({"url": "https://cdn/x", "headers": {"X-A": "1"}}))
-            .unwrap();
-        assert_eq!(s.kind, StreamKind::Auto);
-        assert_eq!(s.headers.len(), 1);
-        assert!(stream_from(&serde_json::json!({})).is_err());
-        assert_eq!(gko_sdk::stream::url_decode("a%2Fb%20c"), "a/b c");
-    }
-
-    #[test]
-    fn unknown_packages_fail_cleanly() {
-        assert!(resolve("gko://com.nobody/1").is_err());
-        assert!(resolve("ftp://x").is_err());
+    fn input_objects() {
+        assert!(json_object("").unwrap().is_empty());
+        assert_eq!(json_object(r#"{"a": 1}"#).unwrap()["a"], 1);
+        assert!(json_object("[1]").is_err());
+        assert!(json_object("{").is_err());
     }
 }

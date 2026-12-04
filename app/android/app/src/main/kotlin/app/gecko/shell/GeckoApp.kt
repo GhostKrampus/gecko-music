@@ -2,7 +2,10 @@ package app.gecko.shell
 
 import android.app.Application
 import android.util.Log
+import app.gecko.core.shellPackageSecrets
+import app.gecko.core.shellRegisteredPackages
 import app.gecko.core.shellStartCore
+import org.json.JSONObject
 
 /**
  * Starts the Rust core from Kotlin as soon as the process starts, before any
@@ -35,10 +38,26 @@ object GeckoShell {
             Log.i(TAG, "core ${status.version} started by ${status.startedBy}, ${status.trackCount} tracks")
             AudioFocus(app).also { focus = it }.start()
             OutputRoutes(app).also { routes = it }.start()
+            handOverSecrets(app)
             started = true
         } catch (e: Throwable) {
             // Never crash the process here; the UI shows the error when it attaches.
             Log.e(TAG, "core failed to start headless", e)
+        }
+    }
+
+    /**
+     * Give the core each registered package's secrets from the keystore, so
+     * package tracks (a Navidrome login, say) play before Flutter attaches.
+     */
+    private fun handOverSecrets(app: Application) {
+        val vault = SecretVault(app)
+        for (id in shellRegisteredPackages()) {
+            try {
+                shellPackageSecrets(id, JSONObject(vault.allFor(id) as Map<*, *>).toString())
+            } catch (e: Exception) {
+                Log.w(TAG, "could not hand over secrets for $id", e)
+            }
         }
     }
 }
