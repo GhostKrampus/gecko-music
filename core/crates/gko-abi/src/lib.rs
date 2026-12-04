@@ -41,10 +41,12 @@ impl GkoStr {
     /// # Errors
     /// If the bytes are not UTF-8.
     pub unsafe fn as_str<'a>(&self) -> Result<&'a str, std::str::Utf8Error> {
-        if self.len == 0 {
+        if self.len == 0 || self.ptr.is_null() {
             return Ok("");
         }
-        std::str::from_utf8(std::slice::from_raw_parts(self.ptr, self.len))
+        // SAFETY: non-null and `len` readable bytes for `'a`, per the
+        // caller's contract; the bytes are only read.
+        std::str::from_utf8(unsafe { std::slice::from_raw_parts(self.ptr, self.len) })
     }
 }
 
@@ -74,6 +76,21 @@ impl GkoBuf {
         }
     }
 
+    /// Host side: read an answer before handing it back to `free_buf`.
+    ///
+    /// # Safety
+    /// A non-null buffer must be one the package's `call` just returned,
+    /// not yet freed: `len` initialized bytes owned by the package.
+    #[must_use]
+    pub unsafe fn as_bytes(&self) -> &[u8] {
+        if self.ptr.is_null() || self.len == 0 {
+            return &[];
+        }
+        // SAFETY: per the contract, `len` initialized bytes the package
+        // keeps alive until `free_buf`, which needs this borrow to end.
+        unsafe { std::slice::from_raw_parts(self.ptr, self.len) }
+    }
+
     /// Package side: take a buffer back to free it.
     ///
     /// # Safety
@@ -83,7 +100,10 @@ impl GkoBuf {
         if self.ptr.is_null() {
             return Vec::new();
         }
-        Vec::from_raw_parts(self.ptr, self.len, self.cap)
+        // SAFETY: rebuild the Vec that `from_vec` leaked, with its own
+        // pointer, length and capacity, from the same allocator; this
+        // safely reconstructs the Vec without leaking memory.
+        unsafe { Vec::from_raw_parts(self.ptr, self.len, self.cap) }
     }
 }
 

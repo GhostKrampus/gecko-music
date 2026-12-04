@@ -90,11 +90,16 @@ pub struct NativePackage {
     _lib: libloading::Library,
 }
 
-// The table is immutable and the package promises thread-safe `call`s.
+// SAFETY: the table is never written after the entry point returns it,
+// and the ABI requires a package's `call` to be safe from any thread. The
+// host table is owned here and only read by the package.
 unsafe impl Send for NativePackage {}
+// SAFETY: as above; shared access only reads the table and calls `call`.
 unsafe impl Sync for NativePackage {}
 
 extern "C" fn host_log(_ctx: *mut std::ffi::c_void, lvl: u32, msg: GkoStr) {
+    // SAFETY: the ABI gives log messages as a pointer and length that stay
+    // valid for the duration of this call.
     let text = unsafe { msg.as_str() }.unwrap_or("<invalid utf-8>");
     match lvl {
         level::ERROR => log::error!(target: "gko-native", "{text}"),
@@ -205,7 +210,11 @@ impl NativePackage {
         signer: VerifyingKey,
         crash: Arc<CrashGuard>,
     ) -> Result<Self, LoadError> {
+        // SAFETY: loading runs the library's initializers. Only libraries
+        // whose signature checked out against a trusted key get here.
         let lib = unsafe { libloading::Library::new(path)? };
+        // SAFETY: every package exports the entry point with the
+        // `GkoEntryFn` signature (checked again through the ABI version).
         let entry: libloading::Symbol<GkoEntryFn> = unsafe { lib.get(ENTRY_SYMBOL)? };
         let host = Box::new(GkoHostTable {
             abi_version: GKO_ABI_VERSION,
@@ -215,6 +224,8 @@ impl NativePackage {
         });
         let table = {
             let _call = crash.enter(id)?;
+            // SAFETY: `host` is boxed and outlives the package (it is
+            // dropped after `shutdown`).
             unsafe { entry(&raw const *host, GKO_ABI_VERSION) }
         };
         if table.is_null() {
@@ -222,6 +233,8 @@ impl NativePackage {
                 host: GKO_ABI_VERSION,
             });
         }
+        // SAFETY: non-null, and the ABI says the table lives as long as the
+        // library, which `NativePackage` keeps loaded.
         let t = unsafe { &*table };
         if t.abi_version != GKO_ABI_VERSION {
             return Err(LoadError::AbiMismatch {
@@ -229,6 +242,7 @@ impl NativePackage {
                 package: t.abi_version,
             });
         }
+        // SAFETY: `id` points into the table, valid while the library is.
         let lib_id = unsafe { t.id.as_str() }.unwrap_or_default().to_string();
         if lib_id != id {
             return Err(LoadError::IdMismatch {
@@ -249,6 +263,12 @@ impl NativePackage {
         })
     }
 
+    fn table(&self) -> &GkoPackageTable {
+        // SAFETY: checked non-null in `open`; the table lives as long as the
+        // library, which this struct keeps loaded until after it is dropped.
+        unsafe { &*self.table }
+    }
+
     /// Call a method with JSON input; returns the JSON output.
     ///
     /// # Errors
@@ -259,7 +279,7 @@ impl NativePackage {
         input: &serde_json::Value,
     ) -> Result<serde_json::Value, CallError> {
         let input = input.to_string();
-        let t = unsafe { &*self.table };
+        let t = self.table();
         let mut out = GkoBuf::EMPTY;
         let code = {
             let _call = self.crash.enter(&self.id)?;
@@ -268,7 +288,9 @@ impl NativePackage {
         let bytes = if out.ptr.is_null() {
             Vec::new()
         } else {
-            let v = unsafe { std::slice::from_raw_parts(out.ptr, out.len) }.to_vec();
+            // SAFETY: `call` just returned this buffer and it is freed
+            // only after the copy.
+            let v = unsafe { out.as_bytes() }.to_vec();
             (t.free_buf)(out);
             v
         };
@@ -294,8 +316,7 @@ impl NativePackage {
 
 impl Drop for NativePackage {
     fn drop(&mut self) {
-        let t = unsafe { &*self.table };
-        (t.shutdown)();
+        (self.table().shutdown)();
         let _ = &self.host; // kept alive until after shutdown
     }
 }

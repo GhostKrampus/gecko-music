@@ -384,8 +384,9 @@ pub mod aaudio {
                         // `num_frames` frames of `channels` 4-byte samples
                         // (the stream was opened as f32 or i32), aligned for
                         // them, valid and unaliased until the callback returns.
-                        let out =
-                            unsafe { std::slice::from_raw_parts_mut(data.cast::<u32>(), len) };
+                        let samples = data.cast::<u32>();
+                        // SAFETY: see above.
+                        let out = unsafe { std::slice::from_raw_parts_mut(samples, len) };
                         renderer.render(out);
                     } else {
                         debug_assert!(!data.is_null());
