@@ -210,11 +210,11 @@ pub(crate) fn spawn_event_loop(
     link: Arc<Mutex<Link>>,
     engine: Weak<AudioEngine>,
     bus: EventBus,
-) {
+) -> std::io::Result<()> {
     let Some(rx) = engine.upgrade().map(|e| e.events().clone()) else {
-        return;
+        return Ok(());
     };
-    let _ = std::thread::Builder::new()
+    std::thread::Builder::new()
         .name("gecko-playback".into())
         .spawn(move || loop {
             let event = match rx.recv_timeout(Duration::from_millis(500)) {
@@ -233,5 +233,6 @@ pub(crate) fn spawn_event_loop(
             let mut p = player.lock();
             let mut l = link.lock();
             on_engine_event(&mut p, &mut l, &engine, event, &bus);
-        });
+        })?;
+    Ok(())
 }

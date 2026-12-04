@@ -25,7 +25,9 @@ pub(crate) fn path(data_dir: &Path) -> PathBuf {
 
 pub(crate) fn load(data_dir: &Path) -> Option<SavedQueue> {
     let text = std::fs::read_to_string(path(data_dir)).ok()?;
-    serde_json::from_str(&text).ok()
+    serde_json::from_str(&text)
+        .map_err(|e| log::warn!("ignoring an unreadable session file: {e}"))
+        .ok()
 }
 
 /// Write atomically: a crash mid-write keeps the previous session.

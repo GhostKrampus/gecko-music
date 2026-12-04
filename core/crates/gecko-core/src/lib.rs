@@ -158,7 +158,7 @@ impl Core {
             link.clone(),
             Arc::downgrade(&engine),
             events.clone(),
-        );
+        )?;
         Ok(Core {
             player,
             link,
