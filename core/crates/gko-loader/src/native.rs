@@ -107,7 +107,7 @@ extern "C" fn host_log(_ctx: *mut std::ffi::c_void, lvl: u32, msg: GkoStr) {
 extern "C" fn host_now_ms(_ctx: *mut std::ffi::c_void) -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as u64)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
 /// Copy `src` to `dest` and make the copy read-only. Android refuses to load

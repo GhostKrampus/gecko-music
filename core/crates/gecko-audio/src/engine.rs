@@ -160,8 +160,11 @@ pub struct AudioEngine {
 }
 
 impl AudioEngine {
-    #[must_use]
-    pub fn new(output: Box<dyn Output>) -> Self {
+    /// Start the engine thread with `output`.
+    ///
+    /// # Errors
+    /// If the operating system refuses to start the thread.
+    pub fn new(output: Box<dyn Output>) -> std::io::Result<Self> {
         let (tx, rx) = unbounded();
         let (etx, events) = unbounded();
         let status = Arc::new(Mutex::new(OutputStatus::default()));
@@ -172,16 +175,15 @@ impl AudioEngine {
         let lv = levels.clone();
         let thread = std::thread::Builder::new()
             .name("gecko-audio-engine".into())
-            .spawn(move || EngineThread::new(output, rx, etx, st, kn, lv).run())
-            .expect("spawn audio engine thread");
-        AudioEngine {
+            .spawn(move || EngineThread::new(output, rx, etx, st, kn, lv).run())?;
+        Ok(AudioEngine {
             knobs,
             tx,
             events,
             status,
             levels,
             thread: Some(thread),
-        }
+        })
     }
 
     /// Open `uri` and start decoding from `start_ms`. Replaces whatever was
@@ -532,14 +534,14 @@ impl EngineThread {
         self.last_token = 0;
         self.reported_underruns = 0;
         let policy = self.knobs.policy.lock().clone();
-        let decision = match policy {
-            Some(p) => p.prepare(spec),
-            None => {
+        let decision = policy.map_or_else(
+            || {
                 let mut d = RouteDecision::new("default", SampleFormat::F32, "");
                 d.reason = Some("no route policy (tests or desktop)".into());
                 d
-            }
-        };
+            },
+            |p| p.prepare(spec),
+        );
         let info: OutputInfo = self.output.open(spec, decision.format, renderer)?;
         log::info!("audio output open: {info:?} route {decision:?}");
         {

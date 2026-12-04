@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn login_search_and_resolve() {
-        let start = call(handle, "login_start", json!({})).unwrap();
+        let start = call(handle, "login_start", &json!({})).unwrap();
         assert!(start["url"]
             .as_str()
             .unwrap()
@@ -160,23 +160,24 @@ mod tests {
                 json!({"url": "https://cdn.example.com/t1.m3u8", "type": "hls"}).to_string(),
             ),
             _ => (404, String::new()),
-        });
+        })
+        .unwrap();
         let settings = json!({"access_token": "tok"});
         let page = call(
             handle,
             "search",
-            json!({"settings": settings, "api_base": srv.url(), "query": "song"}),
+            &json!({"settings": settings, "api_base": srv.url(), "query": "song"}),
         )
         .unwrap();
         assert_eq!(page["items"][0]["uri"], "gko://com.example.service/t1");
         let r = call(
             handle,
             "resolve",
-            json!({"settings": settings, "api_base": srv.url(), "id": "t1"}),
+            &json!({"settings": settings, "api_base": srv.url(), "id": "t1"}),
         )
         .unwrap();
         assert_eq!(r["kind"], "hls");
-        let e = call(handle, "search", json!({"settings": {}, "query": "x"})).unwrap_err();
+        let e = call(handle, "search", &json!({"settings": {}, "query": "x"})).unwrap_err();
         assert_eq!(e.code, gko_sdk::gko_abi::status::AUTH_REQUIRED);
     }
 }

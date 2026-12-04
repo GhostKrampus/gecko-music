@@ -115,8 +115,8 @@ impl CrashGuard {
 
     /// The marker for `id`. Hex keeps any id a plain file name.
     fn marker_path(&self, id: &str) -> PathBuf {
-        let hex: String = id.bytes().map(|b| format!("{b:02x}")).collect();
-        self.dir.join(format!("{MARKER_PREFIX}{hex}"))
+        self.dir
+            .join(format!("{MARKER_PREFIX}{}", hex::encode(id.as_bytes())))
     }
 
     fn leave(&self, id: &str) {

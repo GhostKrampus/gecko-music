@@ -1,5 +1,6 @@
 //! HLS, DASH and package-resolved streams, end to end: real ffmpeg-made
 //! fixtures served over local HTTP, decoded and sought.
+#![cfg(test)]
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -104,7 +105,8 @@ fn frames(d: &mut Decoder) -> u64 {
 }
 
 fn secs(f: u64) -> f64 {
-    f as f64 / 44100.0
+    // Test streams are seconds long, far below where u32 frames would wrap.
+    f64::from(u32::try_from(f).unwrap()) / 44100.0
 }
 
 #[test]

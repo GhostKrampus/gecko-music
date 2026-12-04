@@ -4,6 +4,11 @@ description = "Verifies signed .gko package contents and loads native package li
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 gko-abi.workspace = true

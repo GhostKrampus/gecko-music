@@ -9,7 +9,6 @@
 //! The signed manifest is one line per file, sorted by path, `/`-separated:
 //! `<blake3 hex>  <relative path>\n`. `SIGNATURE` itself is excluded.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
@@ -58,10 +57,12 @@ pub fn parse_trusted_keys(csv: &str) -> Result<Vec<VerifyingKey>, SignatureError
 /// # Errors
 /// If a file can't be read or a path isn't UTF-8.
 pub fn manifest(dir: &Path) -> Result<String, SignatureError> {
-    let mut files = BTreeMap::new();
-    collect(dir, dir, &mut files)?;
     let mut out = String::new();
-    for (rel, hash) in files {
+    for rel in relative_files(dir)? {
+        if rel == SIGNATURE_FILE {
+            continue;
+        }
+        let hash = blake3::hash(&std::fs::read(dir.join(&rel))?).to_hex();
         out.push_str(&hash);
         out.push_str("  ");
         out.push_str(&rel);
@@ -70,33 +71,32 @@ pub fn manifest(dir: &Path) -> Result<String, SignatureError> {
     Ok(out)
 }
 
-fn collect(
-    root: &Path,
-    dir: &Path,
-    out: &mut BTreeMap<String, String>,
-) -> Result<(), SignatureError> {
-    for entry in std::fs::read_dir(dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        let ft = entry.file_type()?;
-        if ft.is_dir() {
-            collect(root, &path, out)?;
-        } else if ft.is_file() {
-            let rel = path.strip_prefix(root).expect("under root");
-            let rel = rel
-                .to_str()
-                .ok_or_else(|| SignatureError::BadPath(rel.to_path_buf()))?
-                .replace('\\', "/");
-            if rel == SIGNATURE_FILE {
-                continue;
+/// Every file under `root`, as sorted `/`-separated paths relative to it.
+///
+/// # Errors
+/// If a folder can't be read or a path isn't UTF-8.
+pub(crate) fn relative_files(root: &Path) -> Result<Vec<String>, SignatureError> {
+    let mut out = Vec::new();
+    let mut dirs = vec![root.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(&dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            let ft = entry.file_type()?;
+            if ft.is_dir() {
+                dirs.push(path);
+            } else if ft.is_file() {
+                // Every path read here starts with `root`.
+                let rel = path.strip_prefix(root).unwrap_or(&path);
+                let rel = rel
+                    .to_str()
+                    .ok_or_else(|| SignatureError::BadPath(rel.to_path_buf()))?;
+                out.push(rel.replace('\\', "/"));
             }
-            let bytes = std::fs::read(&path)?;
-            out.insert(rel, blake3::hash(&bytes).to_hex().to_string());
         }
-        // Symlinks and other file types are ignored on purpose: a package
-        // archive never contains them, and following them could escape `dir`.
     }
-    Ok(())
+    out.sort();
+    Ok(out)
 }
 
 /// Sign `dir` in place, writing `dir/SIGNATURE`.

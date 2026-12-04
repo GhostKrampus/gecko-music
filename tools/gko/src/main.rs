@@ -156,7 +156,10 @@ fn write_index(dir: &Path, base: &str) -> Result<usize> {
             .unwrap_or_default()
             .to_string();
         let bytes = std::fs::read(&path)?;
-        let file = path.file_name().unwrap().to_string_lossy().to_string();
+        let file = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .ok_or_else(|| anyhow::anyhow!("{} has no file name", path.display()))?;
         entries.push(serde_json::json!({
             "id": info.id,
             "name": info.name,
@@ -224,7 +227,7 @@ fn new_native(kind: &str, dir: &Path, id: &str, name: &str) -> Result<()> {
     let (_, lib, manifest) = NATIVE_TEMPLATES
         .iter()
         .find(|t| t.0 == kind)
-        .expect("known kind");
+        .ok_or_else(|| anyhow::anyhow!("unknown package kind {kind}"))?;
     let example = format!("com.example.{kind}");
     let crate_name = id.rsplit('.').next().unwrap_or("package").replace('_', "-");
     let lib_name = crate_name.replace('-', "_");

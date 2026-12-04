@@ -246,8 +246,8 @@ pub fn existing_artwork(artwork_dir: &str, key: &str) -> Option<String> {
 }
 
 fn fnv64(b: &[u8]) -> u64 {
-    b.iter().fold(0xcbf29ce484222325u64, |h, &x| {
-        (h ^ u64::from(x)).wrapping_mul(0x100000001b3)
+    b.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, &x| {
+        (h ^ u64::from(x)).wrapping_mul(0x0100_0000_01b3)
     })
 }
 
@@ -285,7 +285,7 @@ mod tests {
         let d = dir.to_str().unwrap();
         let png = [0x89, b'P', b'N', b'G', 1, 2, 3];
         let name = save_artwork(d, "album-1", &png).unwrap();
-        assert!(name.ends_with(".png"));
+        assert_eq!(std::path::Path::new(&name).extension().unwrap(), "png");
         assert_eq!(existing_artwork(d, "album-1"), Some(name));
         assert_eq!(existing_artwork(d, "album-2"), None);
         let _ = std::fs::remove_dir_all(dir);

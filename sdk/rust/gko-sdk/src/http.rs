@@ -141,11 +141,13 @@ pub struct Request {
 }
 
 impl Request {
-    pub fn query(mut self, name: &str, value: impl ToString) -> Request {
+    #[must_use]
+    pub fn query(mut self, name: &str, value: impl std::fmt::Display) -> Request {
         self.query.push((name.to_string(), value.to_string()));
         self
     }
 
+    #[must_use]
     pub fn queries<K: AsRef<str>, V: ToString>(
         mut self,
         pairs: impl IntoIterator<Item = (K, V)>,
@@ -176,6 +178,7 @@ impl Request {
     }
 
     /// A JSON body.
+    #[must_use]
     pub fn json_body<T: Serialize>(mut self, body: &T) -> Request {
         self.body = Body::Json(serde_json::to_value(body).unwrap_or(Value::Null));
         self
@@ -403,7 +406,8 @@ mod tests {
             "/v1/token" => (200, format!(r#"{{"got":"{}"}}"#, req.body)),
             "/v1/slow" => (429, String::new()),
             _ => (404, String::new()),
-        });
+        })
+        .unwrap();
         let c = Client::new(&format!("{}/v1", srv.url()));
         let me: Value = c.clone().bearer("t0k").get("me").json().unwrap();
         assert_eq!(me["name"], "Kim");

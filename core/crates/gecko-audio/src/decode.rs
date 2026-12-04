@@ -16,11 +16,12 @@ use symphonia::core::codecs::{
 };
 use symphonia::core::errors::Error as SymError;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
-use symphonia::core::io::MediaSourceStream;
+use symphonia::core::io::{MediaSourceStream, MediaSourceStreamOptions};
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 use symphonia::core::units::Time;
 
+use crate::convert::{f64_from_u64, u16_from, usize_from};
 use crate::source;
 
 #[derive(Debug, thiserror::Error)]
@@ -131,7 +132,7 @@ impl Decoder {
         if !opened.segmented && crate::dsd::sniff(&mut *src) {
             return Ok((Decoder(Inner::Dsd(DsdDecoder::open(src)?), None), 0));
         }
-        let mut sym = SymDecoder::open(src, opened.hint)?;
+        let mut sym = SymDecoder::open(src, opened.hint.as_deref())?;
         let seg = opened.segmented.then(|| Segmented {
             uri: uri.to_string(),
             resolver,
@@ -233,11 +234,11 @@ struct SymDecoder {
 impl SymDecoder {
     fn open(
         src: Box<dyn symphonia::core::io::MediaSource>,
-        ext: Option<String>,
+        ext: Option<&str>,
     ) -> Result<Self, DecodeError> {
-        let mss = MediaSourceStream::new(src, Default::default());
+        let mss = MediaSourceStream::new(src, MediaSourceStreamOptions::default());
         let mut hint = Hint::new();
-        if let Some(ext) = &ext {
+        if let Some(ext) = ext {
             hint.with_extension(ext);
         }
         let opts = FormatOptions {
@@ -261,7 +262,7 @@ impl SymDecoder {
         let sample_rate = params.sample_rate.ok_or(DecodeError::NoSpec)?;
         // Some decoders only learn the layout from the first packet; fall
         // back to stereo and correct it then.
-        let channels = params.channels.map_or(2, |c| c.count() as u16);
+        let channels = params.channels.map_or(2, |c| u16_from(c.count()));
         let float_pcm = [
             CODEC_TYPE_PCM_F32LE,
             CODEC_TYPE_PCM_F32BE,
@@ -285,7 +286,10 @@ impl SymDecoder {
             spec: StreamSpec {
                 sample_rate,
                 channels,
-                bits_per_sample: params.bits_per_sample.unwrap_or(0) as u16,
+                bits_per_sample: params
+                    .bits_per_sample
+                    .and_then(|b| u16::try_from(b).ok())
+                    .unwrap_or(0),
                 kind,
                 dsd_rate: 0,
             },
@@ -334,7 +338,7 @@ impl SymDecoder {
                 continue;
             }
             let channels = spec.channels.count();
-            self.spec.channels = channels as u16;
+            self.spec.channels = u16_from(channels);
             let fits = match &self.buf {
                 Some(Buf::Float(b)) => {
                     self.spec.kind == SampleKind::Float && b.capacity() >= frames * channels
@@ -345,13 +349,16 @@ impl SymDecoder {
                 None => false,
             };
             if !fits {
+                self.buf = None;
+            }
+            let kind = self.spec.kind;
+            let buf = self.buf.get_or_insert_with(|| {
                 let cap = decoded.capacity() as u64;
-                self.buf = Some(match self.spec.kind {
+                match kind {
                     SampleKind::Float => Buf::Float(SampleBuffer::new(cap, spec)),
                     SampleKind::Int => Buf::Int(SampleBuffer::new(cap, spec)),
-                });
-            }
-            let buf = self.buf.as_mut().expect("buffer just set");
+                }
+            });
 
             // Gapless: some decoders (MP3) trim delay/padding themselves.
             // If this one did not, the packet is longer than its duration
@@ -367,7 +374,7 @@ impl SymDecoder {
             }
             // Drop frames before the requested seek point.
             if self.skip_frames > 0 {
-                let drop = (self.skip_frames as usize).min(end - start);
+                let drop = usize_from(self.skip_frames).min(end - start);
                 start += drop;
                 self.skip_frames -= drop as u64;
             }
@@ -380,7 +387,7 @@ impl SymDecoder {
                     }
                     Buf::Int(b) => {
                         b.copy_interleaved_ref(decoded);
-                        out.extend(b.samples()[range].iter().map(|&s| s as u32));
+                        out.extend(b.samples()[range].iter().map(|&s| s.cast_unsigned()));
                     }
                 }
                 return Ok(true);
@@ -394,7 +401,7 @@ impl SymDecoder {
             .seek(
                 SeekMode::Accurate,
                 SeekTo::Time {
-                    time: Time::from(ms as f64 / 1000.0),
+                    time: Time::new(ms / 1000, f64_from_u64(ms % 1000) / 1000.0),
                     track_id: Some(self.track_id),
                 },
             )

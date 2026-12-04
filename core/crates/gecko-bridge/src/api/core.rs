@@ -1,9 +1,10 @@
-//! Dart API (flutter_rust_bridge). Keep this file small and boring: every
+//! Dart API (`flutter_rust_bridge`). Keep this file small and boring: every
 //! function maps to one core call. Regenerate bindings after changing it:
 //! `cd app && flutter_rust_bridge_codegen generate`.
 
 use crate::api::error::BridgeError;
 use flutter_rust_bridge::frb;
+use gecko_core::player::Player;
 use gecko_core::{Core, CoreConfig, RepeatMode, TrackRef};
 
 use crate::frb_generated::StreamSink;
@@ -34,8 +35,8 @@ fn status_of(core: &Core) -> Result<CoreStatus, BridgeError> {
         library_schema: s.library_schema,
         track_count: s.track_count,
         state: s.state.as_str().to_string(),
-        queue_len: s.queue_len as u32,
-        index: s.index.map(|i| i as u32),
+        queue_len: u32::try_from(s.queue_len).unwrap_or(u32::MAX),
+        index: s.index.and_then(|i| u32::try_from(i).ok()),
         position_ms: s.position_ms,
         duration_ms: s.duration_ms,
         shuffle: s.shuffle,
@@ -52,10 +53,10 @@ pub fn init_app() {
 /// the keys packages must be signed by (`trusted_keys`: hex, comma
 /// separated). The core keeps them, so a later headless start trusts the
 /// same keys.
-pub fn start_core(data_dir: String, trusted_keys: String) -> Result<CoreStatus, BridgeError> {
+pub fn start_core(data_dir: String, trusted_keys: &str) -> Result<CoreStatus, BridgeError> {
     let core = Core::start(CoreConfig::new(data_dir, "flutter"))?;
     core.packages()
-        .set_trusted_keys(gko_loader::parse_trusted_keys(&trusted_keys)?)?;
+        .set_trusted_keys(gko_loader::parse_trusted_keys(trusted_keys)?)?;
     status_of(&core)
 }
 
@@ -90,15 +91,15 @@ pub fn play_uri(uri: String) -> Result<(), BridgeError> {
 }
 
 pub fn toggle() -> Result<(), BridgeError> {
-    Ok(Core::get()?.command(|p| p.toggle())?)
+    Ok(Core::get()?.command(Player::toggle)?)
 }
 
 pub fn next() -> Result<(), BridgeError> {
-    Ok(Core::get()?.command(|p| p.next())?)
+    Ok(Core::get()?.command(Player::skip_next)?)
 }
 
 pub fn previous() -> Result<(), BridgeError> {
-    Ok(Core::get()?.command(|p| p.previous())?)
+    Ok(Core::get()?.command(Player::skip_previous)?)
 }
 
 pub fn seek(position_ms: u64) -> Result<(), BridgeError> {
@@ -139,7 +140,7 @@ pub struct OutputInfo {
     pub device: String,
     pub source_rate: u32,
     pub source_bits: u32,
-    /// "DSD64 as DoP", "DSD128 converted to PCM", or empty for PCM sources.
+    /// "DSD64 as `DoP`", "DSD128 converted to PCM", or empty for PCM sources.
     pub dsd: String,
     pub sample_rate: u32,
     pub channels: u32,
@@ -169,7 +170,7 @@ pub fn output_info() -> Result<OutputInfo, BridgeError> {
 }
 
 /// Live levels of what is audible, linear 0..1 full scale. Zero while
-/// paused and for DSD sent as DoP.
+/// paused and for DSD sent as `DoP`.
 #[non_exhaustive]
 pub struct AudioLevels {
     pub peak_left: f32,
@@ -198,10 +199,10 @@ pub fn audio_levels() -> Result<AudioLevels, BridgeError> {
     })
 }
 
-/// How DSD files play: "auto" (native DSD via DoP when the route is
+/// How DSD files play: "auto" (native DSD via `DoP` when the route is
 /// bit-perfect, else PCM), "dop" (always) or "pcm" (always convert).
 /// Anything else fails.
-pub fn set_dsd_mode(mode: String) -> Result<(), BridgeError> {
+pub fn set_dsd_mode(mode: &str) -> Result<(), BridgeError> {
     Core::get()?.set_dsd_mode(mode.parse()?);
     Ok(())
 }
@@ -230,7 +231,7 @@ pub fn set_shuffle(enabled: bool) -> Result<(), BridgeError> {
 }
 
 /// `mode` is "off", "one" or "all".
-pub fn set_repeat(mode: String) -> Result<(), BridgeError> {
+pub fn set_repeat(mode: &str) -> Result<(), BridgeError> {
     let mode: RepeatMode = mode.parse()?;
     Ok(Core::get()?.command(|p| {
         p.set_repeat(mode);

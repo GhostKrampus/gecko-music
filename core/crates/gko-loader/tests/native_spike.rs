@@ -2,6 +2,8 @@
 //! load it through the loader and call it. The same flow runs on phones in
 //! the Android instrumentation test.
 
+#![cfg(test)]
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;

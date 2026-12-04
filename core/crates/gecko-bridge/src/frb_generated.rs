@@ -239,7 +239,7 @@ fn wire__crate__api__library__library_browse_impl(
             move |context| {
                 transform_result_sse::<_, crate::api::error::BridgeError>((move || {
                     let output_ok =
-                        crate::api::library::library_browse(api_node_id, api_offset, api_limit)?;
+                        crate::api::library::library_browse(&api_node_id, api_offset, api_limit)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -338,7 +338,7 @@ fn wire__crate__api__library__library_play_impl(
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::BridgeError>((move || {
-                    let output_ok = crate::api::library::library_play(api_node_id, api_start)?;
+                    let output_ok = crate::api::library::library_play(&api_node_id, api_start)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -404,7 +404,7 @@ fn wire__crate__api__library__library_scan_impl(
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::BridgeError>((move || {
-                    let output_ok = crate::api::library::library_scan(api_package_dir, api_roots)?;
+                    let output_ok = crate::api::library::library_scan(&api_package_dir, api_roots)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -438,7 +438,7 @@ fn wire__crate__api__library__library_search_impl(
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::BridgeError>((move || {
-                    let output_ok = crate::api::library::library_search(api_query, api_limit)?;
+                    let output_ok = crate::api::library::library_search(&api_query, api_limit)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -471,7 +471,7 @@ fn wire__crate__api__library__library_shuffle_impl(
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::BridgeError>((move || {
-                    let output_ok = crate::api::library::library_shuffle(api_node_id)?;
+                    let output_ok = crate::api::library::library_shuffle(&api_node_id)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -571,7 +571,7 @@ fn wire__crate__api__packages__package_call_impl(
             move |context| {
                 transform_result_sse::<_, crate::api::error::BridgeError>((move || {
                     let output_ok =
-                        crate::api::packages::package_call(api_dir, api_method, api_input_json)?;
+                        crate::api::packages::package_call(&api_dir, &api_method, &api_input_json)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -608,10 +608,10 @@ fn wire__crate__api__packages__package_register_impl(
             move |context| {
                 transform_result_sse::<_, crate::api::error::BridgeError>((move || {
                     let output_ok = crate::api::packages::package_register(
-                        api_id,
+                        &api_id,
                         api_dir,
-                        api_settings_json,
-                        api_secrets_json,
+                        &api_settings_json,
+                        &api_secrets_json,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -871,7 +871,7 @@ fn wire__crate__api__core__set_dsd_mode_impl(
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::BridgeError>((move || {
-                    let output_ok = crate::api::core::set_dsd_mode(api_mode)?;
+                    let output_ok = crate::api::core::set_dsd_mode(&api_mode)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -904,7 +904,7 @@ fn wire__crate__api__core__set_repeat_impl(
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::BridgeError>((move || {
-                    let output_ok = crate::api::core::set_repeat(api_mode)?;
+                    let output_ok = crate::api::core::set_repeat(&api_mode)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -971,7 +971,7 @@ fn wire__crate__api__packages__source_sync_impl(
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::BridgeError>((move || {
-                    let output_ok = crate::api::packages::source_sync(api_dir, api_extra_json)?;
+                    let output_ok = crate::api::packages::source_sync(&api_dir, &api_extra_json)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -1005,7 +1005,7 @@ fn wire__crate__api__core__start_core_impl(
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::BridgeError>((move || {
-                    let output_ok = crate::api::core::start_core(api_data_dir, api_trusted_keys)?;
+                    let output_ok = crate::api::core::start_core(api_data_dir, &api_trusted_keys)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -1038,7 +1038,7 @@ fn wire__crate__api__store__store_install_impl(
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::BridgeError>((move || {
-                    let output_ok = crate::api::store::store_install(api_file)?;
+                    let output_ok = crate::api::store::store_install(&api_file)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -1103,7 +1103,7 @@ fn wire__crate__api__store__store_remove_impl(
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::error::BridgeError>((move || {
-                    let output_ok = crate::api::store::store_remove(api_id)?;
+                    let output_ok = crate::api::store::store_remove(&api_id)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }

@@ -8,7 +8,7 @@
 pub mod events;
 pub mod library;
 pub mod packages;
-pub mod playback;
+mod playback;
 pub mod player;
 mod session;
 
@@ -112,12 +112,12 @@ impl Core {
     /// # Errors
     /// If the data directory or the library database can't be opened.
     pub fn start(config: CoreConfig) -> Result<Arc<Core>, CoreError> {
-        if let Some(core) = CORE.get() {
-            return Ok(core.clone());
-        }
         // One opener at a time: two threads opening the database together
         // race on the file.
         static OPENING: Mutex<()> = parking_lot::const_mutex(());
+        if let Some(core) = CORE.get() {
+            return Ok(core.clone());
+        }
         let _opening = OPENING.lock();
         if let Some(core) = CORE.get() {
             return Ok(core.clone());
@@ -128,7 +128,7 @@ impl Core {
         let stored = CORE.get_or_init(|| Arc::new(core));
         stored.restore_session();
         session::spawn_saver(stored);
-        stored.events.emit(CoreEvent::Started {
+        stored.events.emit(&CoreEvent::Started {
             started_by: stored.config.started_by.clone(),
         });
         Ok(stored.clone())
@@ -164,7 +164,7 @@ impl Core {
         let events = EventBus::default();
         let player = Arc::new(Mutex::new(Player::new(events.clone())));
         let link = Arc::new(Mutex::new(Link::default()));
-        let engine = Arc::new(AudioEngine::new(output));
+        let engine = Arc::new(AudioEngine::new(output)?);
         playback::spawn_event_loop(
             player.clone(),
             link.clone(),
@@ -268,7 +268,7 @@ impl Core {
         let lib = self.library.lock();
         let tracks = lib.track_count().unwrap_or(0);
         drop(lib);
-        self.events.emit(CoreEvent::LibraryChanged { tracks });
+        self.events.emit(&CoreEvent::LibraryChanged { tracks });
     }
 
     /// Play a library node (an album, artist, track or "tracks") from its
@@ -542,7 +542,7 @@ mod tests {
         let s = wait_for(&|s| s.position_ms >= 3_100);
         // However slow the machine, playback can't be further on than the
         // time since the seek allows.
-        let elapsed = asked.elapsed().as_millis() as u64;
+        let elapsed = u64::try_from(asked.elapsed().as_millis()).unwrap();
         assert!(
             s.position_ms <= 3_000 + elapsed + 50,
             "{s:?} after {elapsed} ms"

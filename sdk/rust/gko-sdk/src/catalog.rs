@@ -84,11 +84,13 @@ impl Item {
         }
     }
 
+    #[must_use]
     pub fn subtitle(mut self, s: impl Into<String>) -> Item {
         self.subtitle = Some(s.into());
         self
     }
 
+    #[must_use]
     pub fn image(mut self, s: impl Into<String>) -> Item {
         self.image = Some(s.into());
         self

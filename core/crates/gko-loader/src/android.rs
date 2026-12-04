@@ -80,7 +80,7 @@ pub fn install_android_code(
     std::fs::create_dir_all(&dest_dir)?;
     let mut dex_paths = Vec::with_capacity(section.dex.len());
     for (i, rel) in section.dex.iter().enumerate() {
-        if !safe_relative(rel) || !rel.ends_with(".dex") {
+        if !safe_relative(rel) || Path::new(rel).extension().is_none_or(|e| e != "dex") {
             return Err(LoadError::Manifest(format!("bad dex path: {rel}")));
         }
         // Numbered names keep two `classes.dex` from different folders apart.

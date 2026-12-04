@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use super::segments::{Key, Part, Plan};
 use super::{agent, fetch, join_url};
+use crate::convert::ms_from_secs;
 
 /// `KEY=value,KEY="quoted, value"` attribute lists.
 pub(crate) fn attrs(s: &str) -> Vec<(String, String)> {
@@ -154,10 +155,10 @@ pub(crate) fn parse_media(text: &str, base: &str) -> io::Result<Media> {
         if let Some(v) = line.strip_prefix("#EXT-X-MEDIA-SEQUENCE:") {
             seq = v.trim().parse().unwrap_or(0);
         } else if let Some(v) = line.strip_prefix("#EXT-X-TARGETDURATION:") {
-            target_ms = (v.trim().parse::<f64>().unwrap_or(6.0) * 1000.0) as u64;
+            target_ms = ms_from_secs(v.trim().parse().unwrap_or(6.0));
         } else if let Some(v) = line.strip_prefix("#EXTINF:") {
             let d = v.split(',').next().unwrap_or("0").trim();
-            duration_ms = Some((d.parse::<f64>().unwrap_or(0.0) * 1000.0).round() as u64);
+            duration_ms = Some(ms_from_secs(d.parse().unwrap_or(0.0)));
         } else if let Some(v) = line.strip_prefix("#EXT-X-BYTERANGE:") {
             range = byterange(v, next_off);
         } else if let Some(v) = line.strip_prefix("#EXT-X-KEY:") {
@@ -187,7 +188,7 @@ pub(crate) fn parse_media(text: &str, base: &str) -> io::Result<Media> {
             if let Some(uri) = attr(&a, "URI") {
                 let mut p = Part::new(join_url(base, uri), 0, 0);
                 p.range = attr(&a, "BYTERANGE").and_then(|r| byterange(r, 0));
-                p.key = key.clone();
+                p.key.clone_from(&key);
                 init = Some(Box::new(p));
             }
         } else if line == "#EXT-X-ENDLIST" {
@@ -202,8 +203,8 @@ pub(crate) fn parse_media(text: &str, base: &str) -> io::Result<Media> {
                 next_off = r.1 + 1;
                 p.range = Some(r);
             }
-            p.key = key.clone();
-            p.init = init.clone();
+            p.key.clone_from(&key);
+            p.init.clone_from(&init);
             parts.push(p);
             last_uri = url;
             seq += 1;

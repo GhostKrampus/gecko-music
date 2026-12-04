@@ -58,7 +58,7 @@ pub(crate) fn iso_duration_ms(s: &str) -> Option<u64> {
         secs += num.parse::<f64>().ok()? * mult;
         num.clear();
     }
-    Some((secs * 1000.0).round() as u64)
+    Some(crate::convert::ms_from_secs(secs))
 }
 
 fn child<'a, 'i>(n: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
@@ -508,10 +508,10 @@ mod tests {
         assert_eq!(p.parts[0].url, "https://h/track.mp4");
 
         let single = r#"<MPD><Period><AdaptationSet mimeType="audio/mp4"><Representation id="r" bandwidth="1"><BaseURL>song.m4a</BaseURL><SegmentBase indexRange="0-100"/></Representation></AdaptationSet></Period></MPD>"#;
-        match parse(single, "https://h/d/m.mpd").unwrap() {
-            Plan::Single(u) => assert_eq!(u, "https://h/d/song.m4a"),
-            _ => panic!(),
-        }
+        let Plan::Single(u) = parse(single, "https://h/d/m.mpd").unwrap() else {
+            panic!("a SegmentBase stream is one file");
+        };
+        assert_eq!(u, "https://h/d/song.m4a");
         let drm = r#"<MPD><Period><AdaptationSet mimeType="audio/mp4"><ContentProtection/><Representation id="r" bandwidth="1"/></AdaptationSet></Period></MPD>"#;
         assert_eq!(
             parse(drm, "https://h/").unwrap_err().kind(),

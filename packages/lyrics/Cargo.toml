@@ -4,6 +4,11 @@ description = "Official Lyrics package: word-synced lyrics from files next to yo
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 publish = false
 
 [lib]

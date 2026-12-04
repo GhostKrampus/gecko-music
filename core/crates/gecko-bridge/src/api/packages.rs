@@ -36,31 +36,27 @@ pub(crate) fn load(dir: &str) -> Result<std::sync::Arc<NativePackage>, BridgeErr
 /// secrets (both JSON objects). Plain settings are kept across restarts;
 /// secrets only for this run. Call again whenever they change.
 pub fn package_register(
-    id: String,
+    id: &str,
     dir: String,
-    settings_json: String,
-    secrets_json: String,
+    settings_json: &str,
+    secrets_json: &str,
 ) -> Result<(), BridgeError> {
     let host_core = Core::get()?;
     let host = host_core.packages();
-    host.register(&id, Registration::new(dir, json_object(&settings_json)?))?;
-    host.set_secrets(&id, json_object(&secrets_json)?);
+    host.register(id, Registration::new(dir, json_object(settings_json)?))?;
+    host.set_secrets(id, json_object(secrets_json)?);
     Ok(())
 }
 
 /// Call `method` on the package in `dir` with JSON `input_json`; returns
 /// the JSON answer. The package's registered settings are added as
 /// `settings` unless the input has its own.
-pub fn package_call(
-    dir: String,
-    method: String,
-    input_json: String,
-) -> Result<String, BridgeError> {
-    let pkg = load(&dir)?;
-    let input = serde_json::Value::Object(json_object(&input_json)?);
+pub fn package_call(dir: &str, method: &str, input_json: &str) -> Result<String, BridgeError> {
+    let pkg = load(dir)?;
+    let input = serde_json::Value::Object(json_object(input_json)?);
     Ok(Core::get()?
         .packages()
-        .call(&pkg, &method, input)?
+        .call(&pkg, method, input)?
         .to_string())
 }
 
@@ -93,9 +89,9 @@ impl From<gecko_core::packages::SyncSummary> for SyncSummary {
 /// Sync a `library.source` package into the library (see
 /// [`Core::sync_source`]). `extra_json`: more `scan_start` input, such as
 /// `{"roots": [...]}` for file sources.
-pub fn source_sync(dir: String, extra_json: String) -> Result<SyncSummary, BridgeError> {
-    let pkg = load(&dir)?;
-    let extra = json_object(&extra_json)?;
+pub fn source_sync(dir: &str, extra_json: &str) -> Result<SyncSummary, BridgeError> {
+    let pkg = load(dir)?;
+    let extra = json_object(extra_json)?;
     Ok(Core::get()?.sync_source(&pkg, extra)?.into())
 }
 

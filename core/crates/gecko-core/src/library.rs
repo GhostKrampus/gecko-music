@@ -85,8 +85,8 @@ pub struct UpsertStats {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[non_exhaustive]
 pub struct BrowseNode {
-    /// "root", "albums", "artists", "tracks", "album:<id>", "artist:<id>",
-    /// "track:<id>".
+    /// `root`, `albums`, `artists`, `tracks`, `album:<id>`, `artist:<id>`,
+    /// `track:<id>`.
     pub id: String,
     pub title: String,
     pub subtitle: Option<String>,
@@ -252,7 +252,7 @@ impl Library {
                 "SELECT COUNT(*) FROM tracks WHERE COALESCE(dsd_rate, 0) > 0
                 OR COALESCE(bits_per_sample, 0) > 16 OR COALESCE(sample_rate, 0) > 48000",
                 [],
-                |r| r.get::<_, i64>(0).map(|n| n as u64),
+                |r| r.get::<_, u64>(0),
             )
             .map_err(Into::into)
     }
@@ -266,9 +266,7 @@ impl Library {
     }
 
     fn count(&self, sql: &str) -> rusqlite::Result<u64> {
-        self.conn
-            .query_row(sql, [], |r| r.get::<_, i64>(0))
-            .map(|n| n as u64)
+        self.conn.query_row(sql, [], |r| r.get::<_, u64>(0))
     }
 
     /// Start a scan for `package`. Returns the generation to tag rows with.
@@ -309,10 +307,7 @@ impl Library {
              FROM tracks WHERE source_package = ?1 AND artwork IS NOT NULL",
         )?;
         let rows = stmt.query_map([package], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                (r.get(1)?, r.get::<_, i64>(2)? as u64),
-            ))
+            Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get::<_, u64>(2)?)))
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -366,7 +361,7 @@ impl Library {
                 None => None,
             };
             // Only to tell added, updated and unchanged apart.
-            let existing: Option<(Option<i64>, Option<i64>)> = tx
+            let existing: Option<(Option<i64>, Option<u64>)> = tx
                 .prepare_cached(
                     "SELECT mtime, file_size FROM tracks WHERE source_package = ?1 AND source_id = ?2",
                 )?
@@ -408,23 +403,21 @@ impl Library {
                 t.disc_no,
                 t.year,
                 t.genre,
-                t.duration_ms.map(|v| v as i64),
+                t.duration_ms,
                 t.codec,
                 t.sample_rate,
                 t.bits_per_sample,
                 t.channels,
                 t.dsd_rate,
                 t.bitrate_kbps,
-                t.file_size.map(|v| v as i64),
+                t.file_size,
                 t.mtime,
                 t.artwork,
                 gen,
             ])?;
             match existing {
                 None => stats.added += 1,
-                Some((mtime, size))
-                    if mtime == t.mtime && size == t.file_size.map(|v| v as i64) =>
-                {
+                Some((mtime, size)) if mtime == t.mtime && size == t.file_size => {
                     stats.unchanged += 1;
                 }
                 Some(_) => stats.updated += 1,
@@ -463,6 +456,10 @@ impl Library {
         Ok(removed)
     }
 
+    /// The track with library id `id`, if there is one.
+    ///
+    /// # Errors
+    /// If the database can't be read.
     pub fn track(&self, id: i64) -> Result<Option<TrackRow>, LibraryError> {
         self.conn
             .query_row(&format!("{TRACK_SELECT} WHERE t.id = ?1"), [id], track_row)
@@ -533,8 +530,7 @@ impl Library {
         offset: u64,
         limit: u64,
     ) -> Result<BrowsePage, LibraryError> {
-        let limit = limit.clamp(1, 1000) as i64;
-        let offset = offset as i64;
+        let limit = limit.clamp(1, 1000);
         match parse_node(node_id)? {
             Node::Root => {
                 let children = vec![
@@ -552,7 +548,7 @@ impl Library {
                 // Albums newest first: rows are inserted as files are found.
                 children: self.rows(
                     &format!("{ALBUM_SELECT} ORDER BY al.id DESC LIMIT ?1 OFFSET ?2"),
-                    params![limit.min(RECENT_MAX as i64), offset],
+                    params![limit.min(RECENT_MAX), offset],
                     album_node,
                 )?,
                 node: folder("recent", "Recently added", 0),
@@ -598,62 +594,8 @@ impl Library {
                 node: folder("tracks", "Tracks", 0),
                 total: self.track_count()?,
             }),
-            Node::Album(id) => {
-                let node = self
-                    .conn
-                    .query_row(
-                        &format!("{ALBUM_SELECT} WHERE al.id = ?1"),
-                        [id],
-                        album_node,
-                    )
-                    .optional()?
-                    .ok_or_else(|| LibraryError::NoNode(node_id.into()))?;
-                let tracks = self.tracks_for(node_id)?;
-                let total = tracks.len() as u64;
-                let children = tracks
-                    .iter()
-                    .skip(offset as usize)
-                    .take(limit as usize)
-                    .map(track_node)
-                    .collect();
-                Ok(BrowsePage {
-                    node,
-                    children,
-                    total,
-                })
-            }
-            Node::Artist(id) => {
-                let name: String = self
-                    .conn
-                    .query_row("SELECT name FROM artists WHERE id = ?1", [id], |r| r.get(0))
-                    .optional()?
-                    .ok_or_else(|| LibraryError::NoNode(node_id.into()))?;
-                let children = self.rows(
-                    &format!(
-                        "{ALBUM_SELECT} WHERE al.artist_id = ?1
-                            OR al.id IN (SELECT album_id FROM tracks WHERE artist_id = ?1)
-                         ORDER BY al.year, al.title COLLATE NOCASE LIMIT ?2 OFFSET ?3"
-                    ),
-                    params![id, limit, offset],
-                    album_node,
-                )?;
-                let total: i64 = self.conn.query_row(
-                    "SELECT COUNT(*) FROM albums al WHERE al.artist_id = ?1
-                        OR al.id IN (SELECT album_id FROM tracks WHERE artist_id = ?1)",
-                    [id],
-                    |r| r.get(0),
-                )?;
-                Ok(BrowsePage {
-                    node: artist_node(
-                        id,
-                        name,
-                        None,
-                        children.iter().find_map(|c| c.artwork.clone()),
-                    ),
-                    children,
-                    total: total as u64,
-                })
-            }
+            Node::Album(id) => self.browse_album(id, node_id, offset, limit),
+            Node::Artist(id) => self.browse_artist(id, node_id, offset, limit),
             Node::Track(id) => {
                 let t = self
                     .track(id)?
@@ -667,13 +609,83 @@ impl Library {
         }
     }
 
+    fn browse_album(
+        &self,
+        id: i64,
+        node_id: &str,
+        offset: u64,
+        limit: u64,
+    ) -> Result<BrowsePage, LibraryError> {
+        let node = self
+            .conn
+            .query_row(
+                &format!("{ALBUM_SELECT} WHERE al.id = ?1"),
+                [id],
+                album_node,
+            )
+            .optional()?
+            .ok_or_else(|| LibraryError::NoNode(node_id.into()))?;
+        let tracks = self.tracks_for(node_id)?;
+        let total = tracks.len() as u64;
+        let children = tracks
+            .iter()
+            .skip(usize::try_from(offset).unwrap_or(usize::MAX))
+            .take(usize::try_from(limit).unwrap_or(usize::MAX))
+            .map(track_node)
+            .collect();
+        Ok(BrowsePage {
+            node,
+            children,
+            total,
+        })
+    }
+
+    fn browse_artist(
+        &self,
+        id: i64,
+        node_id: &str,
+        offset: u64,
+        limit: u64,
+    ) -> Result<BrowsePage, LibraryError> {
+        let name: String = self
+            .conn
+            .query_row("SELECT name FROM artists WHERE id = ?1", [id], |r| r.get(0))
+            .optional()?
+            .ok_or_else(|| LibraryError::NoNode(node_id.into()))?;
+        let children = self.rows(
+            &format!(
+                "{ALBUM_SELECT} WHERE al.artist_id = ?1
+                    OR al.id IN (SELECT album_id FROM tracks WHERE artist_id = ?1)
+                 ORDER BY al.year, al.title COLLATE NOCASE LIMIT ?2 OFFSET ?3"
+            ),
+            params![id, limit, offset],
+            album_node,
+        )?;
+        let total: u64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM albums al WHERE al.artist_id = ?1
+                OR al.id IN (SELECT album_id FROM tracks WHERE artist_id = ?1)",
+            [id],
+            |r| r.get(0),
+        )?;
+        Ok(BrowsePage {
+            node: artist_node(
+                id,
+                name,
+                None,
+                children.iter().find_map(|c| c.artwork.clone()),
+            ),
+            children,
+            total,
+        })
+    }
+
     /// Titles, artists and albums matching `query` (case-insensitive).
     ///
     /// # Errors
     /// If the database can't be read.
     pub fn search(&self, query: &str, limit: u64) -> Result<Vec<BrowseNode>, LibraryError> {
         let q = format!("%{}%", query.trim().replace('%', "\\%").replace('_', "\\_"));
-        let limit = limit.clamp(1, 200) as i64;
+        let limit = limit.clamp(1, 200);
         let mut out = self.rows(
             "SELECT id, name FROM artists WHERE name LIKE ?1 ESCAPE '\\'
              ORDER BY name COLLATE NOCASE LIMIT ?2",
@@ -789,7 +801,7 @@ fn track_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<TrackRow> {
         album_id: r.get(7)?,
         track_no: r.get(8)?,
         disc_no: r.get(9)?,
-        duration_ms: r.get::<_, Option<i64>>(10)?.map(|v| v as u64),
+        duration_ms: r.get(10)?,
         codec: r.get(11)?,
         sample_rate: r.get(12)?,
         bits_per_sample: r.get(13)?,
@@ -871,7 +883,7 @@ fn album_node(r: &rusqlite::Row<'_>) -> rusqlite::Result<BrowseNode> {
         browsable: true,
         playable: true,
         quality: Some(best.quality()).filter(|q| !q.is_empty()),
-        duration_ms: r.get::<_, Option<i64>>(6)?.map(|v| v as u64),
+        duration_ms: r.get(6)?,
     })
 }
 

@@ -141,7 +141,10 @@ fn lrclib(input: &Value) -> CallResult<Option<Lyrics>> {
         .query("artist_name", artist)
         .json()
         .unwrap_or_default();
-    let want = input["duration_ms"].as_u64().map(|d| d as f64 / 1000.0);
+    // Compared in whole seconds, like LRCLIB's own durations.
+    let want = input["duration_ms"]
+        .as_u64()
+        .map(|d| f64::from(u32::try_from(d / 1000).unwrap_or(u32::MAX)));
     let pick = results
         .iter()
         .filter(|r| want.is_none_or(|w| (r["duration"].as_f64().unwrap_or(w) - w).abs() < 4.0))
@@ -180,12 +183,10 @@ pub fn handle(method: &str, input: &Value) -> CallResult {
             let file = opt_str(input, "path")
                 .or(opt_str(input, "uri"))
                 .and_then(local_file);
-            if let Some(f) = &file {
-                if consider(sidecar(f)) || consider(embedded(f)) {
-                    return best.unwrap().into_value();
-                }
-            }
-            if s.bool("online", true) {
+            let local_enough = file
+                .as_ref()
+                .is_some_and(|f| consider(sidecar(f)) || consider(embedded(f)));
+            if !local_enough && s.bool("online", true) {
                 if let Ok(l) = lrclib(input) {
                     consider(l);
                 }
@@ -228,7 +229,7 @@ mod tests {
         assert!(l.word_synced());
         assert_eq!(l.source.as_deref(), Some("elrc file"));
         // Through the package, offline.
-        let out = call(handle, "lyrics", json!({"settings": {"online": false}, "uri": song.to_str().unwrap(), "title": "x", "artist": "y"})).unwrap();
+        let out = call(handle, "lyrics", &json!({"settings": {"online": false}, "uri": song.to_str().unwrap(), "title": "x", "artist": "y"})).unwrap();
         assert_eq!(out["lines"][0]["words"][1]["text"], "one");
     }
 
@@ -252,12 +253,12 @@ mod tests {
                 .to_string(),
             ),
             _ => (404, String::new()),
-        });
+        }).unwrap();
         let base = format!("{}/api", srv.url());
         let l = call(
             handle,
             "lyrics",
-            json!({"lrclib_url": base, "title": "Known", "artist": "A", "duration_ms": 199_700}),
+            &json!({"lrclib_url": base, "title": "Known", "artist": "A", "duration_ms": 199_700}),
         )
         .unwrap();
         assert_eq!(l["synced"], true);
@@ -266,7 +267,7 @@ mod tests {
         let l = call(
             handle,
             "lyrics",
-            json!({"lrclib_url": base, "title": "Other", "artist": "A", "duration_ms": 200_000}),
+            &json!({"lrclib_url": base, "title": "Other", "artist": "A", "duration_ms": 200_000}),
         )
         .unwrap();
         assert_eq!(l["synced"], false);
@@ -274,7 +275,7 @@ mod tests {
         let none = call(
             handle,
             "lyrics",
-            json!({"settings": {"online": false}, "title": "x", "artist": "y"}),
+            &json!({"settings": {"online": false}, "title": "x", "artist": "y"}),
         )
         .unwrap();
         assert!(none.is_null());

@@ -42,10 +42,10 @@ impl From<archive::Installed> for StorePackage {
 
 /// Verify the `.gko` at `file` against the core's trusted keys and install
 /// it (replacing an older version).
-pub fn store_install(file: String) -> Result<StorePackage, BridgeError> {
+pub fn store_install(file: &str) -> Result<StorePackage, BridgeError> {
     let inst = Core::get()?
         .packages()
-        .install(std::path::Path::new(&file))?;
+        .install(std::path::Path::new(file))?;
     Ok(inst.into())
 }
 
@@ -59,6 +59,6 @@ pub fn store_installed() -> Result<Vec<StorePackage>, BridgeError> {
         .collect())
 }
 
-pub fn store_remove(id: String) -> Result<(), BridgeError> {
-    Ok(archive::remove(&store_path()?, &id)?)
+pub fn store_remove(id: &str) -> Result<(), BridgeError> {
+    Ok(archive::remove(&store_path()?, id)?)
 }

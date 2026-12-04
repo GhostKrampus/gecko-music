@@ -90,9 +90,7 @@ pub fn pack(dir: &Path, out: &Path) -> Result<PackageInfo, ArchiveError> {
         return Err(ArchiveError::Unsigned(dir.to_path_buf()));
     }
     let info = PackageInfo::read(dir)?;
-    let mut files = Vec::new();
-    walk(dir, dir, &mut files)?;
-    files.sort();
+    let files = crate::signature::relative_files(dir)?;
     let mut zip = zip::ZipWriter::new(std::fs::File::create(out)?);
     let opts = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated)
@@ -105,26 +103,6 @@ pub fn pack(dir: &Path, out: &Path) -> Result<PackageInfo, ArchiveError> {
     }
     zip.finish()?.flush()?;
     Ok(info)
-}
-
-fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) -> std::io::Result<()> {
-    for entry in std::fs::read_dir(dir)? {
-        let entry = entry?;
-        let ft = entry.file_type()?;
-        if ft.is_dir() {
-            walk(root, &entry.path(), out)?;
-        } else if ft.is_file() {
-            let rel = entry
-                .path()
-                .strip_prefix(root)
-                .expect("under root")
-                .to_path_buf();
-            if let Some(s) = rel.to_str() {
-                out.push(s.replace('\\', "/"));
-            }
-        }
-    }
-    Ok(())
 }
 
 /// A relative, normal path from an archive entry name, or an error.
@@ -176,7 +154,7 @@ pub fn unpack(archive: &Path, dest: &Path) -> Result<(), ArchiveError> {
         }
         let mut out = std::fs::File::create(&target)?;
         // Count real bytes, not the header's claim.
-        let mut buf = [0u8; 64 * 1024];
+        let mut buf = vec![0u8; 64 * 1024];
         let mut written = 0u64;
         loop {
             let n = entry.read(&mut buf)?;

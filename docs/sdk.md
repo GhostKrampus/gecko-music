@@ -271,8 +271,8 @@ use gko_sdk::testing::{call, MockServer};
 let srv = MockServer::start(|req| match req.path.as_str() {
     "/v1/me" if req.header("authorization") == Some("Bearer t") => (200, r#"{"name":"Kim"}"#.into()),
     _ => (404, String::new()),
-});
-let out = call(handle, "test", json!({"settings": {"server": srv.url(), "token": "t"}}));
+}).unwrap();
+let out = call(handle, "test", &json!({"settings": {"server": srv.url(), "token": "t"}}));
 ```
 
 `call` sends input and output through JSON text like the host, and turns a

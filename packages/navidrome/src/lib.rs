@@ -80,14 +80,8 @@ impl Server {
     /// Token auth: md5(password + salt), so the password itself never goes
     /// over the wire.
     fn auth(&self) -> Vec<(&'static str, String)> {
-        let salt: String = auth::random_bytes::<6>()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        let token: String = Md5::digest(format!("{}{salt}", self.password).as_bytes())
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
+        let salt = auth::hex(&auth::random_bytes::<6>());
+        let token = auth::hex(&Md5::digest(format!("{}{salt}", self.password).as_bytes()));
         vec![
             ("u", self.user.clone()),
             ("t", token),
@@ -121,7 +115,8 @@ impl Server {
         let mut url = self.url("stream", &params);
         // A hint for the decoder (it still checks the bytes).
         if let Some(s) = suffix.filter(|s| self.quality == "original" && !s.is_empty()) {
-            url.push_str(&format!("&_=x.{s}"));
+            url.push_str("&_=x.");
+            url.push_str(s);
         }
         Resolved::file(url)
     }
@@ -169,6 +164,7 @@ pub fn track_from(server: &Server, s: &Value, artwork: Option<String>) -> Option
     }
     let text = |k: &str| opt_str(s, k).map(str::to_string);
     let num = |k: &str| s[k].as_u64();
+    let small = |k: &str| num(k).and_then(|n| u32::try_from(n).ok());
     let mut t = Track::new(
         id,
         package_uri(ID, id),
@@ -177,16 +173,16 @@ pub fn track_from(server: &Server, s: &Value, artwork: Option<String>) -> Option
     t.artist = text("displayArtist").or_else(|| text("artist"));
     t.album = text("album");
     t.album_artist = text("displayAlbumArtist").or_else(|| text("albumArtist"));
-    t.track_no = num("track").map(|n| n as u32);
-    t.disc_no = num("discNumber").map(|n| n as u32);
-    t.year = num("year").map(|n| n as i32);
+    t.track_no = small("track");
+    t.disc_no = small("discNumber");
+    t.year = num("year").and_then(|n| i32::try_from(n).ok());
     t.genre = text("genre");
     t.duration_ms = num("duration").map(|d| d * 1000);
     t.codec = text("suffix").as_deref().map(codec_name);
-    t.sample_rate = num("samplingRate").map(|n| n as u32);
-    t.bits_per_sample = num("bitDepth").map(|n| n as u32).filter(|b| *b > 0);
-    t.channels = num("channelCount").map(|n| n as u32);
-    t.bitrate_kbps = num("bitRate").map(|n| n as u32);
+    t.sample_rate = small("samplingRate");
+    t.bits_per_sample = small("bitDepth").filter(|b| *b > 0);
+    t.channels = small("channelCount");
+    t.bitrate_kbps = small("bitRate");
     t.file_size = num("size");
     t.artwork = artwork;
     if server.quality != "original" {
@@ -234,8 +230,8 @@ pub fn lyrics_from(r: &Value) -> Option<Lyrics> {
             .iter()
             .map(|l| {
                 let mut line = Line::new(l["value"].as_str().unwrap_or(""));
-                line.start =
-                    synced.then(|| (l["start"].as_i64().unwrap_or(0) - offset).max(0) as u64);
+                line.start = synced
+                    .then(|| u64::try_from(l["start"].as_i64().unwrap_or(0) - offset).unwrap_or(0));
                 line
             })
             .collect();
@@ -341,13 +337,13 @@ impl Scan {
                 .unwrap_or_default();
             self.album_offset += list.len();
             self.albums_listed = list.len() < PAGE;
-            let albums = self.albums.as_mut().unwrap();
+            let albums = self.albums.get_or_insert_with(VecDeque::new);
             albums.extend(
                 list.iter()
                     .filter_map(|a| a["id"].as_str().map(str::to_string)),
             );
         }
-        let Some(album) = self.albums.as_mut().unwrap().pop_front() else {
+        let Some(album) = self.albums.as_mut().and_then(VecDeque::pop_front) else {
             return Ok(!self.albums_listed);
         };
         match self.server.get("getAlbum", &[("id", album)]) {
@@ -376,59 +372,9 @@ fn track_id(input: &Value) -> CallResult<String> {
 /// Unknown methods, bad input, and server errors.
 pub fn handle(method: &str, input: &Value) -> CallResult {
     match method {
-        "test" => {
-            let server = Server::from_settings(input)?;
-            let r = server.get("ping", &[])?;
-            let kind = r["type"].as_str().unwrap_or("Subsonic");
-            let version = r["serverVersion"]
-                .as_str()
-                .or(r["version"].as_str())
-                .unwrap_or("");
-            Ok(json!({
-                "ok": true,
-                "server": format!("{kind} {version}").trim(),
-                "openSubsonic": r["openSubsonic"].as_bool().unwrap_or(false),
-                "message": format!("Connected to {kind} as {}", server.user),
-            }))
-        }
-        "scan_start" => {
-            let server = Server::from_settings(input)?;
-            // Fail early, with the reason, rather than empty the library.
-            server.get("ping", &[])?;
-            let session = SCANS.open(Scan {
-                server,
-                artwork_dir: opt_str(input, "artwork_dir").map(str::to_string),
-                ready: VecDeque::new(),
-                offset: 0,
-                albums: None,
-                album_offset: 0,
-                albums_listed: false,
-                seen: HashSet::new(),
-                files: 0,
-                errors: 0,
-                done: false,
-            });
-            info("server sync started");
-            Ok(json!({ "session": session }))
-        }
-        "scan_next" => {
-            let (id, mut scan) = SCANS.take(input)?;
-            let max = input["max"].as_u64().unwrap_or(250).clamp(1, 2000) as usize;
-            while scan.ready.len() < max && !scan.done {
-                scan.done = !scan.fill()?;
-            }
-            let n = scan.ready.len().min(max);
-            let tracks = scan.ready.drain(..n).collect();
-            let mut batch = Batch::new(tracks, scan.done && scan.ready.is_empty());
-            batch.files = scan.files;
-            batch.errors = scan.errors;
-            if batch.done {
-                info(&format!("server sync done: {} songs", scan.files));
-            } else {
-                SCANS.put(id, scan);
-            }
-            gko_sdk::to_value(batch)
-        }
+        "test" => test(input),
+        "scan_start" => scan_start(input),
+        "scan_next" => scan_next(input),
         "scan_cancel" => {
             SCANS.close(input);
             Ok(json!({}))
@@ -447,52 +393,111 @@ pub fn handle(method: &str, input: &Value) -> CallResult {
             )?;
             Ok(json!({ "ok": true }))
         }
-        "now_playing" | "scrobble" => {
-            if !Settings::of(input).bool("scrobble", true) {
-                return Ok(json!({ "ok": false, "skipped": true }));
-            }
-            // Only our own tracks: the server knows nothing of the others.
-            if opt_str(input, "source").is_some_and(|s| s != ID) {
-                return Ok(json!({ "ok": false, "skipped": true }));
-            }
-            let server = Server::from_settings(input)?;
-            let mut params = vec![
-                ("id", track_id(input)?),
-                ("submission", (method == "scrobble").to_string()),
-            ];
-            if let Some(t) = input["time"].as_u64() {
-                params.push(("time", (t * 1000).to_string()));
-            }
-            server.get("scrobble", &params)?;
-            Ok(json!({ "ok": true }))
-        }
-        "lyrics" => {
-            let server = Server::from_settings(input)?;
-            if opt_str(input, "source").is_none_or(|s| s == ID) {
-                if let Ok(id) = track_id(input) {
-                    if let Some(l) = server
-                        .get("getLyricsBySongId", &[("id", id)])
-                        .ok()
-                        .and_then(|r| lyrics_from(&r))
-                    {
-                        return l.into_value();
-                    }
-                }
-            }
-            let (Some(artist), Some(title)) = (opt_str(input, "artist"), opt_str(input, "title"))
-            else {
-                return Ok(Value::Null);
-            };
-            let r = server.get(
-                "getLyrics",
-                &[("artist", artist.to_string()), ("title", title.to_string())],
-            )?;
-            match lyrics_from(&r) {
-                Some(l) => l.into_value(),
-                None => Ok(Value::Null),
-            }
-        }
+        "now_playing" | "scrobble" => scrobble(method, input),
+        "lyrics" => lyrics(input),
         _ => Err(CallError::unknown(method)),
+    }
+}
+
+fn test(input: &Value) -> CallResult {
+    let server = Server::from_settings(input)?;
+    let r = server.get("ping", &[])?;
+    let kind = r["type"].as_str().unwrap_or("Subsonic");
+    let version = r["serverVersion"]
+        .as_str()
+        .or(r["version"].as_str())
+        .unwrap_or("");
+    Ok(json!({
+        "ok": true,
+        "server": format!("{kind} {version}").trim(),
+        "openSubsonic": r["openSubsonic"].as_bool().unwrap_or(false),
+        "message": format!("Connected to {kind} as {}", server.user),
+    }))
+}
+
+fn scan_start(input: &Value) -> CallResult {
+    let server = Server::from_settings(input)?;
+    // Fail early, with the reason, rather than empty the library.
+    server.get("ping", &[])?;
+    let session = SCANS.open(Scan {
+        server,
+        artwork_dir: opt_str(input, "artwork_dir").map(str::to_string),
+        ready: VecDeque::new(),
+        offset: 0,
+        albums: None,
+        album_offset: 0,
+        albums_listed: false,
+        seen: HashSet::new(),
+        files: 0,
+        errors: 0,
+        done: false,
+    });
+    info("server sync started");
+    Ok(json!({ "session": session }))
+}
+
+fn scan_next(input: &Value) -> CallResult {
+    let (id, mut scan) = SCANS.take(input)?;
+    let max = usize::try_from(input["max"].as_u64().unwrap_or(250).clamp(1, 2000)).unwrap_or(250);
+    while scan.ready.len() < max && !scan.done {
+        scan.done = !scan.fill()?;
+    }
+    let n = scan.ready.len().min(max);
+    let tracks = scan.ready.drain(..n).collect();
+    let mut batch = Batch::new(tracks, scan.done && scan.ready.is_empty());
+    batch.files = scan.files;
+    batch.errors = scan.errors;
+    if batch.done {
+        info(&format!("server sync done: {} songs", scan.files));
+    } else {
+        SCANS.put(id, scan);
+    }
+    gko_sdk::to_value(batch)
+}
+
+fn scrobble(method: &str, input: &Value) -> CallResult {
+    if !Settings::of(input).bool("scrobble", true) {
+        return Ok(json!({ "ok": false, "skipped": true }));
+    }
+    // Only our own tracks: the server knows nothing of the others.
+    if opt_str(input, "source").is_some_and(|s| s != ID) {
+        return Ok(json!({ "ok": false, "skipped": true }));
+    }
+    let server = Server::from_settings(input)?;
+    let mut params = vec![
+        ("id", track_id(input)?),
+        ("submission", (method == "scrobble").to_string()),
+    ];
+    if let Some(t) = input["time"].as_u64() {
+        params.push(("time", (t * 1000).to_string()));
+    }
+    server.get("scrobble", &params)?;
+    Ok(json!({ "ok": true }))
+}
+
+fn lyrics(input: &Value) -> CallResult {
+    let server = Server::from_settings(input)?;
+    if opt_str(input, "source").is_none_or(|s| s == ID) {
+        if let Ok(id) = track_id(input) {
+            if let Some(l) = server
+                .get("getLyricsBySongId", &[("id", id)])
+                .ok()
+                .and_then(|r| lyrics_from(&r))
+            {
+                return l.into_value();
+            }
+        }
+    }
+    let (Some(artist), Some(title)) = (opt_str(input, "artist"), opt_str(input, "title")) else {
+        return Ok(Value::Null);
+    };
+    let r = server.get(
+        "getLyrics",
+        &[("artist", artist.to_string()), ("title", title.to_string())],
+    )?;
+    match lyrics_from(&r) {
+        Some(l) => l.into_value(),
+        None => Ok(Value::Null),
     }
 }
 
@@ -511,7 +516,7 @@ mod tests {
         json!({"server": url, "username": "kim", "password": "sesame", "quality": "original"})
     }
 
-    fn ok(body: Value) -> (u16, String) {
+    fn ok(body: &Value) -> (u16, String) {
         let mut r = json!({"status": "ok", "version": "1.16.1", "type": "navidrome", "serverVersion": "0.53.3", "openSubsonic": true});
         r.as_object_mut()
             .unwrap()
@@ -529,10 +534,7 @@ mod tests {
     fn navidrome() -> MockServer {
         MockServer::start_bytes(|req| {
             let salt = req.param("s").unwrap_or("");
-            let want: String = Md5::digest(format!("sesame{salt}").as_bytes())
-                .iter()
-                .map(|b| format!("{b:02x}"))
-                .collect();
+            let want = auth::hex(&Md5::digest(format!("sesame{salt}").as_bytes()));
             if req.param("t") != Some(&want)
                 || req.param("u") != Some("kim")
                 || req.param("password").is_some()
@@ -540,21 +542,20 @@ mod tests {
                 return (200, json!({"subsonic-response": {"status": "failed", "error": {"code": 40, "message": "Wrong username or password"}}}).to_string().into_bytes());
             }
             let (s, b) = match req.path.as_str() {
-                "/rest/ping.view" => ok(json!({})),
+                "/rest/ping.view" | "/rest/scrobble.view" | "/rest/star.view" => ok(&json!({})),
                 "/rest/search3.view" => {
                     let off: usize = req.param("songOffset").unwrap_or("0").parse().unwrap();
                     let songs: Vec<Value> = (0..3).skip(off).map(song).collect();
-                    ok(json!({"searchResult3": {"song": songs}}))
+                    ok(&json!({"searchResult3": {"song": songs}}))
                 }
                 "/rest/getCoverArt.view" => return (200, [0xff, 0xd8, 0xff].repeat(40)),
                 "/rest/getLyricsBySongId.view" => ok(
-                    json!({"lyricsList": {"structuredLyrics": [{"synced": true, "line": [{"start": 1000, "value": "Hello"}]}]}}),
+                    &json!({"lyricsList": {"structuredLyrics": [{"synced": true, "line": [{"start": 1000, "value": "Hello"}]}]}}),
                 ),
-                "/rest/scrobble.view" | "/rest/star.view" => ok(json!({})),
                 _ => (404, String::new()),
             };
             (s, b.into_bytes())
-        })
+        }).unwrap()
     }
 
     #[test]
@@ -574,18 +575,18 @@ mod tests {
     fn syncs_a_library() {
         let srv = navidrome();
         let art = std::env::temp_dir().join(format!("nd-art-{}", std::process::id()));
-        let t = call(handle, "test", json!({"settings": settings(&srv.url())})).unwrap();
+        let t = call(handle, "test", &json!({"settings": settings(&srv.url())})).unwrap();
         assert_eq!(t["server"], "navidrome 0.53.3");
         let start = call(
             handle,
             "scan_start",
-            json!({"settings": settings(&srv.url()), "artwork_dir": art}),
+            &json!({"settings": settings(&srv.url()), "artwork_dir": art}),
         )
         .unwrap();
         let b = call(
             handle,
             "scan_next",
-            json!({"session": start["session"], "max": 2}),
+            &json!({"session": start["session"], "max": 2}),
         )
         .unwrap();
         assert_eq!(b["tracks"].as_array().unwrap().len(), 2);
@@ -598,7 +599,7 @@ mod tests {
         let b = call(
             handle,
             "scan_next",
-            json!({"session": start["session"], "max": 2}),
+            &json!({"session": start["session"], "max": 2}),
         )
         .unwrap();
         assert_eq!(b["tracks"].as_array().unwrap().len(), 1);
@@ -618,14 +619,14 @@ mod tests {
     #[test]
     fn resolves_streams_and_lyrics() {
         let srv = navidrome();
-        let r = call(handle, "resolve", json!({"settings": settings(&srv.url()), "uri": "gko://app.gecko.navidrome/s1", "id": "s1"})).unwrap();
+        let r = call(handle, "resolve", &json!({"settings": settings(&srv.url()), "uri": "gko://app.gecko.navidrome/s1", "id": "s1"})).unwrap();
         assert_eq!(r["kind"], "file");
         let url = r["url"].as_str().unwrap();
         assert!(url.starts_with(&format!("{}/rest/stream.view?", srv.url())));
         assert!(url.contains("id=s1&format=raw"));
         let mut lossy = settings(&srv.url());
         lossy["quality"] = json!("320");
-        let r = call(handle, "resolve", json!({"settings": lossy, "id": "s1"})).unwrap();
+        let r = call(handle, "resolve", &json!({"settings": lossy, "id": "s1"})).unwrap();
         assert!(r["url"]
             .as_str()
             .unwrap()
@@ -633,7 +634,7 @@ mod tests {
         let l = call(
             handle,
             "lyrics",
-            json!({"settings": settings(&srv.url()), "source_id": "s1"}),
+            &json!({"settings": settings(&srv.url()), "source_id": "s1"}),
         )
         .unwrap();
         assert_eq!(l["synced"], true);
@@ -641,11 +642,11 @@ mod tests {
         let s = call(
             handle,
             "scrobble",
-            json!({"settings": settings(&srv.url()), "source_id": "s1", "time": 1700000000}),
+            &json!({"settings": settings(&srv.url()), "source_id": "s1", "time": 1_700_000_000}),
         )
         .unwrap();
         assert_eq!(s["ok"], true);
-        let skipped = call(handle, "scrobble", json!({"settings": settings(&srv.url()), "source": "app.gecko.local-library", "source_id": "/x.flac"})).unwrap();
+        let skipped = call(handle, "scrobble", &json!({"settings": settings(&srv.url()), "source": "app.gecko.local-library", "source_id": "/x.flac"})).unwrap();
         assert_eq!(skipped["skipped"], true);
     }
 
@@ -654,11 +655,11 @@ mod tests {
         let srv = navidrome();
         let mut s = settings(&srv.url());
         s["password"] = json!("nope");
-        let e = call(handle, "test", json!({ "settings": s })).unwrap_err();
+        let e = call(handle, "test", &json!({ "settings": s })).unwrap_err();
         assert_eq!(e.code, gko_sdk::gko_abi::status::AUTH_REQUIRED);
         assert_eq!(e.message, "Wrong user name or password");
         assert_eq!(
-            call(handle, "nope", json!({})).unwrap_err().code,
+            call(handle, "nope", &json!({})).unwrap_err().code,
             gko_sdk::gko_abi::status::UNKNOWN_METHOD
         );
     }

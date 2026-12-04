@@ -2,6 +2,8 @@
 //! `assert_no_alloc`, which wraps every render call in debug builds, so these
 //! tests also prove the render thread never allocates.
 
+#![cfg(test)]
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -116,7 +118,7 @@ fn gapless_album_is_sample_exact() {
     let dir = tempfile::tempdir().unwrap();
     let files = gecko_audio::testalbum::write_test_album(dir.path(), 1).unwrap();
     let (out, captured) = CaptureOutput::new();
-    let engine = AudioEngine::new(Box::new(out));
+    let engine = AudioEngine::new(Box::new(out)).unwrap();
     engine.load(1, files[0].to_str().unwrap(), 0);
     engine.preload(2, Some(files[1].to_str().unwrap().into()));
 
@@ -159,7 +161,7 @@ fn gapless_album_is_sample_exact() {
 fn load_replaces_and_reports_new_track() {
     let dir = tempfile::tempdir().unwrap();
     let files = gecko_audio::testalbum::write_test_album(dir.path(), 2).unwrap();
-    let engine = AudioEngine::new(Box::new(NullOutput::with_speed(8.0)));
+    let engine = AudioEngine::new(Box::new(NullOutput::with_speed(8.0))).unwrap();
     engine.load(1, files[0].to_str().unwrap(), 0);
     collect_until(&engine, |e| matches!(e, EngineEvent::Started { token: 1 }));
     // Seek is a load at a position: 1.5 s into a 2 s track.
@@ -185,7 +187,7 @@ fn format_change_reopens_output() {
     let b = dir.path().join("b.wav");
     gecko_audio::testalbum::write_sine_wav(&a, 44_100, 2, 22_050, 0, 440.0).unwrap();
     gecko_audio::testalbum::write_sine_wav(&b, 48_000, 2, 24_000, 0, 440.0).unwrap();
-    let engine = AudioEngine::new(Box::new(NullOutput::with_speed(8.0)));
+    let engine = AudioEngine::new(Box::new(NullOutput::with_speed(8.0))).unwrap();
     engine.load(1, a.to_str().unwrap(), 0);
     engine.preload(2, Some(b.to_str().unwrap().into()));
     let events = collect_until(&engine, |e| matches!(e, EngineEvent::Finished { .. }));
@@ -197,7 +199,7 @@ fn format_change_reopens_output() {
 fn pause_stops_the_clock() {
     let dir = tempfile::tempdir().unwrap();
     let files = gecko_audio::testalbum::write_test_album(dir.path(), 5).unwrap();
-    let engine = AudioEngine::new(Box::new(NullOutput::realtime()));
+    let engine = AudioEngine::new(Box::new(NullOutput::realtime())).unwrap();
     engine.load(1, files[0].to_str().unwrap(), 0);
     collect_until(&engine, |e| matches!(e, EngineEvent::Started { .. }));
     engine.pause();
@@ -218,7 +220,7 @@ fn pause_stops_the_clock() {
 
 #[test]
 fn missing_file_reports_error() {
-    let engine = AudioEngine::new(Box::new(NullOutput::with_speed(8.0)));
+    let engine = AudioEngine::new(Box::new(NullOutput::with_speed(8.0))).unwrap();
     engine.load(9, "/nonexistent/song.flac", 0);
     let events = collect_until(&engine, |e| matches!(e, EngineEvent::Error { .. }));
     assert!(matches!(
@@ -242,7 +244,7 @@ impl RoutePolicy for UsbPolicy {
 fn route_policy_reaches_the_status() {
     let dir = tempfile::tempdir().unwrap();
     let files = gecko_audio::testalbum::write_test_album(dir.path(), 1).unwrap();
-    let engine = AudioEngine::new(Box::new(NullOutput::with_speed(8.0)));
+    let engine = AudioEngine::new(Box::new(NullOutput::with_speed(8.0))).unwrap();
     engine.set_route_policy(Some(std::sync::Arc::new(UsbPolicy)));
     engine.load(1, files[0].to_str().unwrap(), 0);
     collect_until(&engine, |e| matches!(e, EngineEvent::Started { .. }));
@@ -329,7 +331,7 @@ fn i32_384k_is_bit_exact() {
     assert_eq!(words.len(), 384_000 * 2);
     // The low 8 bits are really used, so a 24-bit (or f32) path would lose them.
     assert!(file.iter().any(|s| s & 0xff != 0));
-    assert!(words.iter().zip(&file).all(|(&w, &f)| w as i32 == f));
+    assert!(words.iter().zip(&file).all(|(&w, &f)| w.cast_signed() == f));
     // 32-bit device output is the file's bytes exactly.
     let mut out = vec![0u8; words.len() * 4];
     encode_samples(SampleFormat::I32, SampleKind::Int, &words, &mut out);
@@ -340,8 +342,8 @@ fn i32_384k_is_bit_exact() {
 fn narrowing_int_samples_rounds_and_clamps() {
     use gecko_audio::output::encode_samples;
     let words = [
-        i32::MAX as u32,
-        i32::MIN as u32,
+        i32::MAX.cast_unsigned(),
+        i32::MIN.cast_unsigned(),
         0x0000_0180,
         0xffff_ff7f_u32,
     ];
@@ -373,7 +375,7 @@ fn i32_768k_plays_bit_exact_through_the_engine() {
     let path = gecko_audio::testalbum::write_tone(dir.path(), 768_000, 32, 1).unwrap();
     let raw = std::fs::read(&path).unwrap();
     let (out, captured) = CaptureOutput::new();
-    let engine = AudioEngine::new(Box::new(out));
+    let engine = AudioEngine::new(Box::new(out)).unwrap();
     engine.set_route_policy(Some(Arc::new(I32Policy)));
     engine.load(1, path.to_str().unwrap(), 0);
     let events = collect_until(&engine, |e| matches!(e, EngineEvent::Finished { .. }));
@@ -397,7 +399,7 @@ fn i32_768k_plays_bit_exact_through_the_engine() {
     assert!(got
         .iter()
         .zip(&file[first_file..])
-        .all(|(&w, &f)| w as i32 == f));
+        .all(|(&w, &f)| w.cast_signed() == f));
 }
 
 /// DSD in auto mode: `DoP` on a bit-perfect integer route (bit-exact through
@@ -411,7 +413,7 @@ fn dsd_plays_as_dop_when_bit_perfect_else_pcm() {
     let msb = write_dsf(&path, 2_822_400, bytes, 1_000.0).unwrap();
 
     let (out, captured) = CaptureOutput::new();
-    let engine = AudioEngine::new(Box::new(out));
+    let engine = AudioEngine::new(Box::new(out)).unwrap();
     engine.set_route_policy(Some(Arc::new(I32Policy)));
     engine.load(1, path.to_str().unwrap(), 0);
     collect_until(&engine, |e| matches!(e, EngineEvent::Finished { .. }));
@@ -425,13 +427,14 @@ fn dsd_plays_as_dop_when_bit_perfect_else_pcm() {
     let frames: Vec<&[u32]> = got[first..].chunks_exact(2).take(bytes / 2).collect();
     let mut dsd = Vec::new();
     for (i, f) in frames.iter().enumerate() {
-        assert_eq!((f[0] >> 24) as u8, DOP_MARKERS[i % 2]);
-        dsd.push((f[0] >> 16) as u8);
-        dsd.push((f[0] >> 8) as u8);
+        let [marker, hi, lo, _] = f[0].to_be_bytes();
+        assert_eq!(marker, DOP_MARKERS[i % 2]);
+        dsd.push(hi);
+        dsd.push(lo);
     }
     assert_eq!(dsd, msb);
 
-    let engine = AudioEngine::new(Box::new(NullOutput::with_speed(8.0)));
+    let engine = AudioEngine::new(Box::new(NullOutput::with_speed(8.0))).unwrap();
     engine.load(1, path.to_str().unwrap(), 0);
     collect_until(&engine, |e| matches!(e, EngineEvent::Finished { .. }));
     let s = engine.status();

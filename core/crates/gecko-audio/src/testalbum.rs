@@ -24,7 +24,7 @@ pub fn write_sine_wav(
 /// [`write_sine_wav`] with 16-, 24- or 32-bit integer samples.
 ///
 /// # Errors
-/// If the file can't be written.
+/// If `bits` is not 16, 24 or 32, or the file can't be written.
 pub fn write_sine_wav_bits(
     path: &Path,
     rate: u32,
@@ -34,9 +34,15 @@ pub fn write_sine_wav_bits(
     start_frame: u32,
     freq: f64,
 ) -> io::Result<()> {
-    assert!(matches!(bits, 16 | 24 | 32), "16, 24 or 32 bits");
+    if !matches!(bits, 16 | 24 | 32) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "16, 24 or 32 bits",
+        ));
+    }
     let bytes = u32::from(bits / 8);
-    let block_align = u32::from(channels) * bytes;
+    let block_align16 = channels * (bits / 8);
+    let block_align = u32::from(block_align16);
     let data_len = frames * block_align;
     let mut out = Vec::with_capacity(44 + data_len as usize);
     out.extend_from_slice(b"RIFF");
@@ -47,15 +53,15 @@ pub fn write_sine_wav_bits(
     out.extend_from_slice(&channels.to_le_bytes());
     out.extend_from_slice(&rate.to_le_bytes());
     out.extend_from_slice(&(rate * block_align).to_le_bytes());
-    out.extend_from_slice(&(block_align as u16).to_le_bytes());
+    out.extend_from_slice(&block_align16.to_le_bytes());
     out.extend_from_slice(&bits.to_le_bytes());
     out.extend_from_slice(b"data");
     out.extend_from_slice(&data_len.to_le_bytes());
     for i in 0..frames {
         let t = f64::from(start_frame + i) / f64::from(rate);
         let v = (t * freq * std::f64::consts::TAU).sin() * 0.2;
-        let full = ((1i64 << (bits - 1)) - 1) as f64;
-        let s = (v * full) as i64 as i32;
+        let full = f64::from(i32::MAX >> (32 - u32::from(bits)));
+        let s = crate::convert::i32_from_f64(v * full);
         for _ in 0..channels {
             out.extend_from_slice(&s.to_le_bytes()[..bytes as usize]);
         }

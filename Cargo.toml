@@ -23,7 +23,11 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "UNLICENSED"
-rust-version = "1.85"
+rust-version = "1.91"
+repository = "https://github.com/GhostKrampus/gecko-music"
+readme = "README.md"
+keywords = ["audio", "music", "player", "android", "bit-perfect"]
+categories = ["multimedia::audio"]
 
 [workspace.dependencies]
 gecko-core = { path = "core/crates/gecko-core" }

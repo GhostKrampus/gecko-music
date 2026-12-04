@@ -44,7 +44,7 @@ impl<'a> Settings<'a> {
     }
 
     /// A string the package can't work without; `label` is what the person
-    /// sees ("Enter your <label>").
+    /// sees ("Enter your `label`").
     ///
     /// # Errors
     /// [`CallError::bad_input`] naming `label` if the setting is empty.
@@ -123,7 +123,7 @@ mod tests {
         assert_eq!(o.url("b", "server").unwrap(), "HTTP://x");
         assert!(s.bool("on", false));
         assert!(s.bool("missing", true));
-        assert_eq!(s.num("n", 0.0), 3.0);
+        assert!((s.num("n", 0.0) - 3.0).abs() < f64::EPSILON);
         assert_eq!(
             s.secret("pw").unwrap_err().code,
             gko_abi::status::AUTH_REQUIRED

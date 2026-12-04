@@ -63,11 +63,12 @@ mod tests {
                 (200, "{}".into())
             }
             _ => (401, String::new()),
-        });
+        })
+        .unwrap();
         let ok = call(
             handle,
             "scrobble",
-            json!({"settings": {"token": "t"}, "api_base": srv.url(), "title": "Song", "artist": "A", "time": 1}),
+            &json!({"settings": {"token": "t"}, "api_base": srv.url(), "title": "Song", "artist": "A", "time": 1}),
         );
         assert_eq!(ok.unwrap()["ok"], true);
         let body = &srv.requests()[0].body;

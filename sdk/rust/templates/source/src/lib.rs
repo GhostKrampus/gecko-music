@@ -48,8 +48,10 @@ fn fetch_page(api: &Client, page: u64) -> CallResult<(Vec<Track>, Option<u64>)> 
                     t.album = opt_str(s, "album").map(str::to_string);
                     t.duration_ms = s["duration_ms"].as_u64();
                     t.codec = opt_str(s, "codec").map(str::to_string);
-                    t.sample_rate = s["sample_rate"].as_u64().map(|v| v as u32);
-                    t.bits_per_sample = s["bits"].as_u64().map(|v| v as u32);
+                    t.sample_rate = s["sample_rate"]
+                        .as_u64()
+                        .and_then(|v| u32::try_from(v).ok());
+                    t.bits_per_sample = s["bits"].as_u64().and_then(|v| u32::try_from(v).ok());
                     Some(t)
                 })
                 .collect()
@@ -131,14 +133,15 @@ mod tests {
                 json!({"songs": [{"id": "b", "title": "Two"}]}).to_string(),
             ),
             _ => (404, String::new()),
-        });
+        })
+        .unwrap();
         let settings = json!({"server": srv.url(), "token": "t"});
-        let s = call(handle, "scan_start", json!({ "settings": settings })).unwrap();
-        let b1 = call(handle, "scan_next", json!({"session": s["session"]})).unwrap();
+        let s = call(handle, "scan_start", &json!({ "settings": settings })).unwrap();
+        let b1 = call(handle, "scan_next", &json!({"session": s["session"]})).unwrap();
         assert_eq!(b1["tracks"][0]["uri"], "gko://com.example.source/a");
-        let b2 = call(handle, "scan_next", json!({"session": s["session"]})).unwrap();
+        let b2 = call(handle, "scan_next", &json!({"session": s["session"]})).unwrap();
         assert_eq!(b2["done"], true);
-        let r = call(handle, "resolve", json!({"settings": settings, "id": "a"})).unwrap();
+        let r = call(handle, "resolve", &json!({"settings": settings, "id": "a"})).unwrap();
         assert_eq!(r["headers"][0][1], "Bearer t");
     }
 }

@@ -74,7 +74,7 @@ impl EventBus {
         Subscription { rx }
     }
 
-    pub fn emit(&self, event: CoreEvent) {
+    pub fn emit(&self, event: &CoreEvent) {
         self.subscribers
             .lock()
             .retain(|tx| tx.send(event.clone()).is_ok());
@@ -91,7 +91,7 @@ mod tests {
         let a = bus.subscribe();
         let b = bus.subscribe();
         drop(b);
-        bus.emit(CoreEvent::QueueChanged { len: 3 });
+        bus.emit(&CoreEvent::QueueChanged { len: 3 });
         assert_eq!(a.try_recv(), Some(CoreEvent::QueueChanged { len: 3 }));
         assert_eq!(bus.subscribers.lock().len(), 1);
     }

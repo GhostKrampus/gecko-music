@@ -4,10 +4,10 @@
 //! * HTTP streams are read in chunks with `Range` requests, so seeking a
 //!   long stream fetches only what is needed instead of downloading it.
 //! * HLS (`.m3u8`) and DASH (`.mpd`) are played as a sequence of segments
-//!   (see [`hls`], [`dash`], [`segments`]). Seeking
+//!   (the `hls`, `dash` and `segments` modules). Seeking
 //!   reopens at the segment holding the target.
-//! * Any other scheme (`gko://package/id`) goes to the [resolver](set_resolver)
-//!   the host installs: it asks the package that owns the track for the real
+//! * Any other scheme (`gko://package/id`) goes to the resolver the
+//!   host installs on the engine (`AudioEngine::set_resolver`): it asks the package that owns the track for the real
 //!   stream, with any headers it needs.
 
 pub(crate) mod dash;
@@ -416,7 +416,7 @@ impl HttpSource {
             {
                 self.len = Some(total);
             }
-            let mut body = Vec::with_capacity(CHUNK as usize);
+            let mut body = Vec::with_capacity(crate::convert::usize_from(CHUNK));
             resp.into_reader().take(CHUNK).read_to_end(&mut body)?;
             self.buf = body;
             self.buf_start = at;
@@ -454,7 +454,7 @@ impl Read for HttpSource {
         if self.pos < self.buf_start || self.pos >= buf_end {
             self.fill(self.pos)?;
         }
-        let offset = (self.pos - self.buf_start) as usize;
+        let offset = crate::convert::usize_from(self.pos - self.buf_start);
         let available = &self.buf[offset.min(self.buf.len())..];
         if available.is_empty() {
             return Ok(0);
@@ -476,13 +476,8 @@ impl Seek for HttpSource {
                 None => return Err(io::Error::new(io::ErrorKind::Unsupported, "length unknown")),
             },
         };
-        if target < 0 {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "seek before start",
-            ));
-        }
-        self.pos = target as u64;
+        self.pos = u64::try_from(target)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "seek before start"))?;
         Ok(self.pos)
     }
 }
@@ -566,8 +561,9 @@ mod tests {
 
     #[test]
     fn package_uris_need_a_resolver() {
-        // Before any resolver is set this fails cleanly; tests that set one
-        // live in the segments tests (the resolver is process-wide).
+        // Without the engine's resolver a package track fails cleanly; the
+        // engine tests cover playing one through a resolver.
+        assert!(open_at("gko://app.x/1", 0, None).is_err());
         assert!(local_path("gko://app.x/1").is_none());
         assert_eq!(local_path("/sdcard/a.flac"), Some("/sdcard/a.flac"));
         assert_eq!(local_path("file:///sdcard/a.flac"), Some("/sdcard/a.flac"));
@@ -575,8 +571,8 @@ mod tests {
 
     #[test]
     fn http_ranges_and_seeks() {
-        let body: Vec<u8> = (0..(CHUNK as usize * 3 + 100))
-            .map(|i| (i % 251) as u8)
+        let body: Vec<u8> = (0..CHUNK * 3 + 100)
+            .map(|i| u8::try_from(i % 251).unwrap())
             .collect();
         let url = serve(body.clone(), 3);
         let mut src = HttpSource::open(&url).unwrap();

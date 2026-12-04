@@ -83,9 +83,9 @@ impl TsDemux {
                 let mut j = 8;
                 while j + 4 <= sec.len().saturating_sub(4) {
                     let program = u16::from_be_bytes([sec[j], sec[j + 1]]);
-                    let ppid = (u16::from(sec[j + 2] & 0x1f) << 8) | u16::from(sec[j + 3]);
+                    let pmt = (u16::from(sec[j + 2] & 0x1f) << 8) | u16::from(sec[j + 3]);
                     if program != 0 {
-                        self.pmt_pid = Some(ppid);
+                        self.pmt_pid = Some(pmt);
                         break;
                     }
                     j += 4;
@@ -148,7 +148,8 @@ pub(crate) mod tests {
     use super::*;
 
     fn packet(pid: u16, start: bool, payload: &[u8]) -> Vec<u8> {
-        let mut p = vec![0x47, (u8::from(start) << 6) | (pid >> 8) as u8, pid as u8];
+        let [hi, lo] = pid.to_be_bytes();
+        let mut p = vec![0x47, (u8::from(start) << 6) | hi, lo];
         let room = PACKET - 4;
         if payload.len() >= room {
             p.push(0x10);
@@ -157,7 +158,7 @@ pub(crate) mod tests {
             // Adaptation field stuffing to fill the packet.
             let stuff = room - payload.len();
             p.push(0x30);
-            p.push((stuff - 1) as u8);
+            p.push(u8::try_from(stuff - 1).unwrap());
             if stuff > 1 {
                 p.push(0);
                 p.extend(std::iter::repeat_n(0xff, stuff - 2));

@@ -1,4 +1,4 @@
-//! Kotlin API (UniFFI). The Kotlin shell uses this for headless starts
+//! Kotlin API (`UniFFI`). The Kotlin shell uses this for headless starts
 //! (Android Auto, lockscreen, Media3 session) with no Flutter engine.
 //!
 //! # Errors
@@ -13,6 +13,7 @@
 
 use std::sync::Arc;
 
+use gecko_core::player::Player;
 use gecko_core::{Core, CoreConfig};
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -76,7 +77,7 @@ impl From<gecko_core::library::LibraryError> for GeckoError {
     fn from(e: gecko_core::library::LibraryError) -> Self {
         match e {
             gecko_core::library::LibraryError::NoNode(id) => GeckoError::NoNode { id },
-            other => GeckoError::failed(other),
+            e @ gecko_core::library::LibraryError::Sql(_) => GeckoError::failed(e),
         }
     }
 }
@@ -88,7 +89,7 @@ impl From<gecko_core::CoreError> for GeckoError {
             C::NotStarted => GeckoError::NotStarted,
             C::Player(p) => p.into(),
             C::Library(l) => l.into(),
-            other => GeckoError::failed(other),
+            C::Io(e) => GeckoError::failed(e),
         }
     }
 }
@@ -125,10 +126,10 @@ fn shell_status(core: &Core) -> Result<ShellStatus, GeckoError> {
         started_by: s.started_by,
         track_count: s.track_count,
         state: s.state.as_str().to_string(),
-        queue_len: s.queue_len as u32,
+        queue_len: u32::try_from(s.queue_len).unwrap_or(u32::MAX),
         position_ms: s.position_ms,
         duration_ms: s.duration_ms,
-        index: s.index.map(|i| i as u32),
+        index: s.index.and_then(|i| u32::try_from(i).ok()),
         track_id,
         shuffle: s.shuffle,
         repeat: s.repeat.as_str().to_string(),
@@ -154,23 +155,24 @@ pub fn shell_status_now() -> Result<ShellStatus, GeckoError> {
 }
 
 #[uniffi::export]
+#[must_use]
 pub fn shell_ping() -> String {
     format!("gecko-core {}", gecko_core::CORE_VERSION)
 }
 
 #[uniffi::export]
 pub fn shell_toggle() -> Result<(), GeckoError> {
-    Ok(Core::get()?.command(|p| p.toggle())?)
+    Ok(Core::get()?.command(Player::toggle)?)
 }
 
 #[uniffi::export]
 pub fn shell_next() -> Result<(), GeckoError> {
-    Ok(Core::get()?.command(|p| p.next())?)
+    Ok(Core::get()?.command(Player::skip_next)?)
 }
 
 #[uniffi::export]
 pub fn shell_previous() -> Result<(), GeckoError> {
-    Ok(Core::get()?.command(|p| p.previous())?)
+    Ok(Core::get()?.command(Player::skip_previous)?)
 }
 
 #[uniffi::export]
@@ -235,8 +237,8 @@ pub struct ShellPage {
 /// Browse the library: `root`, `recent`, `albums`, `artists`, `tracks`,
 /// `album:<id>`, `artist:<id>`, `track:<id>`.
 #[uniffi::export]
-pub fn shell_browse(node_id: String, offset: u64, limit: u64) -> Result<ShellPage, GeckoError> {
-    let page = Core::get()?.library().browse(&node_id, offset, limit)?;
+pub fn shell_browse(node_id: &str, offset: u64, limit: u64) -> Result<ShellPage, GeckoError> {
+    let page = Core::get()?.library().browse(node_id, offset, limit)?;
     Ok(ShellPage {
         node: page.node.into(),
         children: page.children.into_iter().map(Into::into).collect(),
@@ -246,20 +248,20 @@ pub fn shell_browse(node_id: String, offset: u64, limit: u64) -> Result<ShellPag
 
 /// Artists, albums and tracks matching `query`.
 #[uniffi::export]
-pub fn shell_search(query: String, limit: u32) -> Result<Vec<ShellNode>, GeckoError> {
-    let found = Core::get()?.library().search(&query, limit as u64)?;
+pub fn shell_search(query: &str, limit: u32) -> Result<Vec<ShellNode>, GeckoError> {
+    let found = Core::get()?.library().search(query, u64::from(limit))?;
     Ok(found.into_iter().map(Into::into).collect())
 }
 
 /// Play an album, artist, track or `tracks` node from its `start`-th track.
 /// `shuffle` turns shuffle on first (for "shuffle all" and voice requests).
 #[uniffi::export]
-pub fn shell_play_node(node_id: String, start: u32, shuffle: bool) -> Result<(), GeckoError> {
+pub fn shell_play_node(node_id: &str, start: u32, shuffle: bool) -> Result<(), GeckoError> {
     let core = Core::get()?;
     if shuffle {
-        Ok(core.shuffle_node(&node_id)?)
+        Ok(core.shuffle_node(node_id)?)
     } else {
-        Ok(core.play_node(&node_id, start as usize)?)
+        Ok(core.play_node(node_id, start as usize)?)
     }
 }
 
@@ -324,7 +326,7 @@ pub fn shell_set_shuffle(on: bool) -> Result<(), GeckoError> {
 
 /// "off", "one" or "all"; anything else fails.
 #[uniffi::export]
-pub fn shell_set_repeat(mode: String) -> Result<(), GeckoError> {
+pub fn shell_set_repeat(mode: &str) -> Result<(), GeckoError> {
     let mode: gecko_core::RepeatMode = mode.parse()?;
     Ok(Core::get()?.command(|p| {
         p.set_repeat(mode);
@@ -447,10 +449,10 @@ pub struct AndroidCodeInfo {
 /// install its dex files read-only. Kotlin then loads them with
 /// `PackageClassLoader`.
 #[uniffi::export]
-pub fn shell_install_android_code(package_dir: String) -> Result<AndroidCodeInfo, GeckoError> {
+pub fn shell_install_android_code(package_dir: &str) -> Result<AndroidCodeInfo, GeckoError> {
     let code = Core::get()?
         .packages()
-        .install_android(std::path::Path::new(&package_dir))
+        .install_android(std::path::Path::new(package_dir))
         .map_err(anyhow::Error::from)?;
     Ok(AndroidCodeInfo {
         id: code.id,
@@ -467,21 +469,21 @@ pub fn shell_install_android_code(package_dir: String) -> Result<AndroidCodeInfo
 /// Mark the start of a call into package code, so a process death inside it
 /// is blamed on the package at the next start.
 #[uniffi::export]
-pub fn shell_package_call_begin(id: String) -> Result<(), GeckoError> {
-    Ok(Core::get()?.packages().crash_guard()?.begin_call(&id)?)
+pub fn shell_package_call_begin(id: &str) -> Result<(), GeckoError> {
+    Ok(Core::get()?.packages().crash_guard()?.begin_call(id)?)
 }
 
 /// The call returned (`ok = true`) or threw. Returns whether the package is
 /// now disabled (two crashes in a row).
 #[uniffi::export]
-pub fn shell_package_call_end(id: String, ok: bool) -> Result<bool, GeckoError> {
-    Ok(Core::get()?.packages().crash_guard()?.end_call(&id, ok)?)
+pub fn shell_package_call_end(id: &str, ok: bool) -> Result<bool, GeckoError> {
+    Ok(Core::get()?.packages().crash_guard()?.end_call(id, ok)?)
 }
 
 /// Re-enable a package the crash guard turned off.
 #[uniffi::export]
-pub fn shell_package_reenable(id: String) -> Result<(), GeckoError> {
-    Ok(Core::get()?.packages().crash_guard()?.reenable(&id)?)
+pub fn shell_package_reenable(id: &str) -> Result<(), GeckoError> {
+    Ok(Core::get()?.packages().crash_guard()?.reenable(id)?)
 }
 
 /// Ids of the packages the app registered (kept across restarts), so a
@@ -494,12 +496,12 @@ pub fn shell_registered_packages() -> Result<Vec<String>, GeckoError> {
 /// Package `id`'s secrets from the keystore, as a JSON object, for this
 /// run (a headless start has no Flutter side to send them).
 #[uniffi::export]
-pub fn shell_package_secrets(id: String, secrets_json: String) -> Result<(), GeckoError> {
-    let secrets: serde_json::Map<String, serde_json::Value> =
-        serde_json::from_str(&secrets_json).map_err(|e| GeckoError::BadInput {
+pub fn shell_package_secrets(id: &str, secrets_json: &str) -> Result<(), GeckoError> {
+    let secrets: serde_json::Map<String, serde_json::Value> = serde_json::from_str(secrets_json)
+        .map_err(|e| GeckoError::BadInput {
             reason: e.to_string(),
         })?;
-    Core::get()?.packages().set_secrets(&id, secrets);
+    Core::get()?.packages().set_secrets(id, secrets);
     Ok(())
 }
 
@@ -521,7 +523,7 @@ mod tests {
         let k = start_test_core();
         assert_eq!(k.started_by, "kotlin-headless");
         let dir = std::env::temp_dir().join(format!("gecko-bridge-test-{}", std::process::id()));
-        let d = crate::api::core::start_core(dir.to_string_lossy().into(), String::new()).unwrap();
+        let d = crate::api::core::start_core(dir.to_string_lossy().into(), "").unwrap();
         assert_eq!(d.started_by, "kotlin-headless");
         assert_eq!(shell_ping(), crate::api::core::ping());
     }
@@ -533,7 +535,7 @@ mod tests {
         songs: &[ShellSong],
     ) -> Vec<&'static str> {
         let mut wrong = Vec::new();
-        if songs.len() as u32 != s.queue_len {
+        if u32::try_from(songs.len()).ok() != Some(s.queue_len) {
             wrong.push("queue length");
         }
         if last
@@ -543,7 +545,7 @@ mod tests {
             wrong.push("state");
         }
         if let Some(e) = last.get("track-changed") {
-            if e["index"].as_u64().map(|i| i as u32) != s.index {
+            if e["index"].as_u64().and_then(|i| u32::try_from(i).ok()) != s.index {
                 wrong.push("index");
             }
             if e["track_id"].as_str() != s.track_id.as_deref() {
@@ -595,7 +597,8 @@ mod tests {
         // passes as soon as the last event of each kind agrees, and fails
         // only if they still disagree after a few seconds.
         let check = |what: &str| {
-            let mut last: std::collections::HashMap<String, serde_json::Value> = Default::default();
+            let mut last: std::collections::HashMap<String, serde_json::Value> =
+                std::collections::HashMap::default();
             let deadline = std::time::Instant::now() + Duration::from_secs(3);
             loop {
                 while let Ok(json) = rx.recv_timeout(Duration::from_millis(150)) {
@@ -633,7 +636,7 @@ mod tests {
         let s = check("shuffle on");
         assert!(s.shuffle);
         assert_eq!(s.track_id.as_deref(), Some("contract-4"));
-        shell_set_repeat("one".into()).unwrap();
+        shell_set_repeat("one").unwrap();
         assert_eq!(check("repeat one").repeat, "one");
         shell_set_shuffle(false).unwrap();
         let s = check("shuffle off");
@@ -642,7 +645,7 @@ mod tests {
         assert!(check("seek").position_ms >= 30_000);
         shell_previous().unwrap();
         check("previous");
-        shell_set_repeat("off".into()).unwrap();
+        shell_set_repeat("off").unwrap();
         check("repeat off");
     }
 }

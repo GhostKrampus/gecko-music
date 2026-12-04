@@ -57,11 +57,12 @@ mod tests {
                 "[00:01.00]<00:01.00>Hel<00:01.30>lo <00:01.60>world<00:02.20>".into(),
             ),
             _ => (404, String::new()),
-        });
+        })
+        .unwrap();
         let l = call(
             handle,
             "lyrics",
-            json!({"api_base": srv.url(), "title": "Song", "artist": "A"}),
+            &json!({"api_base": srv.url(), "title": "Song", "artist": "A"}),
         )
         .unwrap();
         assert_eq!(l["format"], "gkl/1");
@@ -69,7 +70,7 @@ mod tests {
         let none = call(
             handle,
             "lyrics",
-            json!({"api_base": srv.url(), "title": "Other", "artist": "A"}),
+            &json!({"api_base": srv.url(), "title": "Other", "artist": "A"}),
         )
         .unwrap();
         assert!(none.is_null());

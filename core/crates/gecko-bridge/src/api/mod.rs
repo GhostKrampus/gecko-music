@@ -1,4 +1,4 @@
-//! The Dart-facing API, bound by flutter_rust_bridge.
+//! The Dart-facing API, bound by `flutter_rust_bridge`.
 //!
 //! # Errors
 //! Every fallible call fails with an [`error::BridgeError`]: a kind the app

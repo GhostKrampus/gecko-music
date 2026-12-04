@@ -84,7 +84,7 @@ pub struct TrackRef {
     pub id: String,
     pub duration_ms: Option<u64>,
     /// Where the audio is (`file://`, a path, or `http(s)://`). Tracks
-    /// without one are simulated (debug), timed by [`Player::tick`].
+    /// without one have no audio: the engine is stopped while one is current.
     pub uri: Option<String>,
 }
 
@@ -97,6 +97,7 @@ impl TrackRef {
         }
     }
 
+    #[must_use]
     pub fn with_uri(mut self, uri: impl Into<String>) -> Self {
         self.uri = Some(uri.into());
         self
@@ -195,7 +196,8 @@ impl SplitMix64 {
         loop {
             let v = self.next_u64();
             if v < zone {
-                return (v % n) as usize;
+                // Below `n`, which came from a usize.
+                return usize::try_from(v % n).unwrap_or(0);
             }
         }
     }
@@ -208,13 +210,14 @@ impl SplitMix64 {
     }
 }
 
-#[allow(clippy::should_implement_trait)] // `next` is a player command, not an iterator.
 impl Player {
     #[must_use]
     pub fn new(events: EventBus) -> Self {
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0x5EED, |d| d.as_nanos() as u64);
+            .map_or(0x5EED, |d| {
+                (d.as_secs() << 30) ^ u64::from(d.subsec_nanos())
+            });
         Self::with_seed(events, seed)
     }
 
@@ -297,7 +300,7 @@ impl Player {
     fn set_state(&mut self, state: PlaybackState) {
         if self.state != state {
             self.state = state;
-            self.events.emit(CoreEvent::State { state });
+            self.events.emit(&CoreEvent::State { state });
         }
     }
 
@@ -305,7 +308,7 @@ impl Player {
         self.index = index;
         self.position_ms = 0;
         self.frame_remainder = 0;
-        self.events.emit(CoreEvent::TrackChanged {
+        self.events.emit(&CoreEvent::TrackChanged {
             index,
             track_id: self.current().map(|t| t.id.clone()),
         });
@@ -338,13 +341,13 @@ impl Player {
     }
 
     fn emit_queue(&mut self) {
-        self.events.emit(CoreEvent::QueueChanged {
+        self.events.emit(&CoreEvent::QueueChanged {
             len: self.queue.len(),
         });
     }
 
     fn emit_modes(&mut self) {
-        self.events.emit(CoreEvent::ModesChanged {
+        self.events.emit(&CoreEvent::ModesChanged {
             shuffle: self.is_shuffled(),
             repeat: self.repeat,
         });
@@ -655,7 +658,7 @@ impl Player {
         self.position_ms = clamped;
         self.frame_remainder = 0;
         self.seek_gen += 1;
-        self.events.emit(CoreEvent::Position {
+        self.events.emit(&CoreEvent::Position {
             position_ms: clamped,
         });
         Ok(())
@@ -704,7 +707,7 @@ impl Player {
         }
         // The output clock ticks every few ms; clients only need ~4 a second.
         if before / POSITION_EVENT_MS != self.position_ms / POSITION_EVENT_MS {
-            self.events.emit(CoreEvent::Position {
+            self.events.emit(&CoreEvent::Position {
                 position_ms: self.position_ms,
             });
         }
@@ -714,7 +717,7 @@ impl Player {
     ///
     /// # Errors
     /// [`PlayerError::EmptyQueue`] when nothing is queued.
-    pub fn next(&mut self) -> Result<(), PlayerError> {
+    pub fn skip_next(&mut self) -> Result<(), PlayerError> {
         let Some(i) = self.index else {
             return Err(PlayerError::EmptyQueue);
         };
@@ -743,7 +746,7 @@ impl Player {
     ///
     /// # Errors
     /// [`PlayerError::EmptyQueue`] when nothing is queued.
-    pub fn previous(&mut self) -> Result<(), PlayerError> {
+    pub fn skip_previous(&mut self) -> Result<(), PlayerError> {
         let Some(i) = self.index else {
             return Err(PlayerError::EmptyQueue);
         };
@@ -768,7 +771,7 @@ impl Player {
         if self.unshuffled.is_some() {
             self.unshuffled = Some(Vec::new());
         }
-        self.events.emit(CoreEvent::QueueChanged { len: 0 });
+        self.events.emit(&CoreEvent::QueueChanged { len: 0 });
         self.set_index(None);
         self.set_state(PlaybackState::Idle);
     }
@@ -780,7 +783,7 @@ impl Player {
         let Some(i) = self.index else { return };
         if self.repeat == RepeatMode::One {
             self.position_ms = 0;
-            self.events.emit(CoreEvent::Position { position_ms: 0 });
+            self.events.emit(&CoreEvent::Position { position_ms: 0 });
             return;
         }
         match self.next_index(i, false) {
@@ -925,8 +928,8 @@ mod tests {
         p.tick(10_000);
         assert_eq!((p.index(), p.position_ms()), (Some(0), 0));
         p.set_repeat(RepeatMode::All);
-        p.next().unwrap();
-        p.next().unwrap();
+        p.skip_next().unwrap();
+        p.skip_next().unwrap();
         assert_eq!(p.index(), Some(0));
     }
 
@@ -934,12 +937,12 @@ mod tests {
     fn previous_restarts_after_three_seconds() {
         let (mut p, _s) = player_with(3);
         p.on_ready().unwrap();
-        p.next().unwrap();
+        p.skip_next().unwrap();
         p.on_ready().unwrap();
         p.tick(4_000);
-        p.previous().unwrap();
+        p.skip_previous().unwrap();
         assert_eq!((p.index(), p.position_ms()), (Some(1), 0));
-        p.previous().unwrap();
+        p.skip_previous().unwrap();
         assert_eq!(p.index(), Some(0));
     }
 
@@ -999,6 +1002,7 @@ mod tests {
     #[test]
     fn transition_table() {
         use PlaybackState::*;
+        type Cmd = fn(&mut Player) -> Result<(), PlayerError>;
         // Build a player in each state with a 2-track queue at index 0.
         let make = |state: PlaybackState| {
             let mut p = seeded(2);
@@ -1012,15 +1016,14 @@ mod tests {
                 }
                 Ended => {
                     p.on_ready().unwrap();
-                    p.next().unwrap();
+                    p.skip_next().unwrap();
                     p.on_ready().unwrap();
-                    p.next().unwrap();
+                    p.skip_next().unwrap();
                 }
             }
             assert_eq!(p.state(), state);
             p
         };
-        type Cmd = fn(&mut Player) -> Result<(), PlayerError>;
         let cmds: [(&str, Cmd); 5] = [
             ("play", Player::play),
             ("pause", Player::pause),
@@ -1078,8 +1081,8 @@ mod tests {
     #[test]
     fn shuffle_keeps_current_first_and_all_tracks() {
         let mut p = seeded(20);
-        p.next().unwrap();
-        p.next().unwrap();
+        p.skip_next().unwrap();
+        p.skip_next().unwrap();
         assert_eq!(p.current().unwrap().id, "t2");
         p.set_shuffle(true);
         assert!(p.is_shuffled());
@@ -1095,8 +1098,8 @@ mod tests {
     fn unshuffle_restores_order_and_follows_current() {
         let mut p = seeded(10);
         p.set_shuffle(true);
-        p.next().unwrap();
-        p.next().unwrap();
+        p.skip_next().unwrap();
+        p.skip_next().unwrap();
         let playing = p.current().unwrap().id.clone();
         p.set_shuffle(false);
         assert_eq!(
@@ -1150,7 +1153,7 @@ mod tests {
     fn remove_entries() {
         let mut p = seeded(4);
         p.on_ready().unwrap();
-        p.next().unwrap(); // t1, loading
+        p.skip_next().unwrap(); // t1, loading
         p.on_ready().unwrap();
         p.remove(0).unwrap(); // before current
         assert_eq!(
@@ -1167,7 +1170,7 @@ mod tests {
             ("t2", PlaybackState::Paused)
         );
         p.enqueue(TrackRef::new("x", None));
-        p.next().unwrap();
+        p.skip_next().unwrap();
         p.remove(1).unwrap(); // current and last: ends on the new last
         assert_eq!((p.index(), p.state()), (Some(0), PlaybackState::Ended));
         p.remove(0).unwrap(); // only entry: back to idle
@@ -1178,8 +1181,8 @@ mod tests {
     #[test]
     fn move_entry_tracks_current() {
         let mut p = seeded(5);
-        p.next().unwrap();
-        p.next().unwrap(); // index 2 = t2
+        p.skip_next().unwrap();
+        p.skip_next().unwrap(); // index 2 = t2
         p.move_entry(2, 4).unwrap();
         assert_eq!(
             (p.index(), ids(&p)),
@@ -1257,8 +1260,8 @@ mod tests {
     fn user_skip_on_last_track_with_repeat_one_wraps() {
         let mut p = seeded(2);
         p.set_repeat(RepeatMode::One);
-        p.next().unwrap();
-        p.next().unwrap();
+        p.skip_next().unwrap();
+        p.skip_next().unwrap();
         assert_eq!(p.index(), Some(0));
     }
 

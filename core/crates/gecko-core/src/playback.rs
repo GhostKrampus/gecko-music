@@ -170,12 +170,12 @@ pub(crate) fn on_engine_event(
         }
         EngineEvent::Error { token, message } => {
             log::error!("audio error on token {token}: {message}");
-            bus.emit(CoreEvent::Error {
+            bus.emit(&CoreEvent::Error {
                 message: message.clone(),
             });
             if link.loaded.map(|e| e.token) == Some(token) {
                 // Skip what cannot play, like most players. With repeat on,
-                // `next` wraps, so stop once every entry has failed in a row
+                // `skip_next` wraps, so stop once every entry has failed in a row
                 // instead of retrying forever.
                 link.loaded = None;
                 link.failed_in_a_row += 1;
@@ -183,7 +183,7 @@ pub(crate) fn on_engine_event(
                     link.failed_in_a_row = 0;
                     p.finish();
                     sync(p, link, engine);
-                } else if p.next().is_ok() {
+                } else if p.skip_next().is_ok() {
                     sync(p, link, engine);
                 }
             } else if link.preloaded.map(|e| e.token) == Some(token) {

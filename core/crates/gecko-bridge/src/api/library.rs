@@ -13,8 +13,8 @@ pub const LOCAL_LIBRARY: &str = "app.gecko.local-library";
 /// Scan `roots` with the Local Library package (an unpacked, signed .gko
 /// in `package_dir`). Tracks land in the library batch by batch, with a
 /// library-changed event after each, so screens fill in while it runs.
-pub fn library_scan(package_dir: String, roots: Vec<String>) -> Result<SyncSummary, BridgeError> {
-    let pkg = crate::api::packages::load(&package_dir)?;
+pub fn library_scan(package_dir: &str, roots: Vec<String>) -> Result<SyncSummary, BridgeError> {
+    let pkg = crate::api::packages::load(package_dir)?;
     let mut start = serde_json::Map::new();
     start.insert("roots".into(), roots.into());
     Ok(Core::get()?.sync_source(&pkg, start)?.into())
@@ -65,12 +65,8 @@ pub struct LibraryPage {
 
 /// Browse a node: `root`, `recent`, `albums`, `artists`, `tracks`,
 /// `album:<id>`, `artist:<id>`, `track:<id>`.
-pub fn library_browse(
-    node_id: String,
-    offset: u64,
-    limit: u64,
-) -> Result<LibraryPage, BridgeError> {
-    let page = Core::get()?.library().browse(&node_id, offset, limit)?;
+pub fn library_browse(node_id: &str, offset: u64, limit: u64) -> Result<LibraryPage, BridgeError> {
+    let page = Core::get()?.library().browse(node_id, offset, limit)?;
     Ok(LibraryPage {
         node: page.node.into(),
         children: page.children.into_iter().map(Into::into).collect(),
@@ -79,14 +75,14 @@ pub fn library_browse(
 }
 
 /// Artists, albums and tracks matching `query`, up to `limit` of each.
-pub fn library_search(query: String, limit: u32) -> Result<Vec<LibraryNode>, BridgeError> {
-    let found = Core::get()?.library().search(&query, u64::from(limit))?;
+pub fn library_search(query: &str, limit: u32) -> Result<Vec<LibraryNode>, BridgeError> {
+    let found = Core::get()?.library().search(query, u64::from(limit))?;
     Ok(found.into_iter().map(Into::into).collect())
 }
 
 /// Play an album, artist or track node from its `start`-th track.
-pub fn library_play(node_id: String, start: u32) -> Result<(), BridgeError> {
-    Ok(Core::get()?.play_node(&node_id, start as usize)?)
+pub fn library_play(node_id: &str, start: u32) -> Result<(), BridgeError> {
+    Ok(Core::get()?.play_node(node_id, start as usize)?)
 }
 
 /// One song as the player screens show it.
@@ -189,8 +185,8 @@ fn now_playing(core: &Core, ahead: u32) -> NowPlaying {
 }
 
 /// Play a node shuffled, from a random track ("Shuffle all").
-pub fn library_shuffle(node_id: String) -> Result<(), BridgeError> {
-    Ok(Core::get()?.shuffle_node(&node_id)?)
+pub fn library_shuffle(node_id: &str) -> Result<(), BridgeError> {
+    Ok(Core::get()?.shuffle_node(node_id)?)
 }
 
 /// The whole queue in play order and the playing entry's place in it.
@@ -212,7 +208,7 @@ pub fn library_queue() -> Result<QueueInfo, BridgeError> {
             .iter()
             .map(|t| song_info(&core, &art_dir, t))
             .collect(),
-        index: index.map(|i| i as u32),
+        index: index.and_then(|i| u32::try_from(i).ok()),
     })
 }
 

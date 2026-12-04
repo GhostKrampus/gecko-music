@@ -79,9 +79,7 @@ impl Scan {
             };
             self.files_seen += 1;
             let key = path.to_string_lossy().into_owned();
-            let meta = if let Ok(m) = fs::metadata(&path) {
-                m
-            } else {
+            let Ok(meta) = fs::metadata(&path) else {
                 self.errors += 1;
                 continue;
             };
@@ -204,7 +202,7 @@ fn mtime(meta: &fs::Metadata) -> i64 {
     meta.modified()
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |d| d.as_secs() as i64)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
 }
 
 /// Save image bytes once, named by content hash. Returns the file name.
@@ -243,7 +241,9 @@ type Art = Option<(Vec<u8>, &'static str)>;
 fn read_lofty(path: &Path, t: &mut Track) -> Option<Art> {
     let tagged = lofty::probe::Probe::open(path).ok()?.read().ok()?;
     let props = tagged.properties();
-    t.duration_ms = Some(props.duration().as_millis() as u64).filter(|d| *d > 0);
+    t.duration_ms = u64::try_from(props.duration().as_millis())
+        .ok()
+        .filter(|d| *d > 0);
     t.sample_rate = props.sample_rate();
     t.bits_per_sample = props.bit_depth().map(u32::from);
     t.channels = props.channels().map(u32::from);
@@ -279,7 +279,7 @@ fn read_lofty(path: &Path, t: &mut Track) -> Option<Art> {
     t.genre = clean(tag.genre());
     t.track_no = tag.track();
     t.disc_no = tag.disk();
-    t.year = tag.year().map(|y| y as i32);
+    t.year = tag.year().and_then(|y| i32::try_from(y).ok());
     let pics = tag.pictures();
     let pic = pics
         .iter()
@@ -293,81 +293,96 @@ fn read_dsd(path: &Path, t: &mut Track) -> Option<Art> {
     let mut f = fs::File::open(path).ok()?;
     let mut magic = [0u8; 4];
     f.read_exact(&mut magic).ok()?;
-    let id3_at = match &magic {
-        b"DSD " => {
-            let mut h = [0u8; 24];
-            f.read_exact(&mut h).ok()?;
-            let meta_ptr = u64::from_le_bytes(h[16..24].try_into().ok()?);
-            let dsd_size = u64::from_le_bytes(h[0..8].try_into().ok()?);
-            f.seek(SeekFrom::Start(dsd_size)).ok()?;
-            let mut fmt = [0u8; 52];
-            f.read_exact(&mut fmt).ok()?;
-            let channels = u32::from_le_bytes(fmt[24..28].try_into().ok()?);
-            let rate = u32::from_le_bytes(fmt[28..32].try_into().ok()?);
-            let samples = u64::from_le_bytes(fmt[36..44].try_into().ok()?);
-            t.codec = Some("DSF".into());
-            t.channels = Some(channels);
-            t.dsd_rate = Some(rate);
-            t.duration_ms = Some(samples * 1000 / u64::from(rate.max(1)));
-            (meta_ptr > 0).then_some(meta_ptr)
-        }
-        b"FRM8" => {
-            let mut h = [0u8; 12];
-            f.read_exact(&mut h).ok()?;
-            let end = 12 + u64::from_be_bytes(h[0..8].try_into().ok()?);
-            let mut at = 16u64;
-            let (mut rate, mut channels, mut sound, mut id3) = (0u32, 0u32, 0u64, None);
-            while at + 12 <= end {
-                f.seek(SeekFrom::Start(at)).ok()?;
-                let mut ck = [0u8; 12];
-                if f.read_exact(&mut ck).is_err() {
-                    break;
-                }
-                let size = u64::from_be_bytes(ck[4..12].try_into().ok()?);
-                match &ck[0..4] {
-                    b"PROP" => {
-                        let mut sub = at + 16;
-                        while sub + 12 <= at + 12 + size {
-                            f.seek(SeekFrom::Start(sub)).ok()?;
-                            let mut sc = [0u8; 12];
-                            f.read_exact(&mut sc).ok()?;
-                            let ss = u64::from_be_bytes(sc[4..12].try_into().ok()?);
-                            let mut v = [0u8; 4];
-                            match &sc[0..4] {
-                                b"FS  " => {
-                                    f.read_exact(&mut v).ok()?;
-                                    rate = u32::from_be_bytes(v);
-                                }
-                                b"CHNL" => {
-                                    f.read_exact(&mut v[..2]).ok()?;
-                                    channels = u32::from(u16::from_be_bytes([v[0], v[1]]));
-                                }
-                                _ => {}
-                            }
-                            sub += 12 + ss + ss % 2;
-                        }
-                    }
-                    b"DSD " => sound = size,
-                    b"ID3 " => id3 = Some(at + 12),
-                    _ => {}
-                }
-                at += 12 + size + size % 2;
-            }
-            t.codec = Some("DFF".into());
-            t.channels = Some(channels);
-            t.dsd_rate = Some(rate);
-            if rate > 0 && channels > 0 {
-                t.duration_ms = Some(sound / u64::from(channels) * 8 * 1000 / u64::from(rate));
-            }
-            id3
-        }
+    let at = match &magic {
+        b"DSD " => read_dsf_header(&mut f, t)?,
+        b"FRM8" => read_dff_header(&mut f, t)?,
         _ => return None,
     };
-    let Some(at) = id3_at else { return Some(None) };
+    if at == 0 {
+        return Some(None);
+    }
     f.seek(SeekFrom::Start(at)).ok()?;
     let Ok(tag) = id3::Tag::read_from2(&mut f) else {
         return Some(None);
     };
+    Some(read_id3(&tag, t))
+}
+
+/// DSF header: fills the format fields; returns where the `ID3v2` tag is,
+/// 0 for none (as DSF itself stores it). `None` for an unreadable header.
+fn read_dsf_header(f: &mut fs::File, t: &mut Track) -> Option<u64> {
+    let mut h = [0u8; 24];
+    f.read_exact(&mut h).ok()?;
+    let meta_ptr = u64::from_le_bytes(h[16..24].try_into().ok()?);
+    let dsd_size = u64::from_le_bytes(h[0..8].try_into().ok()?);
+    f.seek(SeekFrom::Start(dsd_size)).ok()?;
+    let mut fmt = [0u8; 52];
+    f.read_exact(&mut fmt).ok()?;
+    let channels = u32::from_le_bytes(fmt[24..28].try_into().ok()?);
+    let rate = u32::from_le_bytes(fmt[28..32].try_into().ok()?);
+    let samples = u64::from_le_bytes(fmt[36..44].try_into().ok()?);
+    t.codec = Some("DSF".into());
+    t.channels = Some(channels);
+    t.dsd_rate = Some(rate);
+    t.duration_ms = Some(samples * 1000 / u64::from(rate.max(1)));
+    Some(meta_ptr)
+}
+
+/// DFF (IFF) header: fills the format fields; returns where the `ID3 `
+/// chunk's data is, 0 for none. `None` for an unreadable header.
+fn read_dff_header(f: &mut fs::File, t: &mut Track) -> Option<u64> {
+    let mut h = [0u8; 12];
+    f.read_exact(&mut h).ok()?;
+    let end = 12 + u64::from_be_bytes(h[0..8].try_into().ok()?);
+    let mut at = 16u64;
+    let (mut rate, mut channels, mut sound, mut id3) = (0u32, 0u32, 0u64, 0u64);
+    while at + 12 <= end {
+        f.seek(SeekFrom::Start(at)).ok()?;
+        let mut ck = [0u8; 12];
+        if f.read_exact(&mut ck).is_err() {
+            break;
+        }
+        let size = u64::from_be_bytes(ck[4..12].try_into().ok()?);
+        match &ck[0..4] {
+            b"PROP" => {
+                let mut sub = at + 16;
+                while sub + 12 <= at + 12 + size {
+                    f.seek(SeekFrom::Start(sub)).ok()?;
+                    let mut sc = [0u8; 12];
+                    f.read_exact(&mut sc).ok()?;
+                    let ss = u64::from_be_bytes(sc[4..12].try_into().ok()?);
+                    let mut v = [0u8; 4];
+                    match &sc[0..4] {
+                        b"FS  " => {
+                            f.read_exact(&mut v).ok()?;
+                            rate = u32::from_be_bytes(v);
+                        }
+                        b"CHNL" => {
+                            f.read_exact(&mut v[..2]).ok()?;
+                            channels = u32::from(u16::from_be_bytes([v[0], v[1]]));
+                        }
+                        _ => {}
+                    }
+                    sub += 12 + ss + ss % 2;
+                }
+            }
+            b"DSD " => sound = size,
+            b"ID3 " => id3 = at + 12,
+            _ => {}
+        }
+        at += 12 + size + size % 2;
+    }
+    t.codec = Some("DFF".into());
+    t.channels = Some(channels);
+    t.dsd_rate = Some(rate);
+    if rate > 0 && channels > 0 {
+        t.duration_ms = Some(sound / u64::from(channels) * 8 * 1000 / u64::from(rate));
+    }
+    Some(id3)
+}
+
+/// Tags and cover from an `ID3v2` tag.
+fn read_id3(tag: &id3::Tag, t: &mut Track) -> Art {
     use id3::TagLike;
     t.title = tag.title().unwrap_or_default().trim().to_string();
     t.artist = tag
@@ -390,14 +405,14 @@ fn read_dsd(path: &Path, t: &mut Track) -> Option<Art> {
         .pictures()
         .find(|p| p.picture_type == id3::frame::PictureType::CoverFront)
         .or_else(|| tag.pictures().next());
-    Some(pic.map(|p| {
+    pic.map(|p| {
         let ext = if p.mime_type.contains("png") {
             "png"
         } else {
             "jpg"
         };
         (p.data.clone(), ext)
-    }))
+    })
 }
 
 // ---- Calls -----------------------------------------------------------

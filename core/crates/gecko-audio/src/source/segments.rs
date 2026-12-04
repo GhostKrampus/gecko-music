@@ -71,6 +71,7 @@ impl std::fmt::Debug for Plan {
         f.debug_struct("Plan")
             .field("parts", &self.parts)
             .field("live", &self.refresh.is_some())
+            .field("refresh_every", &self.refresh_every)
             .finish()
     }
 }
