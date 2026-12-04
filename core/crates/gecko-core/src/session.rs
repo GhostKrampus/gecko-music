@@ -86,3 +86,44 @@ pub(crate) fn spawn_saver(core: &Arc<Core>) {
         log::error!("could not start the session saver: {e}");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::events::EventBus;
+    use crate::player::{Player, TrackRef};
+
+    fn queue() -> SavedQueue {
+        let mut p = Player::new(EventBus::default());
+        let tracks = vec![
+            TrackRef::new("a", Some(1_000)).with_uri("/a.flac"),
+            TrackRef::new("b", Some(2_000)),
+        ];
+        p.set_queue(tracks, 1).unwrap();
+        p.saved().unwrap()
+    }
+
+    #[test]
+    fn saves_loads_and_clears() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(load(dir.path()).is_none());
+        let saved = queue();
+        save(dir.path(), Some(&saved)).unwrap();
+        let back = load(dir.path()).unwrap();
+        assert_eq!(back.index, 1);
+        assert_eq!(back.tracks.len(), 2);
+        assert_eq!(back.tracks[0].uri.as_deref(), Some("/a.flac"));
+        assert!(!dir.path().join("session.json.tmp").exists());
+        save(dir.path(), None).unwrap();
+        assert!(load(dir.path()).is_none());
+        // Clearing twice is fine.
+        save(dir.path(), None).unwrap();
+    }
+
+    #[test]
+    fn unreadable_session_is_ignored() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(path(dir.path()), "{not json").unwrap();
+        assert!(load(dir.path()).is_none());
+    }
+}

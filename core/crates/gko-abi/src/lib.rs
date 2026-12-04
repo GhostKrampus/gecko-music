@@ -154,3 +154,39 @@ pub struct GkoPackageTable {
 /// Signature of the entry point.
 pub type GkoEntryFn =
     unsafe extern "C" fn(host: *const GkoHostTable, abi_version: u32) -> *const GkoPackageTable;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strings_cross_and_come_back() {
+        let s = String::from("héllo");
+        let g = GkoStr::new(&s);
+        assert_eq!(g.len, s.len());
+        // SAFETY: `g` points into `s`, alive for this test.
+        assert_eq!(unsafe { g.as_str() }, Ok("héllo"));
+        // SAFETY: an empty string is never dereferenced.
+        assert_eq!(unsafe { GkoStr::new("").as_str() }, Ok(""));
+        let bad = [0xff, 0xfe];
+        let g = GkoStr {
+            ptr: bad.as_ptr(),
+            len: bad.len(),
+        };
+        // SAFETY: `g` points into `bad`, alive for this test.
+        assert!(unsafe { g.as_str() }.is_err());
+    }
+
+    #[test]
+    fn buffers_are_read_then_freed() {
+        let buf = GkoBuf::from_vec(b"{\"ok\":true}".to_vec());
+        // SAFETY: just made by `from_vec`, not freed yet.
+        assert_eq!(unsafe { buf.as_bytes() }, b"{\"ok\":true}");
+        // SAFETY: made by `from_vec` in this library, freed once.
+        assert_eq!(unsafe { buf.into_vec() }, b"{\"ok\":true}".to_vec());
+        // SAFETY: the empty buffer is never dereferenced.
+        assert!(unsafe { GkoBuf::EMPTY.as_bytes() }.is_empty());
+        // SAFETY: as above.
+        assert!(unsafe { GkoBuf::EMPTY.into_vec() }.is_empty());
+    }
+}

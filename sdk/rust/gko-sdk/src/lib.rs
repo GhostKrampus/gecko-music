@@ -159,6 +159,7 @@ pub fn debug(msg: &str) {
 }
 
 /// The host's clock, in ms since the Unix epoch (the system clock in tests).
+#[must_use]
 pub fn now_ms() -> u64 {
     if let Some(h) = host() {
         return (h.now_ms)(h.ctx);
@@ -355,4 +356,75 @@ pub fn str_field<'a>(v: &'a Value, key: &str) -> Result<&'a str, CallError> {
     v.get(key)
         .and_then(Value::as_str)
         .ok_or_else(|| CallError::bad_input(format!("\"{key}\" is required")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn handle(method: &str, input: &Value) -> CallResult {
+        match method {
+            "echo" => Ok(input.clone()),
+            "boom" => panic!("package bug"),
+            _ => Err(CallError::unknown(method)),
+        }
+    }
+
+    fn run(method: &str, input: &str) -> (i32, String) {
+        let mut out = GkoBuf::EMPTY;
+        // SAFETY: both strings live for the call and `out` is writable.
+        let code = unsafe {
+            dispatch(
+                handle,
+                GkoStr::new(method),
+                GkoStr::new(input),
+                &raw mut out,
+            )
+        };
+        // SAFETY: `dispatch` filled `out` with `GkoBuf::from_vec`.
+        let body = String::from_utf8(unsafe { out.into_vec() }).unwrap();
+        (code, body)
+    }
+
+    #[test]
+    fn dispatch_answers_every_outcome() {
+        assert_eq!(run("echo", r#"{"a":1}"#), (status::OK, r#"{"a":1}"#.into()));
+        assert_eq!(run("echo", ""), (status::OK, "{}".into()));
+        assert_eq!(run("nope", "{}").0, status::UNKNOWN_METHOD);
+        assert_eq!(run("echo", "{").0, status::BAD_INPUT);
+        assert_eq!(
+            run("boom", "{}"),
+            (status::FAILED, "package panicked".into())
+        );
+    }
+
+    #[test]
+    fn dispatch_without_an_answer_slot() {
+        // SAFETY: a null answer slot is allowed.
+        let code = unsafe {
+            dispatch(
+                handle,
+                GkoStr::new("echo"),
+                GkoStr::new("{}"),
+                std::ptr::null_mut(),
+            )
+        };
+        assert_eq!(code, status::OK);
+    }
+
+    #[test]
+    fn fields_and_encoding() {
+        let v = json!({"a": "x", "empty": "", "n": 1});
+        assert_eq!(opt_str(&v, "a"), Some("x"));
+        assert_eq!(opt_str(&v, "empty"), None);
+        assert_eq!(str_field(&v, "a").unwrap(), "x");
+        assert_eq!(str_field(&v, "n").unwrap_err().code, status::BAD_INPUT);
+        assert_eq!(url_encode("a b/ü~"), "a%20b%2F%C3%BC~");
+        assert_eq!(http_base64(b"hi"), "aGk=");
+        assert!(
+            now_ms() > 1_600_000_000_000,
+            "falls back to the system clock"
+        );
+    }
 }

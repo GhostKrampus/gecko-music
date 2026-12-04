@@ -225,3 +225,75 @@ pub(crate) fn spawn_event_loop(
         })?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::player::TrackRef;
+
+    fn engine() -> AudioEngine {
+        AudioEngine::new(Box::new(gecko_audio::NullOutput::with_speed(8.0))).unwrap()
+    }
+
+    fn player(tracks: Vec<TrackRef>) -> Player {
+        let mut p = Player::new(EventBus::default());
+        p.set_queue(tracks, 0).unwrap();
+        p
+    }
+
+    #[test]
+    fn a_track_without_audio_plays_without_the_engine() {
+        let engine = engine();
+        let mut p = player(vec![TrackRef::new("silent", Some(1_000))]);
+        let mut link = Link::default();
+        sync(&mut p, &mut link, &engine);
+        assert!(link.loaded.is_none());
+        assert_eq!(p.state(), PlaybackState::Playing);
+    }
+
+    #[test]
+    fn a_track_with_audio_is_loaded_once() {
+        let engine = engine();
+        let mut p = player(vec![TrackRef::new("a", None).with_uri("/missing.flac")]);
+        let mut link = Link::default();
+        sync(&mut p, &mut link, &engine);
+        let first = link.loaded.unwrap();
+        sync(&mut p, &mut link, &engine);
+        assert_eq!(
+            link.loaded,
+            Some(first),
+            "nothing changed, nothing reloaded"
+        );
+    }
+
+    #[test]
+    fn errors_skip_and_stop_once_everything_failed() {
+        let engine = engine();
+        let bus = EventBus::default();
+        let errors = bus.subscribe();
+        let mut p = player(vec![
+            TrackRef::new("a", None).with_uri("/a.flac"),
+            TrackRef::new("b", None).with_uri("/b.flac"),
+        ]);
+        let mut link = Link::default();
+        sync(&mut p, &mut link, &engine);
+        for expected_index in [1, 0] {
+            let token = link.loaded.unwrap().token;
+            let error = EngineEvent::Error {
+                token,
+                message: "can't open".into(),
+            };
+            on_engine_event(&mut p, &mut link, &engine, error, &bus);
+            if expected_index == 1 {
+                assert_eq!(p.index(), Some(1), "the bad track is skipped");
+            }
+        }
+        // Both failed in a row: stop instead of retrying forever.
+        assert_eq!(p.state(), PlaybackState::Ended);
+        assert_eq!(link.failed_in_a_row, 0);
+        assert!(matches!(
+            errors.recv_timeout(Duration::from_secs(1)),
+            Some(CoreEvent::Error { .. })
+        ));
+    }
+}

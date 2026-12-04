@@ -509,20 +509,13 @@ pub fn shell_package_secrets(id: &str, secrets_json: &str) -> Result<(), GeckoEr
 mod tests {
     use super::*;
 
-    /// Tests share the process-wide core; opening it from two threads at
-    /// once races on the database file.
-    fn start_test_core() -> ShellStatus {
-        static START: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        let _g = START.lock().unwrap();
-        let dir = std::env::temp_dir().join(format!("gecko-bridge-test-{}", std::process::id()));
-        shell_start_core(dir.to_string_lossy().into(), "kotlin-headless".into()).unwrap()
-    }
+    use crate::testing::start_core as start_test_core;
 
     #[test]
     fn kotlin_and_dart_share_one_core() {
         let k = start_test_core();
         assert_eq!(k.started_by, "kotlin-headless");
-        let dir = std::env::temp_dir().join(format!("gecko-bridge-test-{}", std::process::id()));
+        let dir = crate::testing::data_dir();
         let d = crate::api::core::start_core(dir.to_string_lossy().into(), "").unwrap();
         assert_eq!(d.started_by, "kotlin-headless");
         assert_eq!(shell_ping(), crate::api::core::ping());

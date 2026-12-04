@@ -243,3 +243,27 @@ pub fn set_repeat(mode: &str) -> Result<(), BridgeError> {
 pub fn play_index(index: u32) -> Result<(), BridgeError> {
     Ok(Core::get()?.command(|p| p.play_index(index as usize))?)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::error::ErrorKind;
+
+    #[test]
+    fn status_and_settings_through_the_dart_api() {
+        crate::testing::start_core();
+        let status = core_status().unwrap();
+        assert_eq!(status.started_by, "kotlin-headless");
+        assert!(!ping().is_empty());
+        assert!(output_info().is_ok());
+        let levels = audio_levels().unwrap();
+        assert!(levels.peak_left >= 0.0);
+        set_dsd_mode("pcm").unwrap();
+        set_dsd_mode("auto").unwrap();
+        assert_eq!(set_dsd_mode("loud").unwrap_err().kind, ErrorKind::BadInput);
+        assert_eq!(
+            set_repeat("sideways").unwrap_err().kind,
+            ErrorKind::BadInput
+        );
+    }
+}

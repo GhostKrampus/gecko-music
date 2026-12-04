@@ -110,3 +110,20 @@ pub unsafe extern "C" fn gko_entry(
     });
     &raw const table.0
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn methods() {
+        let (code, body) = answer("add", r#"{"a": 2, "b": 40}"#);
+        assert_eq!((code, body.as_str()), (status::OK, r#"{"sum":42}"#));
+        assert_eq!(answer("add", r#"{"a": 2}"#).0, status::BAD_INPUT);
+        let (code, body) = answer("hello", "");
+        assert_eq!(code, status::OK);
+        assert!(body.contains("Hello, world"));
+        assert_eq!(answer("nope", "{}").0, status::UNKNOWN_METHOD);
+        assert_eq!(answer("add", "[").0, status::BAD_INPUT);
+    }
+}

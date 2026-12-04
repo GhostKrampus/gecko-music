@@ -62,3 +62,25 @@ pub fn store_installed() -> Result<Vec<StorePackage>, BridgeError> {
 pub fn store_remove(id: &str) -> Result<(), BridgeError> {
     Ok(archive::remove(&store_path()?, id)?)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn installing_needs_a_real_signed_file() {
+        crate::testing::start_core();
+        let before = store_installed().unwrap().len();
+        let missing = crate::testing::data_dir().join("missing.gko");
+        assert!(store_install(&missing.to_string_lossy()).is_err());
+        let junk = crate::testing::data_dir().join("junk.gko");
+        std::fs::write(&junk, b"not a zip").unwrap();
+        assert!(store_install(&junk.to_string_lossy()).is_err());
+        assert_eq!(
+            store_installed().unwrap().len(),
+            before,
+            "nothing was unpacked"
+        );
+        assert!(store_remove("../escape").is_err());
+    }
+}
