@@ -10,17 +10,13 @@
 //!   audible, frame-accurately, for the player's clock.
 //! * [`testalbum`]: a generated gapless test album.
 
-pub mod dash;
 pub mod decode;
 pub mod dsd;
 pub mod engine;
-pub mod hls;
 pub mod output;
 pub mod render;
-pub mod segments;
 pub mod source;
 pub mod testalbum;
-pub mod ts;
 
 pub use decode::{DecodeError, Decoder, DsdOutput, SampleKind, StreamSpec};
 pub use engine::{dsd_name, AudioEngine, DsdMode, EngineEvent, OutputStatus, UnknownDsdMode};
@@ -28,4 +24,4 @@ pub use output::{
     platform_output, NullOutput, Output, OutputInfo, RouteDecision, RoutePolicy, SampleFormat,
 };
 pub use render::{LevelSnapshot, Levels};
-pub use source::{set_resolver, Stream, StreamKind};
+pub use source::{Resolver, Stream, StreamKind};

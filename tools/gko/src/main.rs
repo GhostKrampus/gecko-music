@@ -1,4 +1,5 @@
-//! `gko` CLI, phase 0 subset.
+//! `gko` CLI: keys, signing, packing, the store index, native calls and
+//! new-package starters.
 //!
 //! ```text
 //! gko keygen <secret-key-file>            write a new ed25519 key (hex), print the public key
@@ -13,8 +14,6 @@
 //! gko new source|service|lyrics|scrobbler <dir> <id> [name]
 //!                                      start a native package (Rust, gko-sdk)
 //! ```
-//!
-//! `new`, `build`, `test`, `doctor`, `pack` and `run` arrive in phase 3.
 
 use std::path::Path;
 use std::sync::Arc;

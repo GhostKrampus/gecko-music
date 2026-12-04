@@ -5,7 +5,9 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
 
-use gecko_audio::{set_resolver, Decoder, Stream, StreamKind};
+use std::sync::Arc;
+
+use gecko_audio::{Decoder, Resolver, Stream, StreamKind};
 
 /// Serves `tests/fixtures/streams` over HTTP. Paths under `/private/`
 /// need the header `X-Token: sesame`.
@@ -163,7 +165,7 @@ fn dash_flac_timeline() {
 fn package_streams_with_headers() {
     let base = serve();
     let b = base.clone();
-    set_resolver(move |uri| {
+    let resolver: Arc<Resolver> = Arc::new(move |uri: &str| {
         let id = uri
             .strip_prefix("gko://com.example.service/")
             .ok_or_else(|| std::io::Error::other("unknown"))?;
@@ -173,9 +175,14 @@ fn package_streams_with_headers() {
             headers: vec![("X-Token".into(), "sesame".into())],
         })
     });
-    let mut d = Decoder::open("gko://com.example.service/hls_fmp4").unwrap();
+    let mut d =
+        Decoder::open_with("gko://com.example.service/hls_fmp4", Some(resolver.clone())).unwrap();
     assert!(secs(frames(&mut d)) > 3.9);
+    // Seeking reopens through the same resolver.
+    assert_eq!(d.seek(2500).unwrap(), 2500);
+    // A decoder without a resolver can't open package URIs.
+    assert!(Decoder::open("gko://com.example.service/hls_fmp4").is_err());
     // Without the header the server refuses.
     assert!(Decoder::open(&format!("{base}/private/hls_fmp4/index.m3u8")).is_err());
-    assert!(Decoder::open("gko://com.other/x").is_err());
+    assert!(Decoder::open_with("gko://com.other/x", Some(resolver)).is_err());
 }

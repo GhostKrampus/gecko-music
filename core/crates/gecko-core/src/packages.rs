@@ -362,14 +362,19 @@ impl Core {
     }
 }
 
-/// The player's hook for `gko://<package>/<id>`: ask the package, through
-/// the running core.
-pub(crate) fn install_resolver() {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| gecko_audio::set_resolver(resolve));
+/// The engine's hook for `gko://<package>/<id>`: ask the package through
+/// `host`. Holds the host weakly, so the engine never keeps it alive.
+pub(crate) fn resolver(host: &Arc<PackageHost>) -> Arc<gecko_audio::Resolver> {
+    let host = Arc::downgrade(host);
+    Arc::new(move |uri: &str| {
+        let host = host
+            .upgrade()
+            .ok_or_else(|| std::io::Error::other("the core has shut down"))?;
+        resolve(&host, uri)
+    })
 }
 
-fn resolve(uri: &str) -> std::io::Result<gecko_audio::Stream> {
+fn resolve(host: &PackageHost, uri: &str) -> std::io::Result<gecko_audio::Stream> {
     let rest = uri.strip_prefix("gko://").ok_or_else(|| {
         std::io::Error::new(
             std::io::ErrorKind::Unsupported,
@@ -378,9 +383,7 @@ fn resolve(uri: &str) -> std::io::Result<gecko_audio::Stream> {
     })?;
     let (package, id) = rest.split_once('/').unwrap_or((rest, ""));
     let id = gko_sdk::stream::url_decode(id);
-    let core = Core::get().map_err(std::io::Error::other)?;
-    let out = core
-        .packages
+    let out = host
         .call_registered(
             package,
             "resolve",
@@ -435,6 +438,19 @@ pub(crate) fn stream_from(v: &Value) -> std::io::Result<gecko_audio::Stream> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn each_host_resolves_its_own_package_uris() {
+        let dir = tempfile::tempdir().unwrap();
+        let host = Arc::new(PackageHost::open(dir.path()));
+        let resolve = resolver(&host);
+        let err = resolve("gko://com.test.none/42").unwrap_err().to_string();
+        assert!(err.contains("com.test.none is not installed"), "{err}");
+        assert!(resolve("https://x/a.flac").is_err(), "only gko:// URIs");
+        drop(host);
+        let err = resolve("gko://com.test.none/42").unwrap_err().to_string();
+        assert!(err.contains("shut down"), "{err}");
+    }
 
     #[test]
     fn stream_answers() {

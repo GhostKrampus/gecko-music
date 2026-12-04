@@ -667,7 +667,7 @@ mod tests {
     const DSD64: u32 = 2_822_400;
 
     fn open(path: &std::path::Path) -> DsdDecoder {
-        let src = crate::source::open_at(path.to_str().unwrap(), 0)
+        let src = crate::source::open_at(path.to_str().unwrap(), 0, None)
             .unwrap()
             .source;
         DsdDecoder::open(src).unwrap()

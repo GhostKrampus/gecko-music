@@ -12,8 +12,8 @@
 use std::io;
 use std::time::Duration;
 
-use crate::segments::{Key, Part, Plan};
-use crate::source::{agent, fetch, join_url};
+use super::segments::{Key, Part, Plan};
+use super::{agent, fetch, join_url};
 
 /// `KEY=value,KEY="quoted, value"` attribute lists.
 pub(crate) fn attrs(s: &str) -> Vec<(String, String)> {
@@ -235,7 +235,7 @@ pub fn plan(url: &str, headers: &[(String, String)]) -> io::Result<Plan> {
     }
     let media = parse_media(&text, &url)?;
     let refresh_every = Duration::from_millis((media.target_ms / 2).clamp(1000, 10_000));
-    let refresh: Option<crate::segments::Refresh> = if media.ended {
+    let refresh: Option<super::segments::Refresh> = if media.ended {
         None
     } else {
         let headers = headers.to_vec();

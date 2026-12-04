@@ -20,5 +20,7 @@ javac --release 11 -d "$OUT/classes" \
 mkdir -p "$OUT/dex"
 "$D8" --release --min-api 26 --output "$OUT/dex" \
   $(find "$OUT/classes/app/gecko/pkg" -name '*.class')
+mkdir -p app/assets/spike/hello-dex
+cp packages/hello-dex/package/gko.json app/assets/spike/hello-dex/
 cp "$OUT/dex/classes.dex" app/assets/spike/hello-dex/classes.dex
 echo "hello-dex staged"

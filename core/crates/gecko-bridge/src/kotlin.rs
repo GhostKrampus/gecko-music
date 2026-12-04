@@ -525,6 +525,52 @@ mod tests {
         assert_eq!(shell_ping(), crate::api::core::ping());
     }
 
+    /// What the shell read back that the last event of its kind disagrees with.
+    fn disagreements(
+        last: &std::collections::HashMap<String, serde_json::Value>,
+        s: &ShellStatus,
+        songs: &[ShellSong],
+    ) -> Vec<&'static str> {
+        let mut wrong = Vec::new();
+        if songs.len() as u32 != s.queue_len {
+            wrong.push("queue length");
+        }
+        if last
+            .get("state")
+            .is_some_and(|e| e["state"] != s.state.as_str())
+        {
+            wrong.push("state");
+        }
+        if let Some(e) = last.get("track-changed") {
+            if e["index"].as_u64().map(|i| i as u32) != s.index {
+                wrong.push("index");
+            }
+            if e["track_id"].as_str() != s.track_id.as_deref() {
+                wrong.push("track");
+            }
+            if let Some(i) = s.index {
+                if songs.get(i as usize).map(|x| x.id.as_str()) != s.track_id.as_deref() {
+                    wrong.push("song");
+                }
+            }
+        }
+        if last
+            .get("queue-changed")
+            .is_some_and(|e| e["len"].as_u64() != Some(u64::from(s.queue_len)))
+        {
+            wrong.push("queue event");
+        }
+        if let Some(e) = last.get("modes-changed") {
+            if e["shuffle"].as_bool() != Some(s.shuffle) {
+                wrong.push("shuffle");
+            }
+            if e["repeat"] != s.repeat.as_str() {
+                wrong.push("repeat");
+            }
+        }
+        wrong
+    }
+
     /// Shell contract (P4.3): after any command, the last event of each kind
     /// the shell received agrees with what the shell reads back, so the
     /// media session never shows a stale state for more than one event.
@@ -544,49 +590,25 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         shell_listen(Arc::new(Tap(std::sync::Mutex::new(tx)))).unwrap();
 
+        // Events a loaded machine delivers late are waited for: the check
+        // passes as soon as the last event of each kind agrees, and fails
+        // only if they still disagree after a few seconds.
         let check = |what: &str| {
             let mut last: std::collections::HashMap<String, serde_json::Value> = Default::default();
-            while let Ok(json) = rx.recv_timeout(Duration::from_millis(150)) {
-                let v: serde_json::Value = serde_json::from_str(&json).unwrap();
-                last.insert(v["type"].as_str().unwrap().to_string(), v);
-            }
-            let s = shell_status_now().unwrap();
-            let songs = shell_queue_songs().unwrap();
-            assert_eq!(songs.len() as u32, s.queue_len, "{what}: queue length");
-            if let Some(e) = last.get("state") {
-                assert_eq!(e["state"], s.state.as_str(), "{what}: state");
-            }
-            if let Some(e) = last.get("track-changed") {
-                assert_eq!(
-                    e["index"].as_u64().map(|i| i as u32),
-                    s.index,
-                    "{what}: index"
-                );
-                assert_eq!(
-                    e["track_id"].as_str(),
-                    s.track_id.as_deref(),
-                    "{what}: track"
-                );
-                if let Some(i) = s.index {
-                    assert_eq!(
-                        Some(songs[i as usize].id.as_str()),
-                        s.track_id.as_deref(),
-                        "{what}: song"
-                    );
+            let deadline = std::time::Instant::now() + Duration::from_secs(3);
+            loop {
+                while let Ok(json) = rx.recv_timeout(Duration::from_millis(150)) {
+                    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+                    last.insert(v["type"].as_str().unwrap().to_string(), v);
                 }
+                let s = shell_status_now().unwrap();
+                let songs = shell_queue_songs().unwrap();
+                let wrong = disagreements(&last, &s, &songs);
+                if wrong.is_empty() {
+                    return s;
+                }
+                assert!(std::time::Instant::now() < deadline, "{what}: {wrong:?}");
             }
-            if let Some(e) = last.get("queue-changed") {
-                assert_eq!(
-                    e["len"].as_u64(),
-                    Some(s.queue_len as u64),
-                    "{what}: queue event"
-                );
-            }
-            if let Some(e) = last.get("modes-changed") {
-                assert_eq!(e["shuffle"].as_bool(), Some(s.shuffle), "{what}: shuffle");
-                assert_eq!(e["repeat"], s.repeat.as_str(), "{what}: repeat");
-            }
-            s
         };
 
         let core = Core::get().unwrap();

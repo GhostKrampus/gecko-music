@@ -63,7 +63,7 @@ pub struct Core {
     link: Arc<Mutex<Link>>,
     engine: Arc<AudioEngine>,
     events: EventBus,
-    packages: packages::PackageHost,
+    packages: Arc<packages::PackageHost>,
 }
 
 static CORE: OnceLock<Arc<Core>> = OnceLock::new();
@@ -114,8 +114,6 @@ impl Core {
         // CORE is still empty and only set under OPENING, so this core is
         // the one stored.
         let stored = CORE.get_or_init(|| Arc::new(core));
-        // Package tracks (`gko://`) play from here on, headless starts too.
-        packages::install_resolver();
         stored.restore_session();
         session::spawn_saver(stored);
         stored.events.emit(CoreEvent::Started {
@@ -161,7 +159,10 @@ impl Core {
             Arc::downgrade(&engine),
             events.clone(),
         )?;
-        let packages = packages::PackageHost::open(&config.data_dir);
+        let packages = Arc::new(packages::PackageHost::open(&config.data_dir));
+        // Package tracks (`gko://`) resolve through this core's own host,
+        // headless starts too.
+        engine.set_resolver(Some(packages::resolver(&packages)));
         Ok(Core {
             packages,
             player,
@@ -524,17 +525,113 @@ mod tests {
             panic!("timed out: {:?}", core.status().unwrap());
         };
         wait_for(&|s| s.state == PlaybackState::Playing && s.position_ms > 100);
+        let asked = std::time::Instant::now();
         core.command(|p| p.seek(3_000)).unwrap();
         let s = wait_for(&|s| s.position_ms >= 3_100);
-        assert!(s.position_ms < 3_600, "{s:?}");
+        // However slow the machine, playback can't be further on than the
+        // time since the seek allows.
+        let elapsed = asked.elapsed().as_millis() as u64;
+        assert!(
+            s.position_ms <= 3_000 + elapsed + 50,
+            "{s:?} after {elapsed} ms"
+        );
+
         core.command(super::player::Player::pause).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(100));
-        let a = core.status().unwrap().position_ms;
+        wait_for(&|s| s.state == PlaybackState::Paused);
+        // Let progress already on its way arrive, then the clock must hold.
+        let mut a = core.status().unwrap().position_ms;
+        let settle = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            let b = core.status().unwrap().position_ms;
+            if b == a || std::time::Instant::now() > settle {
+                break;
+            }
+            a = b;
+        }
         std::thread::sleep(std::time::Duration::from_millis(300));
         assert_eq!(
             core.status().unwrap().position_ms,
             a,
             "paused clock must not move"
         );
+    }
+
+    fn fast_core(dir: &std::path::Path, speed: f64) -> Core {
+        Core::open_with_output(
+            CoreConfig {
+                data_dir: dir.into(),
+                started_by: "test".into(),
+            },
+            Box::new(gecko_audio::NullOutput::with_speed(speed)),
+        )
+        .unwrap()
+    }
+
+    /// Track ids in the order they became current, until playback ends.
+    fn play_order(sub: &Subscription, core: &Core, errors: &mut Vec<String>) -> Vec<String> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let mut ids = Vec::new();
+        while std::time::Instant::now() < deadline {
+            match sub.recv_timeout(std::time::Duration::from_millis(100)) {
+                Some(CoreEvent::TrackChanged {
+                    track_id: Some(id), ..
+                }) => ids.push(id),
+                Some(CoreEvent::Error { message }) => errors.push(message),
+                Some(CoreEvent::State {
+                    state: PlaybackState::Ended,
+                }) => return ids,
+                _ => {}
+            }
+        }
+        panic!("never ended: {ids:?}, {:?}", core.status());
+    }
+
+    #[test]
+    fn a_track_that_cannot_open_is_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = gecko_audio::testalbum::write_test_album(&dir.path().join("album"), 1).unwrap();
+        let core = fast_core(dir.path(), 10.0);
+        let sub = core.subscribe();
+        let missing = dir.path().join("missing.flac");
+        let tracks = vec![
+            TrackRef::new("good-1", None).with_uri(files[0].to_string_lossy()),
+            TrackRef::new("missing", None).with_uri(missing.to_string_lossy()),
+            TrackRef::new("good-2", None).with_uri(files[1].to_string_lossy()),
+        ];
+        core.command(|p| p.set_queue(tracks, 0)).unwrap();
+        let mut errors = Vec::new();
+        let order = play_order(&sub, &core, &mut errors);
+        assert_eq!(order.first().map(String::as_str), Some("good-1"));
+        assert_eq!(order.last().map(String::as_str), Some("good-2"));
+        assert!(!errors.is_empty(), "the missing file is reported");
+    }
+
+    #[test]
+    fn changing_what_plays_next_after_preload_is_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = gecko_audio::testalbum::write_test_album(&dir.path().join("album"), 2).unwrap();
+        let core = fast_core(dir.path(), 4.0);
+        let sub = core.subscribe();
+        let track =
+            |id: &str, i: usize| TrackRef::new(id, None).with_uri(files[i].to_string_lossy());
+        core.command(|p| p.set_queue(vec![track("first", 0), track("planned", 1)], 0))
+            .unwrap();
+        // Decoding runs far ahead of playback, so by the time the first
+        // track has played a little the planned one is already preloaded.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while core.status().unwrap().position_ms < 200 {
+            assert!(std::time::Instant::now() < deadline, "never started");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        core.command(|p| {
+            p.play_next(track("inserted", 2));
+            Ok(())
+        })
+        .unwrap();
+        let mut errors = Vec::new();
+        let order = play_order(&sub, &core, &mut errors);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(order, ["first", "inserted", "planned"]);
     }
 }

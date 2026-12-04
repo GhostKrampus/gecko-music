@@ -140,11 +140,17 @@ enum Cmd {
     Shutdown,
 }
 
-type SharedPolicy = Arc<Mutex<Option<Arc<dyn RoutePolicy>>>>;
+/// What the host can change while the engine runs, shared with its thread.
+/// Each applies from the next track that opens.
+#[derive(Clone, Default)]
+struct Knobs {
+    policy: Arc<Mutex<Option<Arc<dyn RoutePolicy>>>>,
+    resolver: Arc<Mutex<Option<Arc<crate::Resolver>>>>,
+    dsd_mode: Arc<Mutex<DsdMode>>,
+}
 
 pub struct AudioEngine {
-    policy: SharedPolicy,
-    dsd_mode: Arc<Mutex<DsdMode>>,
+    knobs: Knobs,
     tx: Sender<Cmd>,
     events: Receiver<EngineEvent>,
     status: Arc<Mutex<OutputStatus>>,
@@ -158,20 +164,17 @@ impl AudioEngine {
         let (tx, rx) = unbounded();
         let (etx, events) = unbounded();
         let status = Arc::new(Mutex::new(OutputStatus::default()));
-        let policy: SharedPolicy = Arc::new(Mutex::new(None));
-        let dsd_mode = Arc::new(Mutex::new(DsdMode::default()));
+        let knobs = Knobs::default();
         let st = status.clone();
-        let pol = policy.clone();
-        let dm = dsd_mode.clone();
+        let kn = knobs.clone();
         let levels = Arc::new(Levels::default());
         let lv = levels.clone();
         let thread = std::thread::Builder::new()
             .name("gecko-audio-engine".into())
-            .spawn(move || EngineThread::new(output, rx, etx, st, pol, dm, lv).run())
+            .spawn(move || EngineThread::new(output, rx, etx, st, kn, lv).run())
             .expect("spawn audio engine thread");
         AudioEngine {
-            policy,
-            dsd_mode,
+            knobs,
             tx,
             events,
             status,
@@ -231,17 +234,23 @@ impl AudioEngine {
     /// Let the platform shell pick the route and format before each stream
     /// opens (bit-perfect USB on Android). Applies from the next open.
     pub fn set_route_policy(&self, policy: Option<Arc<dyn RoutePolicy>>) {
-        *self.policy.lock() = policy;
+        *self.knobs.policy.lock() = policy;
+    }
+
+    /// How this engine opens package (`gko://`) URIs. Applies from the
+    /// next track that opens.
+    pub fn set_resolver(&self, resolver: Option<Arc<crate::Resolver>>) {
+        *self.knobs.resolver.lock() = resolver;
     }
 
     /// How DSD files play. Applies from the next track that opens.
     pub fn set_dsd_mode(&self, mode: DsdMode) {
-        *self.dsd_mode.lock() = mode;
+        *self.knobs.dsd_mode.lock() = mode;
     }
 
     #[must_use]
     pub fn dsd_mode(&self) -> DsdMode {
-        *self.dsd_mode.lock()
+        *self.knobs.dsd_mode.lock()
     }
 }
 
@@ -264,8 +273,7 @@ struct EngineThread {
     rx: Receiver<Cmd>,
     events: Sender<EngineEvent>,
     status: Arc<Mutex<OutputStatus>>,
-    policy: SharedPolicy,
-    dsd_mode: Arc<Mutex<DsdMode>>,
+    knobs: Knobs,
     levels: Arc<Levels>,
     shared: Arc<Shared>,
     writer: Option<RingWriter>,
@@ -296,8 +304,7 @@ impl EngineThread {
         rx: Receiver<Cmd>,
         events: Sender<EngineEvent>,
         status: Arc<Mutex<OutputStatus>>,
-        policy: SharedPolicy,
-        dsd_mode: Arc<Mutex<DsdMode>>,
+        knobs: Knobs,
         levels: Arc<Levels>,
     ) -> Self {
         EngineThread {
@@ -305,8 +312,7 @@ impl EngineThread {
             rx,
             events,
             status,
-            policy,
-            dsd_mode,
+            knobs,
             levels,
             shared: Arc::new(Shared::default()),
             writer: None,
@@ -414,7 +420,8 @@ impl EngineThread {
         self.next = None;
         self.pending.clear();
         self.pending_pos = 0;
-        let mut decoder = match Decoder::open(uri) {
+        let resolver = self.knobs.resolver.lock().clone();
+        let mut decoder = match Decoder::open_with(uri, resolver) {
             Ok(d) => d,
             Err(e) => {
                 self.current = None;
@@ -470,7 +477,7 @@ impl EngineThread {
         if !decoder.is_dsd() {
             return;
         }
-        let mode = *self.dsd_mode.lock();
+        let mode = *self.knobs.dsd_mode.lock();
         let dop = match mode {
             DsdMode::Pcm => false,
             DsdMode::Dop => true,
@@ -481,7 +488,7 @@ impl EngineThread {
                     // Already playing DoP at this rate (gapless): keep it.
                     true
                 } else {
-                    match self.policy.lock().clone() {
+                    match self.knobs.policy.lock().clone() {
                         Some(p) => {
                             let r = p.prepare(spec);
                             r.bit_perfect
@@ -523,7 +530,7 @@ impl EngineThread {
         self.last_frames = 0;
         self.last_token = 0;
         self.reported_underruns = 0;
-        let policy = self.policy.lock().clone();
+        let policy = self.knobs.policy.lock().clone();
         let decision = match policy {
             Some(p) => p.prepare(spec),
             None => RouteDecision {
@@ -650,7 +657,8 @@ impl EngineThread {
             self.shared.input_done.store(true, Ordering::Release);
             return;
         };
-        let mut decoder = match Decoder::open(&uri) {
+        let resolver = self.knobs.resolver.lock().clone();
+        let mut decoder = match Decoder::open_with(&uri, resolver) {
             Ok(d) => d,
             Err(e) => {
                 self.shared.input_done.store(true, Ordering::Release);

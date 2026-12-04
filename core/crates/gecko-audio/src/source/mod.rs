@@ -4,15 +4,19 @@
 //! * HTTP streams are read in chunks with `Range` requests, so seeking a
 //!   long stream fetches only what is needed instead of downloading it.
 //! * HLS (`.m3u8`) and DASH (`.mpd`) are played as a sequence of segments
-//!   (see [`crate::hls`], [`crate::dash`], [`crate::segments`]). Seeking
+//!   (see [`hls`], [`dash`], [`segments`]). Seeking
 //!   reopens at the segment holding the target.
 //! * Any other scheme (`gko://package/id`) goes to the [resolver](set_resolver)
 //!   the host installs: it asks the package that owns the track for the real
 //!   stream, with any headers it needs.
 
+pub mod dash;
+pub mod hls;
+pub(crate) mod segments;
+mod ts;
+
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
-use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use symphonia::core::io::MediaSource;
@@ -65,14 +69,9 @@ impl Stream {
 }
 
 /// Turns a URI the engine can't open itself (`gko://…`) into a stream.
+/// Each [`crate::AudioEngine`] has its own (see
+/// [`crate::AudioEngine::set_resolver`]).
 pub type Resolver = dyn Fn(&str) -> io::Result<Stream> + Send + Sync;
-
-static RESOLVER: RwLock<Option<Arc<Resolver>>> = RwLock::new(None);
-
-/// Install the host's resolver for package URIs (one for the process).
-pub fn set_resolver(f: impl Fn(&str) -> io::Result<Stream> + Send + Sync + 'static) {
-    *RESOLVER.write().unwrap() = Some(Arc::new(f));
-}
 
 /// An opened source.
 pub struct Opened {
@@ -87,12 +86,12 @@ pub struct Opened {
 }
 
 /// Open `uri` for decoding: `http://`, `https://`, `file://`, plain paths
-/// and package (`gko://`) URIs. Segmented streams start at the segment
-/// holding `start_ms`.
+/// and package (`gko://`) URIs, which go through `resolver`. Segmented
+/// streams start at the segment holding `start_ms`.
 ///
 /// # Errors
 /// If the file or URL can't be opened, or a `gko://` URI can't be resolved.
-pub fn open_at(uri: &str, start_ms: u64) -> io::Result<Opened> {
+pub fn open_at(uri: &str, start_ms: u64, resolver: Option<&Resolver>) -> io::Result<Opened> {
     if is_http(uri) {
         return open_stream(&Stream::new(uri), start_ms);
     }
@@ -104,7 +103,7 @@ pub fn open_at(uri: &str, start_ms: u64) -> io::Result<Opened> {
             start_ms: 0,
         });
     }
-    let resolver = RESOLVER.read().unwrap().clone().ok_or_else(|| {
+    let resolver = resolver.ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::Unsupported,
             format!("no package can open {uri}"),
@@ -156,9 +155,9 @@ pub fn open_stream(stream: &Stream, start_ms: u64) -> io::Result<Opened> {
         },
         k => k,
     };
-    let segmented = |plan: crate::segments::Plan| -> io::Result<Opened> {
+    let segmented = |plan: segments::Plan| -> io::Result<Opened> {
         let (source, start) =
-            crate::segments::SegmentSource::start(plan, stream.headers.clone(), start_ms)?;
+            segments::SegmentSource::start(plan, stream.headers.clone(), start_ms)?;
         Ok(Opened {
             source: Box::new(source),
             hint: None,
@@ -167,10 +166,10 @@ pub fn open_stream(stream: &Stream, start_ms: u64) -> io::Result<Opened> {
         })
     };
     match kind {
-        StreamKind::Hls => segmented(crate::hls::plan(&stream.url, &stream.headers)?),
-        StreamKind::Dash => match crate::dash::plan(&stream.url, &stream.headers)? {
-            crate::dash::Plan::Segments(p) => segmented(p),
-            crate::dash::Plan::Single(url) => open_stream(
+        StreamKind::Hls => segmented(hls::plan(&stream.url, &stream.headers)?),
+        StreamKind::Dash => match dash::plan(&stream.url, &stream.headers)? {
+            dash::Plan::Segments(p) => segmented(p),
+            dash::Plan::Single(url) => open_stream(
                 &Stream {
                     url,
                     kind: StreamKind::File,

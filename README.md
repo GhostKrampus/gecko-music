@@ -4,20 +4,26 @@ A music player for Android with a Flutter UI and a Rust core. The app ships as
 a small kernel that opens to a plugin store; almost every feature is a signed
 `.gko` extension.
 
-Status: **phase 0 (foundations)**. See `docs/README.md` for the plan.
+Status: in development. Playback (bit-perfect where the route allows,
+hi-res, DSD, gapless, HTTP/HLS/DASH), the library, Android Auto and the
+lockscreen run on the core; screens, players, looks, widgets, the Local
+Library, Navidrome and lyrics ship as `.gko` packages. See `docs/README.md`.
 
 ## Layout
 
 | Path | What |
 | --- | --- |
-| `core/crates/gecko-core` | The Rust core: the only owner of playback, queue and library |
+| `core/crates/gecko-core` | The Rust core: the only owner of playback, queue, library and package hosting |
+| `core/crates/gecko-audio` | Audio engine: decoding, DSD, HTTP/HLS/DASH sources, output routes |
 | `core/crates/gecko-bridge` | `libgecko_bridge.so`: flutter_rust_bridge API for Dart + UniFFI API for Kotlin over one shared core |
 | `core/crates/gko-abi` | C-ABI tables between the host and native `.gko` packages |
 | `core/crates/gko-loader` | Signature checks, native package loading, crash tracking |
-| `app/` | Flutter app; `app/android` is the Kotlin shell (headless core start, later Media3, Android Auto, Cast) |
-| `packages/` | Official `.gko` packages (players, Local Library), published to the Store by CI; see `docs/packages.md` |
-| `tools/gko` | The `gko` CLI: keygen, sign, verify, pack, index, install, call |
-| `sdk/` | .gko SDK (phase 3) |
+| `app/` | Flutter app; `app/android` is the Kotlin shell (headless core start, Media3 session, Android Auto, widgets) |
+| `packages/` | Official `.gko` packages (players, screens, looks, widgets, Local Library, Navidrome, lyrics), published to the Store by CI; `hello-*` are test packages for the developer screen. See `docs/packages.md` |
+| `sdk/` | Package SDKs: `sdk/rust/gko-sdk` and templates for native packages, `sdk/widgets` for widgets; see `docs/sdk.md` |
+| `tools/gko` | The `gko` CLI: keys, sign, verify, pack, index, install, call, new |
+| `tools/uniffi-bindgen` | Generates the Kotlin bindings for `gecko-bridge` |
+| `docs/` | Guides: packages, SDK, players, screens, widgets, lyrics, system design |
 | `scripts/` | Build helpers |
 
 ## Build

@@ -7,7 +7,10 @@
 # Packages:
 #   packages/players/<name>/          data-only players (copied as they are)
 #   packages/widgets/<name>/          home-screen widgets (data only)
-#   packages/screens/, look/, look-*/ the main screens and looks (data only)
+#   packages/screens/                 the main screens (data only)
+#   packages/looks/<name>/            looks for the screens (data only)
+#   packages/hello-*/                 test packages for the developer screen
+#                                     (not published; see sign-spike.sh)
 #   packages/<native>/package/        native packages (local-library, navidrome,
 #                                     lyrics…): gko.json + the arm64 library
 #                                     from scripts/build-native.sh (release)
@@ -47,9 +50,11 @@ for src in packages/widgets/*/; do
   pack "$STAGE/$name"
 done
 
-for src in packages/screens/ packages/look/ packages/look-*/; do
-  [ -f "$src/gko.json" ] || continue
-  name=$(basename "$src")
+cp -r packages/screens "$STAGE/screens"
+pack "$STAGE/screens"
+
+for src in packages/looks/*/; do
+  name="look-$(basename "$src")"
   cp -r "$src" "$STAGE/$name"
   pack "$STAGE/$name"
 done
@@ -57,6 +62,8 @@ done
 for dir in packages/*/; do
   [ -f "$dir/Cargo.toml" ] && [ -f "$dir/package/gko.json" ] || continue
   name=$(basename "$dir")
+  # The hello-* test packages ship inside the app (sign-spike.sh), not the store.
+  case "$name" in hello-*) continue ;; esac
   lib=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["native"]["android-aarch64"])' "$dir/package/gko.json")
   LIB="target/aarch64-linux-android/release/$lib"
   if [ -f "$LIB" ]; then

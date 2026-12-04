@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 
 use symphonia::core::io::MediaSource;
 
-use crate::source::{agent, fetch, redact};
-use crate::ts::TsDemux;
+use super::ts::TsDemux;
+use super::{agent, fetch, redact};
 
 /// AES-128 (CBC, PKCS#7) as HLS uses it. Keys are fetched from `uri`.
 #[derive(Debug, Clone, PartialEq)]

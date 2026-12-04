@@ -7,6 +7,8 @@
 //! bits. Gapless metadata (encoder delay and padding from LAME/iTunes
 //! headers) is honoured, so albums meant to run together do.
 
+use std::sync::Arc;
+
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::{
     DecoderOptions, CODEC_TYPE_NULL, CODEC_TYPE_PCM_F32BE, CODEC_TYPE_PCM_F32LE,
@@ -80,6 +82,7 @@ pub struct Decoder(Inner, Option<Segmented>);
 /// HLS/DASH: seeks reopen the stream at the right segment.
 struct Segmented {
     uri: String,
+    resolver: Option<Arc<source::Resolver>>,
 }
 
 enum Inner {
@@ -96,16 +99,32 @@ impl Decoder {
     /// # Errors
     /// [`DecodeError`] if the source can't be opened or has no supported audio track.
     pub fn open(uri: &str) -> Result<Self, DecodeError> {
-        Self::open_at(uri, 0).map(|(d, _)| d)
+        Self::open_with(uri, None)
+    }
+
+    /// Like [`Decoder::open`], with `resolver` for package (`gko://`) URIs.
+    ///
+    /// # Errors
+    /// [`DecodeError`] if the source can't be opened or has no supported audio track.
+    pub fn open_with(
+        uri: &str,
+        resolver: Option<Arc<source::Resolver>>,
+    ) -> Result<Self, DecodeError> {
+        Self::open_at(uri, 0, resolver).map(|(d, _)| d)
     }
 
     /// Open `uri` ready to play from `ms`; returns where it really starts
     /// (always `ms`, unless the stream can't seek there).
-    fn open_at(uri: &str, ms: u64) -> Result<(Self, u64), DecodeError> {
-        let opened = source::open_at(uri, ms).map_err(|e| DecodeError::Open {
-            uri: source::redact(uri).to_string(),
-            source: e,
-        })?;
+    fn open_at(
+        uri: &str,
+        ms: u64,
+        resolver: Option<Arc<source::Resolver>>,
+    ) -> Result<(Self, u64), DecodeError> {
+        let opened =
+            source::open_at(uri, ms, resolver.as_deref()).map_err(|e| DecodeError::Open {
+                uri: source::redact(uri).to_string(),
+                source: e,
+            })?;
         let mut src = opened.source;
         if !opened.segmented && crate::dsd::sniff(&mut *src) {
             return Ok((Decoder(Inner::Dsd(DsdDecoder::open(src)?), None), 0));
@@ -113,6 +132,7 @@ impl Decoder {
         let mut sym = SymDecoder::open(src, opened.hint)?;
         let seg = opened.segmented.then(|| Segmented {
             uri: uri.to_string(),
+            resolver,
         });
         let mut at = 0;
         if seg.is_some() && ms > 0 {
@@ -158,7 +178,7 @@ impl Decoder {
     /// [`DecodeError`] if the stream can't seek there.
     pub fn seek(&mut self, ms: u64) -> Result<u64, DecodeError> {
         if let Some(seg) = &self.1 {
-            let (d, at) = Self::open_at(&seg.uri.clone(), ms)?;
+            let (d, at) = Self::open_at(&seg.uri.clone(), ms, seg.resolver.clone())?;
             *self = d;
             return Ok(at);
         }

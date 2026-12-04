@@ -13,8 +13,8 @@ use std::time::Duration;
 
 use roxmltree::{Document, Node};
 
-use crate::segments::{Part, Plan as SegPlan};
-use crate::source::{agent, fetch, join_url};
+use super::segments::{Part, Plan as SegPlan};
+use super::{agent, fetch, join_url};
 
 /// What a manifest turns into.
 #[derive(Debug)]
