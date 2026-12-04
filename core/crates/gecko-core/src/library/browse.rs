@@ -414,3 +414,59 @@ pub(super) fn album_node(r: &rusqlite::Row<'_>) -> rusqlite::Result<BrowseNode> 
         duration_ms: r.get(6)?,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::testutil::filled;
+
+    #[test]
+    fn root_lists_the_sections() {
+        let lib = filled();
+        assert_eq!(lib.browse("root", 0, 50).unwrap().children.len(), 3);
+    }
+
+    #[test]
+    fn albums_sort_by_title_and_tracks_by_number() {
+        let lib = filled();
+        let albums = lib.browse("albums", 0, 50).unwrap();
+        assert_eq!(albums.total, 2);
+        assert_eq!(albums.children[0].title, "First");
+        assert_eq!(albums.children[0].quality.as_deref(), Some("FLAC 24/96"));
+        let album = lib.browse(&albums.children[0].id, 0, 50).unwrap();
+        let titles: Vec<_> = album.children.iter().map(|c| c.title.as_str()).collect();
+        assert_eq!(titles, ["One", "Two"]);
+        assert_eq!(lib.tracks_for(&albums.children[0].id).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn recent_puts_the_newest_album_first() {
+        let lib = filled();
+        let albums = lib.browse("albums", 0, 50).unwrap();
+        let recent = lib.browse("recent", 0, 50).unwrap();
+        assert_eq!(recent.total, 2);
+        let newest = albums
+            .children
+            .iter()
+            .map(|a| a.id.clone())
+            .max_by_key(|id| id.trim_start_matches("album:").parse::<i64>().unwrap());
+        assert_eq!(Some(recent.children[0].id.clone()), newest);
+    }
+
+    #[test]
+    fn artists_open_to_their_albums() {
+        let lib = filled();
+        let artists = lib.browse("artists", 0, 50).unwrap();
+        let band = artists.children.iter().find(|a| a.title == "Band").unwrap();
+        assert_eq!(lib.browse(&band.id, 0, 50).unwrap().children.len(), 1);
+    }
+
+    #[test]
+    fn paging_and_search() {
+        let lib = filled();
+        let page = lib.browse("albums", 1, 1).unwrap();
+        assert_eq!((page.total, page.children.len()), (2, 1));
+        assert_eq!(page.children[0].title, "Second");
+        assert_eq!(lib.search("sol", 10).unwrap().len(), 1);
+        assert!(lib.search("nothing like this", 10).unwrap().is_empty());
+    }
+}

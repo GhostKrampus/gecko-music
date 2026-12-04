@@ -222,3 +222,173 @@ impl Player {
         self.rng = rng;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::events::EventBus;
+    use crate::player::testutil::*;
+
+    #[test]
+    fn rejects_bad_queues() {
+        let mut p = Player::new(EventBus::default());
+        assert_eq!(p.set_queue(vec![], 0), Err(PlayerError::EmptyQueue));
+        assert_eq!(
+            p.set_queue(vec![TrackRef::new("a", None)], 1),
+            Err(PlayerError::OutOfRange(1))
+        );
+    }
+
+    #[test]
+    fn removing_the_current_entry_keeps_an_ended_queue_ended() {
+        let (mut p, _s) = player_with(3);
+        p.play_index(1).unwrap();
+        p.on_ready().unwrap();
+        p.finish();
+        assert_eq!(p.state(), PlaybackState::Ended);
+        p.remove(1).unwrap();
+        assert_eq!(p.state(), PlaybackState::Ended);
+        assert_eq!(p.current().unwrap().id, "t2");
+    }
+
+    #[test]
+    fn shuffle_keeps_current_first_and_all_tracks() {
+        let mut p = seeded(20);
+        p.skip_next().unwrap();
+        p.skip_next().unwrap();
+        assert_eq!(p.current().unwrap().id, "t2");
+        p.set_shuffle(true);
+        assert!(p.is_shuffled());
+        assert_eq!(p.index(), Some(0));
+        assert_eq!(p.current().unwrap().id, "t2");
+        let mut sorted = ids(&p);
+        assert_ne!(sorted, (0..20).map(|i| format!("t{i}")).collect::<Vec<_>>());
+        sorted.sort_by_key(|s| s[1..].parse::<u32>().unwrap());
+        assert_eq!(sorted, (0..20).map(|i| format!("t{i}")).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn unshuffle_restores_order_and_follows_current() {
+        let mut p = seeded(10);
+        p.set_shuffle(true);
+        p.skip_next().unwrap();
+        p.skip_next().unwrap();
+        let playing = p.current().unwrap().id.clone();
+        p.set_shuffle(false);
+        assert_eq!(
+            ids(&p),
+            (0..10).map(|i| format!("t{i}")).collect::<Vec<_>>()
+        );
+        assert_eq!(p.current().unwrap().id, playing);
+    }
+
+    #[test]
+    fn additions_while_shuffled_survive_unshuffle() {
+        let mut p = seeded(4);
+        p.set_shuffle(true);
+        p.enqueue(TrackRef::new("end", None));
+        p.play_next(TrackRef::new("soon", None));
+        assert_eq!(p.queue()[1].id, "soon");
+        p.set_shuffle(false);
+        // "soon" goes right after the track that was current (t0); "end" last.
+        assert_eq!(ids(&p), ["t0", "soon", "t1", "t2", "t3", "end"]);
+    }
+
+    #[test]
+    fn same_track_twice_is_kept_apart() {
+        let mut p = Player::with_seed(EventBus::default(), 1);
+        let a = TrackRef::new("a", None);
+        p.set_queue(vec![a.clone(), TrackRef::new("b", None), a], 2)
+            .unwrap();
+        p.set_shuffle(true);
+        p.set_shuffle(false);
+        assert_eq!(ids(&p), ["a", "b", "a"]);
+        assert_eq!(p.index(), Some(2), "still on the second copy");
+    }
+
+    #[test]
+    fn set_queue_while_shuffled_starts_with_choice() {
+        let mut p = seeded(3);
+        p.set_shuffle(true);
+        let tracks = (0..8)
+            .map(|i| TrackRef::new(format!("n{i}"), None))
+            .collect();
+        p.set_queue(tracks, 5).unwrap();
+        assert_eq!(
+            (p.index(), p.current().unwrap().id.as_str()),
+            (Some(0), "n5")
+        );
+        p.set_shuffle(false);
+        assert_eq!(p.index(), Some(5));
+    }
+
+    #[test]
+    fn remove_entries() {
+        let mut p = seeded(4);
+        p.on_ready().unwrap();
+        p.skip_next().unwrap(); // t1, loading
+        p.on_ready().unwrap();
+        p.remove(0).unwrap(); // before current
+        assert_eq!(
+            (p.index(), p.current().unwrap().id.as_str()),
+            (Some(0), "t1")
+        );
+        assert_eq!(p.state(), PlaybackState::Playing);
+        p.remove(2).unwrap(); // after current (t3)
+        assert_eq!(ids(&p), ["t1", "t2"]);
+        p.pause().unwrap();
+        p.remove(0).unwrap(); // current: moves on, stays paused
+        assert_eq!(
+            (p.current().unwrap().id.as_str(), p.state()),
+            ("t2", PlaybackState::Paused)
+        );
+        p.enqueue(TrackRef::new("x", None));
+        p.skip_next().unwrap();
+        p.remove(1).unwrap(); // current and last: ends on the new last
+        assert_eq!((p.index(), p.state()), (Some(0), PlaybackState::Ended));
+        p.remove(0).unwrap(); // only entry: back to idle
+        assert_eq!(p.state(), PlaybackState::Idle);
+        assert_eq!(p.remove(0), Err(PlayerError::OutOfRange(0)));
+    }
+
+    #[test]
+    fn move_entry_tracks_current() {
+        let mut p = seeded(5);
+        p.skip_next().unwrap();
+        p.skip_next().unwrap(); // index 2 = t2
+        p.move_entry(2, 4).unwrap();
+        assert_eq!(
+            (p.index(), ids(&p)),
+            (
+                Some(4),
+                vec!["t0", "t1", "t3", "t4", "t2"]
+                    .into_iter()
+                    .map(String::from)
+                    .collect()
+            )
+        );
+        p.move_entry(0, 4).unwrap(); // from before current to after it
+        assert_eq!(p.index(), Some(3));
+        p.move_entry(4, 0).unwrap(); // from after current to before it
+        assert_eq!(p.index(), Some(4));
+        assert_eq!(p.current().unwrap().id, "t2");
+        assert_eq!(p.move_entry(5, 0), Err(PlayerError::OutOfRange(5)));
+    }
+
+    #[test]
+    fn shuffle_is_fair() {
+        // Each track lands in second place roughly equally often.
+        let mut counts = [0u32; 4];
+        for seed in 0..4_000 {
+            let mut p = Player::with_seed(EventBus::default(), seed);
+            let tracks = (0..5).map(|i| TrackRef::new(i.to_string(), None)).collect();
+            p.set_queue(tracks, 0).unwrap();
+            p.set_shuffle(true);
+            let second: usize = p.queue()[1].id.parse().unwrap();
+            counts[second - 1] += 1;
+        }
+        for c in counts {
+            assert!((850..1150).contains(&c), "{counts:?}");
+        }
+    }
+}

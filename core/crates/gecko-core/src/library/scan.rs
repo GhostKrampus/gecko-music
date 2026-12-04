@@ -248,3 +248,57 @@ pub(super) fn file_stem(path: &str) -> String {
         .file_stem()
         .map_or_else(|| path.to_string(), |s| s.to_string_lossy().into_owned())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::testutil::{filled, track};
+    use super::super::{Library, SCHEMA_VERSION};
+
+    #[test]
+    fn upsert_counts_tracks_albums_and_artists() {
+        let mut lib = Library::open_in_memory().unwrap();
+        assert_eq!(lib.schema_version().unwrap(), SCHEMA_VERSION);
+        let gen = lib.begin_scan("local").unwrap();
+        let stats = lib
+            .upsert_tracks(
+                "local",
+                gen,
+                &[
+                    track("/m/a/01.flac", "One", "Band", "First", 1),
+                    track("/m/b/01.flac", "Solo", "Other", "Second", 1),
+                ],
+            )
+            .unwrap();
+        assert_eq!(stats.added, 2);
+        assert_eq!(
+            (
+                lib.track_count().unwrap(),
+                lib.album_count().unwrap(),
+                lib.artist_count().unwrap()
+            ),
+            (2, 2, 2)
+        );
+    }
+
+    #[test]
+    fn rescan_keeps_touched_files_and_drops_the_rest() {
+        let mut lib = filled();
+        // One file unchanged, two gone, one new.
+        let gen = lib.begin_scan("local").unwrap();
+        lib.touch("local", gen, &["/m/a/01.flac".into()]).unwrap();
+        lib.upsert_tracks(
+            "local",
+            gen,
+            &[track("/m/c/01.dsf", "Deep", "Band", "Third", 1)],
+        )
+        .unwrap();
+        let removed = lib.finish_scan("local", gen).unwrap();
+        assert_eq!(removed, 2);
+        assert_eq!(lib.track_count().unwrap(), 2);
+        // "Second" and "Other" went with their only track.
+        assert_eq!(
+            (lib.album_count().unwrap(), lib.artist_count().unwrap()),
+            (2, 1)
+        );
+    }
+}

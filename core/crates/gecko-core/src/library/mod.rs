@@ -14,7 +14,7 @@
 mod browse;
 mod scan;
 #[cfg(test)]
-mod tests;
+mod testutil;
 
 use std::path::Path;
 
@@ -298,5 +298,59 @@ impl Library {
         let mut stmt = self.conn.prepare_cached(sql)?;
         let rows = stmt.query_map(params, map)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::testutil::track;
+    use super::*;
+
+    #[test]
+    fn quality_badges() {
+        let mut t = lib_track();
+        assert_eq!(t.quality(), "FLAC 24/44.1");
+        t.dsd_rate = Some(5_644_800);
+        assert_eq!(t.quality(), "DSD128");
+        t.dsd_rate = None;
+        t.bits_per_sample = None;
+        t.codec = Some("MP3".into());
+        assert_eq!(t.quality(), "MP3");
+    }
+
+    fn lib_track() -> TrackRow {
+        TrackRow {
+            id: 1,
+            source_package: "p".into(),
+            source_id: "s".into(),
+            uri: "u".into(),
+            title: "t".into(),
+            artist: None,
+            album: None,
+            album_id: None,
+            track_no: None,
+            disc_no: None,
+            duration_ms: None,
+            codec: Some("FLAC".into()),
+            sample_rate: Some(44_100),
+            bits_per_sample: Some(24),
+            dsd_rate: None,
+            artwork: None,
+        }
+    }
+
+    #[test]
+    fn reopening_keeps_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lib.db");
+        {
+            let mut lib = Library::open(&path).unwrap();
+            let gen = lib.begin_scan("p").unwrap();
+            lib.upsert_tracks("p", gen, &[track("/x.flac", "X", "A", "B", 1)])
+                .unwrap();
+        }
+        let lib = Library::open(&path).unwrap();
+        assert_eq!(lib.track_count().unwrap(), 1);
+        assert_eq!(lib.known_files("p").unwrap()["/x.flac"], (1, 100));
     }
 }
