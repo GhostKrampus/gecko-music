@@ -854,6 +854,7 @@ dependencies = [
  "gecko-audio",
  "gecko-core",
  "gko-loader",
+ "gko-sdk",
  "hex",
  "serde_json",
  "thiserror 2.0.21",

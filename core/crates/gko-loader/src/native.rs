@@ -78,6 +78,8 @@ pub struct NativePackage {
     pub id: String,
     pub version: String,
     pub library_path: PathBuf,
+    /// The key whose signature was verified when the package was loaded.
+    pub signer: VerifyingKey,
     table: *const GkoPackageTable,
     host: Box<GkoHostTable>,
     crash: Arc<CrashGuard>,
@@ -145,7 +147,7 @@ impl NativePackage {
         crash: Arc<CrashGuard>,
     ) -> Result<Self, LoadError> {
         // Native code: official key only.
-        verify_dir(package_dir, official_keys)?;
+        let signer = verify_dir(package_dir, official_keys)?;
 
         let manifest: Manifest =
             serde_json::from_slice(&std::fs::read(package_dir.join("gko.json"))?)
@@ -172,13 +174,14 @@ impl NativePackage {
         let dest = dest_dir.join(file_name);
         install_readonly(&package_dir.join(rel), &dest)?;
 
-        Self::open(&dest, &manifest.id, &manifest.version, crash)
+        Self::open(&dest, &manifest.id, &manifest.version, signer, crash)
     }
 
     fn open(
         path: &Path,
         id: &str,
         version: &str,
+        signer: VerifyingKey,
         crash: Arc<CrashGuard>,
     ) -> Result<Self, LoadError> {
         let lib = unsafe { libloading::Library::new(path)? };
@@ -217,6 +220,7 @@ impl NativePackage {
             id: id.to_string(),
             version: version.to_string(),
             library_path: path.to_path_buf(),
+            signer,
             table,
             host,
             crash,

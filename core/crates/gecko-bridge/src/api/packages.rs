@@ -31,14 +31,22 @@ static REGISTERED: RwLock<Option<HashMap<String, Registered>>> = RwLock::new(Non
 
 /// Load (once) the native package unpacked in `dir`. `keys`: trusted
 /// public keys, hex, comma separated.
+///
+/// A package already loaded is only handed out if the key that signed it
+/// is among `keys`: every caller's trust is checked, not just the first.
 pub(crate) fn load(dir: &str, keys: &str) -> anyhow::Result<Arc<NativePackage>> {
+    let trusted = crate::api::store::trusted(keys)?;
     let mut slot = LOADED.lock().unwrap();
     let map = slot.get_or_insert_with(HashMap::new);
     if let Some(p) = map.get(dir) {
+        anyhow::ensure!(
+            trusted.contains(&p.signer),
+            "package error: {} is signed by a key that is not trusted",
+            p.id
+        );
         return Ok(p.clone());
     }
     let core = Core::get()?;
-    let trusted = crate::api::store::trusted(keys)?;
     let pkg = Arc::new(NativePackage::load(
         Path::new(dir),
         &core.data_dir().join("packages/native"),
@@ -250,7 +258,7 @@ pub(crate) fn resolve(uri: &str) -> std::io::Result<Stream> {
         )
     })?;
     let (package, id) = rest.split_once('/').unwrap_or((rest, ""));
-    let id = percent_decode(id);
+    let id = gko_sdk::stream::url_decode(id);
     let out = call_registered(
         package,
         "resolve",
@@ -286,24 +294,6 @@ pub(crate) fn stream_from(v: &serde_json::Value) -> std::io::Result<Stream> {
     })
 }
 
-fn percent_decode(s: &str) -> String {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(v);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(b[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -321,7 +311,7 @@ mod tests {
         assert_eq!(s.kind, StreamKind::Auto);
         assert_eq!(s.headers.len(), 1);
         assert!(stream_from(&serde_json::json!({})).is_err());
-        assert_eq!(percent_decode("a%2Fb%20c"), "a/b c");
+        assert_eq!(gko_sdk::stream::url_decode("a%2Fb%20c"), "a/b c");
     }
 
     #[test]

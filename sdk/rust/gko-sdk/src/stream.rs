@@ -130,13 +130,24 @@ pub fn id_from_uri(uri: &str) -> Option<String> {
 
 #[must_use]
 pub fn url_decode(s: &str) -> String {
+    fn hex(b: u8) -> Option<u8> {
+        match b {
+            b'0'..=b'9' => Some(b - b'0'),
+            b'a'..=b'f' => Some(b - b'a' + 10),
+            b'A'..=b'F' => Some(b - b'A' + 10),
+            _ => None,
+        }
+    }
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(v);
+        if b[i] == b'%' {
+            if let (Some(hi), Some(lo)) = (
+                b.get(i + 1).copied().and_then(hex),
+                b.get(i + 2).copied().and_then(hex),
+            ) {
+                out.push(hi << 4 | lo);
                 i += 3;
                 continue;
             }
@@ -165,6 +176,16 @@ pub struct ResolveInput {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn url_decode_handles_edges() {
+        assert_eq!(url_decode("%41%42"), "AB");
+        assert_eq!(url_decode("a%2"), "a%2");
+        assert_eq!(url_decode("%zz"), "%zz");
+        // A `%` before a multi-byte character must not split it.
+        assert_eq!(url_decode("%é1"), "%é1");
+        assert_eq!(url_decode("caf%C3%A9"), "café");
+    }
 
     #[test]
     fn uris_round_trip() {
