@@ -66,19 +66,6 @@ Future<void> setDsdMode({required String mode}) =>
 /// Every core event, as JSON, for as long as Dart listens.
 Stream<String> coreEvents() => GeckoCore.instance.api.crateApiCoreCoreEvents();
 
-/// Phase 0 spike: load a signed native package from app-private storage.
-Future<String> nativeSpike({
-  required String packageDir,
-  required String officialKeyHex,
-  required String method,
-  required String inputJson,
-}) => GeckoCore.instance.api.crateApiCoreNativeSpike(
-  packageDir: packageDir,
-  officialKeyHex: officialKeyHex,
-  method: method,
-  inputJson: inputJson,
-);
-
 Future<void> setShuffle({required bool enabled}) =>
     GeckoCore.instance.api.crateApiCoreSetShuffle(enabled: enabled);
 

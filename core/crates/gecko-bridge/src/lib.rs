@@ -9,7 +9,7 @@
 
 pub mod api;
 mod frb_generated;
+mod host;
 pub mod kotlin;
-mod spike;
 
 uniffi::setup_scaffolding!("gecko");

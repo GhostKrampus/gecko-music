@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `call_registered`, `install_resolver`, `load`, `percent_decode`, `resolve`, `settings_of`, `stream_from`, `sync_package`, `with_settings`
+// These functions are ignored because they are not marked as `pub`: `call_registered`, `install_resolver`, `load`, `resolve`, `settings_of`, `stream_from`, `sync_package`, `with_settings`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Registered`
 
 /// Tell the core where package `id` lives and its current settings (JSON,

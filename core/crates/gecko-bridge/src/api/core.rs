@@ -234,16 +234,6 @@ pub fn core_events(sink: StreamSink<String>) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Phase 0 spike: load a signed native package from app-private storage.
-pub fn native_spike(
-    package_dir: String,
-    official_key_hex: String,
-    method: String,
-    input_json: String,
-) -> anyhow::Result<String> {
-    crate::spike::load_and_call(&package_dir, &official_key_hex, &method, &input_json)
-}
-
 pub fn set_shuffle(enabled: bool) -> anyhow::Result<()> {
     Ok(Core::get()?.command(|p| {
         p.set_shuffle(enabled);

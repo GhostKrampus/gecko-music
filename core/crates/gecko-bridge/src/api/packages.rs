@@ -35,7 +35,7 @@ static REGISTERED: RwLock<Option<HashMap<String, Registered>>> = RwLock::new(Non
 /// A package already loaded is only handed out if the key that signed it
 /// is among `keys`: every caller's trust is checked, not just the first.
 pub(crate) fn load(dir: &str, keys: &str) -> anyhow::Result<Arc<NativePackage>> {
-    let trusted = crate::api::store::trusted(keys)?;
+    let trusted = crate::host::trusted_keys(keys)?;
     let mut slot = LOADED.lock().unwrap();
     let map = slot.get_or_insert_with(HashMap::new);
     if let Some(p) = map.get(dir) {
@@ -51,7 +51,7 @@ pub(crate) fn load(dir: &str, keys: &str) -> anyhow::Result<Arc<NativePackage>> 
         Path::new(dir),
         &core.data_dir().join("packages/native"),
         &trusted,
-        crate::spike::crash_guard(core.data_dir())?,
+        crate::host::crash_guard()?,
     )?);
     map.insert(dir.to_string(), pkg.clone());
     install_resolver();

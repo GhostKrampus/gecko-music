@@ -16,6 +16,7 @@ import 'screens/home.dart';
 import 'shell/android_auto_card.dart';
 import 'store/store_screen.dart';
 import 'src/rust/api/core.dart' as core;
+import 'src/rust/api/packages.dart' as rs_packages;
 import 'src/rust/frb_generated.dart';
 import 'ui/theme.dart';
 import 'widgets/host.dart';
@@ -194,14 +195,14 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
   static String _describe(Object e) =>
       e is PlatformException ? '${e.code}: ${e.message}' : '$e';
 
-  /// Rust verifies, installs, loads and calls the native spike package.
+  /// Rust verifies, installs, loads and calls the native test package.
   Future<void> _runSpike() async {
     setState(() => _spike = 'running…');
     try {
       final dir = await _stagePackage('hello-native');
-      final result = await core.nativeSpike(
-        packageDir: dir,
-        officialKeyHex: spikeKey,
+      final result = await rs_packages.packageCall(
+        dir: dir,
+        trustedKeys: spikeKey,
         method: 'hello',
         inputJson: jsonEncode({'name': 'Gecko'}),
       );

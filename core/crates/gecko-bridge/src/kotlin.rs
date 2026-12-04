@@ -20,6 +20,14 @@ pub enum GeckoError {
     Failed { reason: String },
 }
 
+impl From<std::io::Error> for GeckoError {
+    fn from(e: std::io::Error) -> Self {
+        GeckoError::Failed {
+            reason: e.to_string(),
+        }
+    }
+}
+
 impl From<anyhow::Error> for GeckoError {
     fn from(e: anyhow::Error) -> Self {
         GeckoError::Failed {
@@ -417,21 +425,6 @@ pub fn shell_listen(listener: Arc<dyn CoreListener>) -> Result<(), GeckoError> {
     Ok(())
 }
 
-#[uniffi::export]
-pub fn shell_native_spike(
-    package_dir: String,
-    official_key_hex: String,
-    method: String,
-    input_json: String,
-) -> Result<String, GeckoError> {
-    Ok(crate::spike::load_and_call(
-        &package_dir,
-        &official_key_hex,
-        &method,
-        &input_json,
-    )?)
-}
-
 /// Android code from a verified package, installed read-only.
 #[derive(uniffi::Record)]
 pub struct AndroidCodeInfo {
@@ -441,14 +434,15 @@ pub struct AndroidCodeInfo {
     pub entry: String,
 }
 
-/// Verify a package's signature (official key only) and install its dex files
-/// read-only. Kotlin then loads them with `PackageClassLoader`.
+/// Verify a package's signature against `trusted_keys` (hex, comma
+/// separated) and install its dex files read-only. Kotlin then loads them
+/// with `PackageClassLoader`.
 #[uniffi::export]
 pub fn shell_install_android_code(
     package_dir: String,
-    official_key_hex: String,
+    trusted_keys: String,
 ) -> Result<AndroidCodeInfo, GeckoError> {
-    let code = crate::spike::install_android(&package_dir, &official_key_hex)?;
+    let code = crate::host::install_android(&package_dir, &trusted_keys)?;
     Ok(AndroidCodeInfo {
         id: code.id,
         version: code.version,
@@ -465,20 +459,20 @@ pub fn shell_install_android_code(
 /// is blamed on the package at the next start.
 #[uniffi::export]
 pub fn shell_package_call_begin(id: String) -> Result<(), GeckoError> {
-    Ok(crate::spike::call_begin(&id)?)
+    Ok(crate::host::crash_guard()?.begin_call(&id)?)
 }
 
 /// The call returned (`ok = true`) or threw. Returns whether the package is
 /// now disabled (two crashes in a row).
 #[uniffi::export]
 pub fn shell_package_call_end(id: String, ok: bool) -> Result<bool, GeckoError> {
-    Ok(crate::spike::call_end(&id, ok)?)
+    Ok(crate::host::crash_guard()?.end_call(&id, ok)?)
 }
 
 /// Re-enable a package the crash guard turned off.
 #[uniffi::export]
 pub fn shell_package_reenable(id: String) -> Result<(), GeckoError> {
-    Ok(crate::spike::reenable(&id)?)
+    Ok(crate::host::crash_guard()?.reenable(&id)?)
 }
 
 #[cfg(test)]

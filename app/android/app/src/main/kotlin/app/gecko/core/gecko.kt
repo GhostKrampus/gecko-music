@@ -812,8 +812,6 @@ internal open class UniffiVTableCallbackInterfaceRouteProvider(
 
 
 
-
-
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -836,8 +834,6 @@ fun uniffi_gecko_bridge_checksum_func_shell_browse(
 fun uniffi_gecko_bridge_checksum_func_shell_install_android_code(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_listen(
-): Short
-fun uniffi_gecko_bridge_checksum_func_shell_native_spike(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_next(
 ): Short
@@ -958,12 +954,10 @@ fun uniffi_gecko_bridge_fn_func_shell_artwork_dir(uniffi_out_err: UniffiRustCall
 ): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_browse(`nodeId`: RustBuffer.ByValue,`offset`: Long,`limit`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
-fun uniffi_gecko_bridge_fn_func_shell_install_android_code(`packageDir`: RustBuffer.ByValue,`officialKeyHex`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_gecko_bridge_fn_func_shell_install_android_code(`packageDir`: RustBuffer.ByValue,`trustedKeys`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_listen(`listener`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
-fun uniffi_gecko_bridge_fn_func_shell_native_spike(`packageDir`: RustBuffer.ByValue,`officialKeyHex`: RustBuffer.ByValue,`method`: RustBuffer.ByValue,`inputJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_next(uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_gecko_bridge_fn_func_shell_package_call_begin(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1140,13 +1134,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_gecko_bridge_checksum_func_shell_browse() != 9006.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_gecko_bridge_checksum_func_shell_install_android_code() != 30115.toShort()) {
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_install_android_code() != 20046.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_listen() != 16686.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_gecko_bridge_checksum_func_shell_native_spike() != 16994.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_next() != 41188.toShort()) {
@@ -2703,14 +2694,15 @@ public object FfiConverterSequenceTypeShellSong: FfiConverterRustBuffer<List<She
     
 
         /**
-         * Verify a package's signature (official key only) and install its dex files
-         * read-only. Kotlin then loads them with `PackageClassLoader`.
+         * Verify a package's signature against `trusted_keys` (hex, comma
+         * separated) and install its dex files read-only. Kotlin then loads them
+         * with `PackageClassLoader`.
          */
-    @Throws(GeckoException::class) fun `shellInstallAndroidCode`(`packageDir`: kotlin.String, `officialKeyHex`: kotlin.String): AndroidCodeInfo {
+    @Throws(GeckoException::class) fun `shellInstallAndroidCode`(`packageDir`: kotlin.String, `trustedKeys`: kotlin.String): AndroidCodeInfo {
             return FfiConverterTypeAndroidCodeInfo.lift(
     uniffiRustCallWithError(GeckoException) { _status ->
     UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_install_android_code(
-        FfiConverterString.lower(`packageDir`),FfiConverterString.lower(`officialKeyHex`),_status)
+        FfiConverterString.lower(`packageDir`),FfiConverterString.lower(`trustedKeys`),_status)
 }
     )
     }
@@ -2723,16 +2715,6 @@ public object FfiConverterSequenceTypeShellSong: FfiConverterRustBuffer<List<She
         FfiConverterTypeCoreListener.lower(`listener`),_status)
 }
     
-    
-
-    @Throws(GeckoException::class) fun `shellNativeSpike`(`packageDir`: kotlin.String, `officialKeyHex`: kotlin.String, `method`: kotlin.String, `inputJson`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCallWithError(GeckoException) { _status ->
-    UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_native_spike(
-        FfiConverterString.lower(`packageDir`),FfiConverterString.lower(`officialKeyHex`),FfiConverterString.lower(`method`),FfiConverterString.lower(`inputJson`),_status)
-}
-    )
-    }
     
 
     @Throws(GeckoException::class) fun `shellNext`()

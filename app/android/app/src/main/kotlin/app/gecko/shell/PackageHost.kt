@@ -33,8 +33,8 @@ object PackageHost {
 
     /** Verify, install and load the unpacked package in [packageDir]. */
     @Synchronized
-    fun load(context: Context, packageDir: String, officialKeyHex: String): LoadedPackage {
-        val code = shellInstallAndroidCode(packageDir, officialKeyHex)
+    fun load(context: Context, packageDir: String, trustedKeys: String): LoadedPackage {
+        val code = shellInstallAndroidCode(packageDir, trustedKeys)
         loaded.remove(code.id)?.let { unload(it) }
 
         val loader = PackageClassLoader.create(code.dexPaths, PackageHost::class.java.classLoader!!)
