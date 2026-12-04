@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use ed25519_dalek::VerifyingKey;
 use serde::{Deserialize, Serialize};
 
-use crate::native::{install_readonly, safe_relative, LoadError};
+use crate::native::{install_dir, install_readonly, safe_relative, LoadError};
 use crate::signature::verify_dir;
 
 #[derive(Debug, Deserialize)]
@@ -75,17 +75,7 @@ pub fn install_android_code(
             section.entry
         )));
     }
-    if !safe_relative(&manifest.id) || manifest.id.contains('/') {
-        return Err(LoadError::Manifest(format!("bad id: {}", manifest.id)));
-    }
-    if !safe_relative(&manifest.version) || manifest.version.contains('/') {
-        return Err(LoadError::Manifest(format!(
-            "bad version: {}",
-            manifest.version
-        )));
-    }
-
-    let dest_dir = install_root.join(&manifest.id).join(&manifest.version);
+    let dest_dir = install_dir(install_root, &manifest.id, &manifest.version)?;
     std::fs::create_dir_all(&dest_dir)?;
     let mut dex_paths = Vec::with_capacity(section.dex.len());
     for (i, rel) in section.dex.iter().enumerate() {

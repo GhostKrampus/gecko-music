@@ -254,13 +254,14 @@ pub(crate) fn agent() -> ureq::Agent {
         .build()
 }
 
-/// GET `url` (a byte range of it, inclusive, if given) with `headers`.
-pub(crate) fn fetch(
+/// Send a GET for `url` (a byte range of it, inclusive, if given) with
+/// `headers`.
+fn request(
     agent: &ureq::Agent,
     url: &str,
     headers: &[(String, String)],
     range: Option<(u64, u64)>,
-) -> io::Result<Vec<u8>> {
+) -> io::Result<ureq::Response> {
     let mut req = agent.get(url);
     for (k, v) in headers {
         req = req.set(k, v);
@@ -268,9 +269,18 @@ pub(crate) fn fetch(
     if let Some((a, b)) = range {
         req = req.set("Range", &format!("bytes={a}-{b}"));
     }
-    let resp = req
-        .call()
-        .map_err(|e| io::Error::other(format!("{}: {e}", redact(url))))?;
+    req.call()
+        .map_err(|e| io::Error::other(format!("{}: {e}", redact(url))))
+}
+
+/// GET `url` (a byte range of it, inclusive, if given) with `headers`.
+pub(crate) fn fetch(
+    agent: &ureq::Agent,
+    url: &str,
+    headers: &[(String, String)],
+    range: Option<(u64, u64)>,
+) -> io::Result<Vec<u8>> {
+    let resp = request(agent, url, headers, range)?;
     let mut body = Vec::new();
     let limit = range.map_or(512 << 20, |(a, b)| b - a + 1);
     resp.into_reader().take(limit).read_to_end(&mut body)?;
@@ -372,15 +382,12 @@ impl HttpSource {
     }
 
     fn fill(&mut self, at: u64) -> io::Result<()> {
-        let end = at + CHUNK - 1;
-        let mut req = self.agent.get(&self.url);
-        for (k, v) in &self.headers {
-            req = req.set(k, v);
-        }
-        let resp = req
-            .set("Range", &format!("bytes={at}-{end}"))
-            .call()
-            .map_err(|e| io::Error::other(format!("{}: {e}", redact(&self.url))))?;
+        let resp = request(
+            &self.agent,
+            &self.url,
+            &self.headers,
+            Some((at, at + CHUNK - 1)),
+        )?;
         let status = resp.status();
         if self.content_type.is_none() {
             self.content_type = resp.header("Content-Type").map(str::to_string);
@@ -407,7 +414,6 @@ impl HttpSource {
                     "server does not support seeking",
                 ));
             }
-            self.len = resp.header("Content-Length").and_then(|v| v.parse().ok());
             let mut body = Vec::new();
             resp.into_reader().read_to_end(&mut body)?;
             self.len = Some(body.len() as u64);

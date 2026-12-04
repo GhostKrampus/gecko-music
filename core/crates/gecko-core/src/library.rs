@@ -119,7 +119,7 @@ impl Library {
     ///
     /// # Errors
     /// If the file can't be opened or a migration fails.
-    pub fn open(path: &Path) -> rusqlite::Result<Self> {
+    pub fn open(path: &Path) -> Result<Self, LibraryError> {
         let conn = Connection::open(path)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
@@ -133,7 +133,7 @@ impl Library {
     ///
     /// # Errors
     /// If the schema can't be created.
-    pub fn open_in_memory() -> rusqlite::Result<Self> {
+    pub fn open_in_memory() -> Result<Self, LibraryError> {
         let conn = Connection::open_in_memory()?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         let lib = Library { conn };
@@ -214,7 +214,7 @@ impl Library {
     ///
     /// # Errors
     /// If the database can't be read.
-    pub fn schema_version(&self) -> rusqlite::Result<u32> {
+    pub fn schema_version(&self) -> Result<u32, LibraryError> {
         let v: String =
             self.conn
                 .query_row("SELECT value FROM meta WHERE key = 'schema'", [], |r| {
@@ -227,37 +227,39 @@ impl Library {
     ///
     /// # Errors
     /// If the database can't be read.
-    pub fn track_count(&self) -> rusqlite::Result<u64> {
-        self.count("SELECT COUNT(*) FROM tracks")
+    pub fn track_count(&self) -> Result<u64, LibraryError> {
+        Ok(self.count("SELECT COUNT(*) FROM tracks")?)
     }
 
     /// How many albums have present tracks.
     ///
     /// # Errors
     /// If the database can't be read.
-    pub fn album_count(&self) -> rusqlite::Result<u64> {
-        self.count("SELECT COUNT(*) FROM albums")
+    pub fn album_count(&self) -> Result<u64, LibraryError> {
+        Ok(self.count("SELECT COUNT(*) FROM albums")?)
     }
 
     /// Tracks above CD quality: more than 16-bit or 48 kHz, or DSD.
     ///
     /// # Errors
     /// If the database can't be read.
-    pub fn hires_count(&self) -> rusqlite::Result<u64> {
-        self.conn.query_row(
-            "SELECT COUNT(*) FROM tracks WHERE COALESCE(dsd_rate, 0) > 0
+    pub fn hires_count(&self) -> Result<u64, LibraryError> {
+        self.conn
+            .query_row(
+                "SELECT COUNT(*) FROM tracks WHERE COALESCE(dsd_rate, 0) > 0
                 OR COALESCE(bits_per_sample, 0) > 16 OR COALESCE(sample_rate, 0) > 48000",
-            [],
-            |r| r.get::<_, i64>(0).map(|n| n as u64),
-        )
+                [],
+                |r| r.get::<_, i64>(0).map(|n| n as u64),
+            )
+            .map_err(Into::into)
     }
 
     /// How many artists have present tracks.
     ///
     /// # Errors
     /// If the database can't be read.
-    pub fn artist_count(&self) -> rusqlite::Result<u64> {
-        self.count("SELECT COUNT(*) FROM artists")
+    pub fn artist_count(&self) -> Result<u64, LibraryError> {
+        Ok(self.count("SELECT COUNT(*) FROM artists")?)
     }
 
     fn count(&self, sql: &str) -> rusqlite::Result<u64> {
@@ -270,7 +272,7 @@ impl Library {
     ///
     /// # Errors
     /// If the scan can't be recorded.
-    pub fn begin_scan(&self, package: &str) -> rusqlite::Result<i64> {
+    pub fn begin_scan(&self, package: &str) -> Result<i64, LibraryError> {
         let gen: i64 = self
             .conn
             .query_row(
@@ -298,7 +300,7 @@ impl Library {
     pub fn known_files(
         &self,
         package: &str,
-    ) -> rusqlite::Result<std::collections::HashMap<String, (i64, u64)>> {
+    ) -> Result<std::collections::HashMap<String, (i64, u64)>, LibraryError> {
         let mut stmt = self.conn.prepare(
             "SELECT source_id, COALESCE(mtime, 0), COALESCE(file_size, 0)
              FROM tracks WHERE source_package = ?1 AND artwork IS NOT NULL",
@@ -309,7 +311,7 @@ impl Library {
                 (r.get(1)?, r.get::<_, i64>(2)? as u64),
             ))
         })?;
-        rows.collect()
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Mark tracks the scan found unchanged as still present.
@@ -321,7 +323,7 @@ impl Library {
         package: &str,
         gen: i64,
         source_ids: &[String],
-    ) -> rusqlite::Result<()> {
+    ) -> Result<(), LibraryError> {
         let tx = self.conn.transaction()?;
         {
             let mut stmt = tx.prepare_cached(
@@ -331,7 +333,7 @@ impl Library {
                 stmt.execute(params![package, id, gen])?;
             }
         }
-        tx.commit()
+        Ok(tx.commit()?)
     }
 
     /// Insert or update a batch of tracks in one transaction.
@@ -343,7 +345,7 @@ impl Library {
         package: &str,
         gen: i64,
         tracks: &[TrackInput],
-    ) -> rusqlite::Result<UpsertStats> {
+    ) -> Result<UpsertStats, LibraryError> {
         let tx = self.conn.transaction()?;
         let mut stats = UpsertStats::default();
         for t in tracks {
@@ -360,20 +362,39 @@ impl Library {
                 )?),
                 None => None,
             };
-            let existing: Option<(i64, Option<i64>, Option<i64>)> = tx
+            // Only to tell added, updated and unchanged apart.
+            let existing: Option<(Option<i64>, Option<i64>)> = tx
                 .prepare_cached(
-                    "SELECT id, mtime, file_size FROM tracks WHERE source_package = ?1 AND source_id = ?2",
+                    "SELECT mtime, file_size FROM tracks WHERE source_package = ?1 AND source_id = ?2",
                 )?
-                .query_row(params![package, t.source_id], |r| {
-                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-                })
+                .query_row(params![package, t.source_id], |r| Ok((r.get(0)?, r.get(1)?)))
                 .optional()?;
             let title = if t.title.trim().is_empty() {
                 file_stem(&t.source_id)
             } else {
                 t.title.clone()
             };
-            let values = params![
+            tx.prepare_cached(
+                "INSERT INTO tracks (source_package, source_id, uri, title, artist_id,
+                     album_id, track_no, disc_no, year, genre, duration_ms, codec,
+                     sample_rate, bits_per_sample, channels, dsd_rate, bitrate_kbps,
+                     file_size, mtime, artwork, scan_gen)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
+                     ?15, ?16, ?17, ?18, ?19, ?20, ?21)
+                 ON CONFLICT (source_package, source_id) DO UPDATE SET
+                     uri = excluded.uri, title = excluded.title,
+                     artist_id = excluded.artist_id, album_id = excluded.album_id,
+                     track_no = excluded.track_no, disc_no = excluded.disc_no,
+                     year = excluded.year, genre = excluded.genre,
+                     duration_ms = excluded.duration_ms, codec = excluded.codec,
+                     sample_rate = excluded.sample_rate,
+                     bits_per_sample = excluded.bits_per_sample,
+                     channels = excluded.channels, dsd_rate = excluded.dsd_rate,
+                     bitrate_kbps = excluded.bitrate_kbps, file_size = excluded.file_size,
+                     mtime = excluded.mtime, artwork = excluded.artwork,
+                     scan_gen = excluded.scan_gen",
+            )?
+            .execute(params![
                 package,
                 t.source_id,
                 t.uri,
@@ -395,61 +416,15 @@ impl Library {
                 t.mtime,
                 t.artwork,
                 gen,
-            ];
+            ])?;
             match existing {
-                None => {
-                    tx.prepare_cached(
-                        "INSERT INTO tracks (source_package, source_id, uri, title, artist_id,
-                             album_id, track_no, disc_no, year, genre, duration_ms, codec,
-                             sample_rate, bits_per_sample, channels, dsd_rate, bitrate_kbps,
-                             file_size, mtime, artwork, scan_gen)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
-                             ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
-                    )?
-                    .execute(values)?;
-                    stats.added += 1;
+                None => stats.added += 1,
+                Some((mtime, size))
+                    if mtime == t.mtime && size == t.file_size.map(|v| v as i64) =>
+                {
+                    stats.unchanged += 1;
                 }
-                Some((id, mtime, size)) => {
-                    let same = mtime == t.mtime && size == t.file_size.map(|v| v as i64);
-                    tx.prepare_cached(
-                        "UPDATE tracks SET source_package = ?1, source_id = ?2, uri = ?3,
-                             title = ?4, artist_id = ?5, album_id = ?6, track_no = ?7,
-                             disc_no = ?8, year = ?9, genre = ?10, duration_ms = ?11,
-                             codec = ?12, sample_rate = ?13, bits_per_sample = ?14,
-                             channels = ?15, dsd_rate = ?16, bitrate_kbps = ?17,
-                             file_size = ?18, mtime = ?19, artwork = ?20, scan_gen = ?21
-                         WHERE id = ?22",
-                    )?
-                    .execute(params![
-                        package,
-                        t.source_id,
-                        t.uri,
-                        title,
-                        artist_id,
-                        album_id,
-                        t.track_no,
-                        t.disc_no,
-                        t.year,
-                        t.genre,
-                        t.duration_ms.map(|v| v as i64),
-                        t.codec,
-                        t.sample_rate,
-                        t.bits_per_sample,
-                        t.channels,
-                        t.dsd_rate,
-                        t.bitrate_kbps,
-                        t.file_size.map(|v| v as i64),
-                        t.mtime,
-                        t.artwork,
-                        gen,
-                        id,
-                    ])?;
-                    if same {
-                        stats.unchanged += 1;
-                    } else {
-                        stats.updated += 1;
-                    }
-                }
+                Some(_) => stats.updated += 1,
             }
         }
         tx.commit()?;
@@ -461,7 +436,7 @@ impl Library {
     ///
     /// # Errors
     /// If the cleanup can't be written.
-    pub fn finish_scan(&mut self, package: &str, gen: i64) -> rusqlite::Result<u64> {
+    pub fn finish_scan(&mut self, package: &str, gen: i64) -> Result<u64, LibraryError> {
         let tx = self.conn.transaction()?;
         let removed = tx.execute(
             "DELETE FROM tracks WHERE source_package = ?1 AND scan_gen < ?2",
@@ -476,7 +451,7 @@ impl Library {
     ///
     /// # Errors
     /// If the rows can't be deleted.
-    pub fn remove_package(&mut self, package: &str) -> rusqlite::Result<u64> {
+    pub fn remove_package(&mut self, package: &str) -> Result<u64, LibraryError> {
         let tx = self.conn.transaction()?;
         let removed = tx.execute("DELETE FROM tracks WHERE source_package = ?1", [package])? as u64;
         tx.execute("DELETE FROM scans WHERE source_package = ?1", [package])?;
@@ -485,10 +460,11 @@ impl Library {
         Ok(removed)
     }
 
-    pub fn track(&self, id: i64) -> rusqlite::Result<Option<TrackRow>> {
+    pub fn track(&self, id: i64) -> Result<Option<TrackRow>, LibraryError> {
         self.conn
             .query_row(&format!("{TRACK_SELECT} WHERE t.id = ?1"), [id], track_row)
             .optional()
+            .map_err(Into::into)
     }
 
     /// The tracks a playable node stands for, in play order.
@@ -532,6 +508,18 @@ impl Library {
         Ok(rows)
     }
 
+    /// Every row of `sql` with `params`, through `map`.
+    fn rows<T>(
+        &self,
+        sql: &str,
+        params: impl rusqlite::Params,
+        map: impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+    ) -> Result<Vec<T>, LibraryError> {
+        let mut stmt = self.conn.prepare_cached(sql)?;
+        let rows = stmt.query_map(params, map)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Browse one node: its own details and a page of its children.
     ///
     /// # Errors
@@ -557,78 +545,56 @@ impl Library {
                     children,
                 })
             }
-            Node::Recent => {
+            Node::Recent => Ok(BrowsePage {
                 // Albums newest first: rows are inserted as files are found.
-                let limit = limit.min(RECENT_MAX as i64);
-                let mut stmt = self.conn.prepare(&format!(
-                    "{ALBUM_SELECT} ORDER BY al.id DESC LIMIT ?1 OFFSET ?2"
-                ))?;
-                let children = stmt
-                    .query_map(params![limit, offset], album_node)?
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(BrowsePage {
-                    node: folder("recent", "Recently added", 0),
-                    children,
-                    total: self.album_count()?.min(RECENT_MAX),
-                })
-            }
-            Node::Albums => {
-                let mut stmt = self.conn.prepare(&format!(
-                    "{ALBUM_SELECT} ORDER BY al.title COLLATE NOCASE LIMIT ?1 OFFSET ?2"
-                ))?;
-                let children = stmt
-                    .query_map(params![limit, offset], album_node)?
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(BrowsePage {
-                    node: folder("albums", "Albums", 0),
-                    children,
-                    total: self.album_count()?,
-                })
-            }
-            Node::Artists => {
-                let mut stmt = self.conn.prepare(
+                children: self.rows(
+                    &format!("{ALBUM_SELECT} ORDER BY al.id DESC LIMIT ?1 OFFSET ?2"),
+                    params![limit.min(RECENT_MAX as i64), offset],
+                    album_node,
+                )?,
+                node: folder("recent", "Recently added", 0),
+                total: self.album_count()?.min(RECENT_MAX),
+            }),
+            Node::Albums => Ok(BrowsePage {
+                children: self.rows(
+                    &format!("{ALBUM_SELECT} ORDER BY al.title COLLATE NOCASE LIMIT ?1 OFFSET ?2"),
+                    params![limit, offset],
+                    album_node,
+                )?,
+                node: folder("albums", "Albums", 0),
+                total: self.album_count()?,
+            }),
+            Node::Artists => Ok(BrowsePage {
+                children: self.rows(
                     "SELECT ar.id, ar.name,
                         (SELECT COUNT(*) FROM albums WHERE artist_id = ar.id),
                         (SELECT COUNT(*) FROM tracks WHERE artist_id = ar.id),
                         (SELECT artwork FROM albums WHERE artist_id = ar.id AND artwork IS NOT NULL LIMIT 1)
                      FROM artists ar ORDER BY ar.name COLLATE NOCASE LIMIT ?1 OFFSET ?2",
-                )?;
-                let children = stmt
-                    .query_map(params![limit, offset], |r| {
+                    params![limit, offset],
+                    |r| {
                         let albums: i64 = r.get(2)?;
                         let tracks: i64 = r.get(3)?;
-                        Ok(BrowseNode {
-                            id: format!("artist:{}", r.get::<_, i64>(0)?),
-                            title: r.get(1)?,
-                            subtitle: Some(plural(albums, "album", tracks, "track")),
-                            artwork: r.get(4)?,
-                            browsable: true,
-                            playable: true,
-                            quality: None,
-                            duration_ms: None,
-                        })
-                    })?
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(BrowsePage {
-                    node: folder("artists", "Artists", 0),
-                    children,
-                    total: self.artist_count()?,
-                })
-            }
-            Node::Tracks => {
-                let mut stmt = self.conn.prepare(&format!(
-                    "{TRACK_SELECT} ORDER BY t.title COLLATE NOCASE LIMIT ?1 OFFSET ?2"
-                ))?;
-                let children = stmt
-                    .query_map(params![limit, offset], track_row)?
-                    .map(|r| r.map(|t| track_node(&t)))
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(BrowsePage {
-                    node: folder("tracks", "Tracks", 0),
-                    children,
-                    total: self.track_count()?,
-                })
-            }
+                        Ok(artist_node(
+                            r.get(0)?,
+                            r.get(1)?,
+                            Some(plural(albums, "album", tracks, "track")),
+                            r.get(4)?,
+                        ))
+                    },
+                )?,
+                node: folder("artists", "Artists", 0),
+                total: self.artist_count()?,
+            }),
+            Node::Tracks => Ok(BrowsePage {
+                children: self.rows(
+                    &format!("{TRACK_SELECT} ORDER BY t.title COLLATE NOCASE LIMIT ?1 OFFSET ?2"),
+                    params![limit, offset],
+                    |r| track_row(r).map(|t| track_node(&t)),
+                )?,
+                node: folder("tracks", "Tracks", 0),
+                total: self.track_count()?,
+            }),
             Node::Album(id) => {
                 let node = self
                     .conn
@@ -659,34 +625,30 @@ impl Library {
                     .query_row("SELECT name FROM artists WHERE id = ?1", [id], |r| r.get(0))
                     .optional()?
                     .ok_or_else(|| LibraryError::NoNode(node_id.into()))?;
-                let mut stmt = self.conn.prepare(&format!(
-                    "{ALBUM_SELECT} WHERE al.artist_id = ?1
-                        OR al.id IN (SELECT album_id FROM tracks WHERE artist_id = ?1)
-                     ORDER BY al.year, al.title COLLATE NOCASE LIMIT ?2 OFFSET ?3"
-                ))?;
-                let children = stmt
-                    .query_map(params![id, limit, offset], album_node)?
-                    .collect::<Result<Vec<_>, _>>()?;
+                let children = self.rows(
+                    &format!(
+                        "{ALBUM_SELECT} WHERE al.artist_id = ?1
+                            OR al.id IN (SELECT album_id FROM tracks WHERE artist_id = ?1)
+                         ORDER BY al.year, al.title COLLATE NOCASE LIMIT ?2 OFFSET ?3"
+                    ),
+                    params![id, limit, offset],
+                    album_node,
+                )?;
                 let total: i64 = self.conn.query_row(
                     "SELECT COUNT(*) FROM albums al WHERE al.artist_id = ?1
                         OR al.id IN (SELECT album_id FROM tracks WHERE artist_id = ?1)",
                     [id],
                     |r| r.get(0),
                 )?;
-                let total = total as u64;
                 Ok(BrowsePage {
-                    node: BrowseNode {
-                        id: node_id.into(),
-                        title: name,
-                        subtitle: None,
-                        artwork: children.iter().find_map(|c| c.artwork.clone()),
-                        browsable: true,
-                        playable: true,
-                        quality: None,
-                        duration_ms: None,
-                    },
+                    node: artist_node(
+                        id,
+                        name,
+                        None,
+                        children.iter().find_map(|c| c.artwork.clone()),
+                    ),
                     children,
-                    total,
+                    total: total as u64,
                 })
             }
             Node::Track(id) => {
@@ -709,37 +671,33 @@ impl Library {
     pub fn search(&self, query: &str, limit: u64) -> Result<Vec<BrowseNode>, LibraryError> {
         let q = format!("%{}%", query.trim().replace('%', "\\%").replace('_', "\\_"));
         let limit = limit.clamp(1, 200) as i64;
-        let mut out = Vec::new();
-        let mut stmt = self.conn.prepare(
+        let mut out = self.rows(
             "SELECT id, name FROM artists WHERE name LIKE ?1 ESCAPE '\\'
              ORDER BY name COLLATE NOCASE LIMIT ?2",
+            params![q, limit],
+            |r| {
+                Ok(artist_node(
+                    r.get(0)?,
+                    r.get(1)?,
+                    Some("Artist".into()),
+                    None,
+                ))
+            },
         )?;
-        for r in stmt.query_map(params![q, limit], |r| {
-            Ok(BrowseNode {
-                id: format!("artist:{}", r.get::<_, i64>(0)?),
-                title: r.get(1)?,
-                subtitle: Some("Artist".into()),
-                artwork: None,
-                browsable: true,
-                playable: true,
-                quality: None,
-                duration_ms: None,
-            })
-        })? {
-            out.push(r?);
-        }
-        let mut stmt = self.conn.prepare(&format!(
-            "{ALBUM_SELECT} WHERE al.title LIKE ?1 ESCAPE '\\' ORDER BY al.title COLLATE NOCASE LIMIT ?2"
-        ))?;
-        for r in stmt.query_map(params![q, limit], album_node)? {
-            out.push(r?);
-        }
-        let mut stmt = self.conn.prepare(&format!(
-            "{TRACK_SELECT} WHERE t.title LIKE ?1 ESCAPE '\\' ORDER BY t.title COLLATE NOCASE LIMIT ?2"
-        ))?;
-        for r in stmt.query_map(params![q, limit], track_row)? {
-            out.push(track_node(&r?));
-        }
+        out.extend(self.rows(
+            &format!(
+                "{ALBUM_SELECT} WHERE al.title LIKE ?1 ESCAPE '\\' ORDER BY al.title COLLATE NOCASE LIMIT ?2"
+            ),
+            params![q, limit],
+            album_node,
+        )?);
+        out.extend(self.rows(
+            &format!(
+                "{TRACK_SELECT} WHERE t.title LIKE ?1 ESCAPE '\\' ORDER BY t.title COLLATE NOCASE LIMIT ?2"
+            ),
+            params![q, limit],
+            |r| track_row(r).map(|t| track_node(&t)),
+        )?);
         Ok(out)
     }
 }
@@ -847,6 +805,24 @@ fn track_node(t: &TrackRow) -> BrowseNode {
         playable: true,
         quality: Some(t.quality()).filter(|q| !q.is_empty()),
         duration_ms: t.duration_ms,
+    }
+}
+
+fn artist_node(
+    id: i64,
+    name: String,
+    subtitle: Option<String>,
+    artwork: Option<String>,
+) -> BrowseNode {
+    BrowseNode {
+        id: format!("artist:{id}"),
+        title: name,
+        subtitle,
+        artwork,
+        browsable: true,
+        playable: true,
+        quality: None,
+        duration_ms: None,
     }
 }
 

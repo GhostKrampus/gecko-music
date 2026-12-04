@@ -256,7 +256,7 @@ impl Player {
         self.repeat
     }
     #[must_use]
-    pub fn shuffle(&self) -> bool {
+    pub fn is_shuffled(&self) -> bool {
         self.unshuffled.is_some()
     }
     /// Unique id of the queue entry at `index` (play order).
@@ -309,9 +309,30 @@ impl Player {
         });
     }
 
+    /// Make `index` current and start loading it.
+    fn load(&mut self, index: usize) {
+        self.set_index(Some(index));
+        self.set_state(PlaybackState::Loading);
+    }
+
     fn alloc_uid(&mut self) -> u64 {
         self.next_uid += 1;
         self.next_uid
+    }
+
+    /// `n` new queue entry ids, in order.
+    fn fresh_uids(&mut self, n: usize) -> Vec<u64> {
+        let first = self.next_uid + 1;
+        self.next_uid += n as u64;
+        (first..=self.next_uid).collect()
+    }
+
+    /// Reorder the queue, keeping each entry with its id.
+    fn reorder(&mut self, f: impl FnOnce(&mut Vec<(u64, TrackRef)>)) {
+        let mut pairs: Vec<(u64, TrackRef)> =
+            self.uids.drain(..).zip(self.queue.drain(..)).collect();
+        f(&mut pairs);
+        (self.uids, self.queue) = pairs.into_iter().unzip();
     }
 
     fn emit_queue(&mut self) {
@@ -322,7 +343,7 @@ impl Player {
 
     fn emit_modes(&mut self) {
         self.events.emit(CoreEvent::ModesChanged {
-            shuffle: self.shuffle(),
+            shuffle: self.is_shuffled(),
             repeat: self.repeat,
         });
     }
@@ -340,9 +361,7 @@ impl Player {
         if start >= tracks.len() {
             return Err(PlayerError::OutOfRange(start));
         }
-        let first = self.next_uid + 1;
-        self.next_uid += tracks.len() as u64;
-        self.uids = (first..=self.next_uid).collect();
+        self.uids = self.fresh_uids(tracks.len());
         self.queue = tracks;
         let mut start = start;
         if self.unshuffled.is_some() {
@@ -351,8 +370,7 @@ impl Player {
             start = 0;
         }
         self.emit_queue();
-        self.set_index(Some(start));
-        self.set_state(PlaybackState::Loading);
+        self.load(start);
         Ok(())
     }
 
@@ -408,16 +426,17 @@ impl Player {
         match self.index {
             Some(i) if i > index => self.index = Some(i - 1),
             Some(i) if i == index => {
-                let was_paused = self.state == PlaybackState::Paused;
                 if self.state == PlaybackState::Ended {
                     // Nothing is playing; stay ended on the entry that moved up.
                     self.set_index(Some(i.min(self.queue.len() - 1)));
                 } else if i < self.queue.len() {
+                    let next = if self.state == PlaybackState::Paused {
+                        PlaybackState::Paused
+                    } else {
+                        PlaybackState::Loading
+                    };
                     self.set_index(Some(i));
-                    self.set_state(PlaybackState::Loading);
-                    if was_paused {
-                        self.set_state(PlaybackState::Paused);
-                    }
+                    self.set_state(next);
                 } else {
                     // Removed the last entry while it was current.
                     self.set_index(Some(i - 1));
@@ -470,7 +489,7 @@ impl Player {
     /// rest of the queue is shuffled after it. Off: the original order comes
     /// back and playback continues from the current track's place in it.
     pub fn set_shuffle(&mut self, on: bool) {
-        if on == self.shuffle() {
+        if on == self.is_shuffled() {
             return;
         }
         if on {
@@ -484,14 +503,8 @@ impl Player {
             }
         } else if let Some(order) = self.unshuffled.take() {
             let current = self.index.map(|i| self.uids[i]);
-            let mut pairs: Vec<(u64, TrackRef)> =
-                self.uids.drain(..).zip(self.queue.drain(..)).collect();
             let rank = |u: &u64| order.iter().position(|o| o == u).unwrap_or(usize::MAX);
-            pairs.sort_by_key(|(u, _)| rank(u));
-            for (u, t) in pairs {
-                self.uids.push(u);
-                self.queue.push(t);
-            }
+            self.reorder(|pairs| pairs.sort_by_key(|(u, _)| rank(u)));
             self.index = current.and_then(|c| self.uids.iter().position(|&u| u == c));
         }
         self.emit_queue();
@@ -525,9 +538,7 @@ impl Player {
             return false;
         }
         let n = saved.tracks.len();
-        let first = self.next_uid + 1;
-        self.next_uid += n as u64;
-        self.uids = (first..=self.next_uid).collect();
+        self.uids = self.fresh_uids(n);
         self.unshuffled = saved.unshuffled.and_then(|order| {
             let ok = order.len() == n && order.iter().all(|&i| i < n);
             ok.then(|| order.iter().map(|&i| self.uids[i]).collect())
@@ -547,15 +558,13 @@ impl Player {
 
     /// Put `start` first and shuffle everything else after it.
     fn shuffle_around(&mut self, start: usize) {
-        let mut pairs: Vec<(u64, TrackRef)> =
-            self.uids.drain(..).zip(self.queue.drain(..)).collect();
-        let first = pairs.remove(start);
-        self.rng.shuffle(&mut pairs);
-        pairs.insert(0, first);
-        for (u, t) in pairs {
-            self.uids.push(u);
-            self.queue.push(t);
-        }
+        let mut rng = std::mem::replace(&mut self.rng, SplitMix64(0));
+        self.reorder(|pairs| {
+            let first = pairs.remove(start);
+            rng.shuffle(pairs);
+            pairs.insert(0, first);
+        });
+        self.rng = rng;
     }
 
     /// The decode pipeline reports that the current track is ready.
@@ -589,8 +598,7 @@ impl Player {
             PlaybackState::Ended => {
                 // Play again from the top of the queue (an ended queue is
                 // never empty: emptying it goes to Idle).
-                self.set_index(Some(0));
-                self.set_state(PlaybackState::Loading);
+                self.load(0);
                 Ok(())
             }
             PlaybackState::Idle => Err(PlayerError::EmptyQueue),
@@ -709,8 +717,7 @@ impl Player {
         };
         match self.next_index(i, true) {
             Some(n) => {
-                self.set_index(Some(n));
-                self.set_state(PlaybackState::Loading);
+                self.load(n);
             }
             None => self.finish(),
         }
@@ -725,8 +732,7 @@ impl Player {
         if index >= self.queue.len() {
             return Err(PlayerError::OutOfRange(index));
         }
-        self.set_index(Some(index));
-        self.set_state(PlaybackState::Loading);
+        self.load(index);
         Ok(())
     }
 
@@ -742,8 +748,7 @@ impl Player {
         if self.position_ms > 3_000 || i == 0 {
             return self.seek(0);
         }
-        self.set_index(Some(i - 1));
-        self.set_state(PlaybackState::Loading);
+        self.load(i - 1);
         Ok(())
     }
 
@@ -777,8 +782,7 @@ impl Player {
         }
         match self.next_index(i, false) {
             Some(n) => {
-                self.set_index(Some(n));
-                self.set_state(PlaybackState::Loading);
+                self.load(n);
             }
             None => self.finish(),
         }
@@ -1075,7 +1079,7 @@ mod tests {
         p.next().unwrap();
         assert_eq!(p.current().unwrap().id, "t2");
         p.set_shuffle(true);
-        assert!(p.shuffle());
+        assert!(p.is_shuffled());
         assert_eq!(p.index(), Some(0));
         assert_eq!(p.current().unwrap().id, "t2");
         let mut sorted = ids(&p);

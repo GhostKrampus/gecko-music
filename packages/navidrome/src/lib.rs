@@ -118,11 +118,7 @@ impl Server {
             }
             Err(_) => params.push(("format", "raw".into())),
         }
-        let mut url = Client::new(&self.base)
-            .get("rest/stream.view")
-            .queries(self.auth())
-            .queries(params)
-            .full_url();
+        let mut url = self.url("stream", &params);
         // A hint for the decoder (it still checks the bytes).
         if let Some(s) = suffix.filter(|s| self.quality == "original" && !s.is_empty()) {
             url.push_str(&format!("&_=x.{s}"));
@@ -173,9 +169,7 @@ pub fn track_from(server: &Server, s: &Value, artwork: Option<String>) -> Option
     }
     let text = |k: &str| opt_str(s, k).map(str::to_string);
     let num = |k: &str| s[k].as_u64();
-    let original = server.quality == "original";
-    let suffix = text("suffix");
-    Some(Track {
+    let mut t = Track {
         source_id: id.to_string(),
         uri: package_uri(ID, id),
         title: text("title").unwrap_or_else(|| "Untitled".into()),
@@ -187,31 +181,24 @@ pub fn track_from(server: &Server, s: &Value, artwork: Option<String>) -> Option
         year: num("year").map(|n| n as i32),
         genre: text("genre"),
         duration_ms: num("duration").map(|d| d * 1000),
-        codec: if original {
-            suffix.as_deref().map(codec_name)
-        } else {
-            Some("MP3".into())
-        },
-        sample_rate: if original {
-            num("samplingRate").map(|n| n as u32)
-        } else {
-            None
-        },
-        bits_per_sample: if original {
-            num("bitDepth").map(|n| n as u32).filter(|b| *b > 0)
-        } else {
-            None
-        },
+        codec: text("suffix").as_deref().map(codec_name),
+        sample_rate: num("samplingRate").map(|n| n as u32),
+        bits_per_sample: num("bitDepth").map(|n| n as u32).filter(|b| *b > 0),
         channels: num("channelCount").map(|n| n as u32),
-        bitrate_kbps: if original {
-            num("bitRate").map(|n| n as u32)
-        } else {
-            server.quality.parse().ok()
-        },
-        file_size: if original { num("size") } else { None },
+        bitrate_kbps: num("bitRate").map(|n| n as u32),
+        file_size: num("size"),
         artwork,
         ..Default::default()
-    })
+    };
+    if server.quality != "original" {
+        // The server transcodes to MP3 at the chosen bitrate.
+        t.codec = Some("MP3".into());
+        t.sample_rate = None;
+        t.bits_per_sample = None;
+        t.file_size = None;
+        t.bitrate_kbps = server.quality.parse().ok();
+    }
+    Some(t)
 }
 
 fn codec_name(suffix: &str) -> String {

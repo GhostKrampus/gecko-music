@@ -134,6 +134,24 @@ pub(crate) fn safe_relative(rel: &str) -> bool {
             .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
+/// Where a package's code is installed: `install_root/<id>/<version>`.
+/// Both must be single safe path parts, so a manifest can't aim outside
+/// `install_root`.
+pub(crate) fn install_dir(
+    install_root: &Path,
+    id: &str,
+    version: &str,
+) -> Result<PathBuf, LoadError> {
+    let one_part = |s: &str| safe_relative(s) && !s.contains('/');
+    if !one_part(id) {
+        return Err(LoadError::Manifest(format!("bad id: {id}")));
+    }
+    if !one_part(version) {
+        return Err(LoadError::Manifest(format!("bad version: {version}")));
+    }
+    Ok(install_root.join(id).join(version))
+}
+
 impl NativePackage {
     /// Verify, install and load the package found in `package_dir` (an
     /// unpacked .gko). The library is copied to `install_root/<id>/<version>/`.
@@ -166,7 +184,7 @@ impl NativePackage {
             )));
         }
 
-        let dest_dir = install_root.join(&manifest.id).join(&manifest.version);
+        let dest_dir = install_dir(install_root, &manifest.id, &manifest.version)?;
         std::fs::create_dir_all(&dest_dir)?;
         let file_name = Path::new(rel)
             .file_name()
@@ -276,5 +294,29 @@ impl Drop for NativePackage {
         let t = unsafe { &*self.table };
         (t.shutdown)();
         let _ = &self.host; // kept alive until after shutdown
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn install_dir_stays_inside_the_root() {
+        let root = Path::new("/data/pkgs");
+        assert_eq!(
+            install_dir(root, "app.gecko.lyrics", "1.2.0").unwrap(),
+            root.join("app.gecko.lyrics").join("1.2.0")
+        );
+        for (id, version) in [
+            ("..", "1"),
+            ("a/b", "1"),
+            ("x", "../1"),
+            ("x", "1/2"),
+            ("", "1"),
+            ("x", "/abs"),
+        ] {
+            assert!(install_dir(root, id, version).is_err(), "{id} {version}");
+        }
     }
 }

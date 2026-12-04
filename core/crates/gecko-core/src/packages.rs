@@ -58,8 +58,6 @@ pub enum PackageError {
     },
     #[error(transparent)]
     Library(#[from] LibraryError),
-    #[error("library: {0}")]
-    Sql(#[from] rusqlite::Error),
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
 }

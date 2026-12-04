@@ -73,13 +73,11 @@ pub enum CoreError {
     #[error("the core has not been started")]
     NotStarted,
     #[error("library: {0}")]
-    Library(#[from] rusqlite::Error),
+    Library(#[from] library::LibraryError),
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
     #[error(transparent)]
     Player(#[from] PlayerError),
-    #[error(transparent)]
-    Browse(#[from] library::LibraryError),
 }
 
 /// A locked, read-only view of the player (see [`Core::player`]). Changes
@@ -192,7 +190,7 @@ impl Core {
             index: player.index(),
             position_ms: player.position_ms(),
             duration_ms: player.current().and_then(|t| t.duration_ms),
-            shuffle: player.shuffle(),
+            shuffle: player.is_shuffled(),
             repeat: player.repeat(),
         })
     }

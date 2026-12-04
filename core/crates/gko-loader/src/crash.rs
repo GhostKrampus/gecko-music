@@ -1,12 +1,17 @@
 //! Crash tracking for native packages.
 //!
-//! Before calling into a native package the host writes a marker naming it;
-//! after the call returns the marker is removed. If the process dies inside
-//! the call, the marker survives. On the next start [`CrashGuard::open`]
-//! counts it, and a package with two crashes in a row is disabled until the
-//! user re-enables it (safe mode).
+//! Before calling into a package the host writes a marker file for it
+//! (one per package, held while any call into it runs); when the last call
+//! returns the marker is removed. If the process dies inside a call, the
+//! marker survives. On the next start [`CrashGuard::open`] counts it, and a
+//! package with two crashes in a row is disabled until the user re-enables
+//! it (safe mode).
+//!
+//! Rust callers hold an [`ActiveCall`] from [`CrashGuard::enter`]; callers
+//! across the FFI that can't hold one use [`CrashGuard::begin_call`] and
+//! [`CrashGuard::end_call`]. Both count calls the same way.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use parking_lot::Mutex;
@@ -22,21 +27,39 @@ struct CrashState {
     disabled: Vec<String>,
 }
 
+impl CrashState {
+    /// One more crash in a row for `id`; disables it at [`CRASH_LIMIT`].
+    fn count_crash(&mut self, id: String) {
+        let n = self.crashes.entry(id.clone()).or_insert(0);
+        *n += 1;
+        let n = *n;
+        if n >= CRASH_LIMIT && !self.disabled.contains(&id) {
+            log::error!("disabling package {id} after {n} crashes in a row");
+            self.disabled.push(id);
+        }
+    }
+}
+
 pub struct CrashGuard {
     dir: PathBuf,
     state: Mutex<CrashState>,
+    /// Calls running per package id; its marker exists while this is > 0.
+    active: Mutex<HashMap<String, usize>>,
 }
 
-/// Removes the in-call marker when dropped (the call returned or unwound).
+/// Ends the call when dropped (it returned or unwound).
 pub struct ActiveCall<'a> {
     guard: &'a CrashGuard,
+    id: String,
 }
 
 impl Drop for ActiveCall<'_> {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(self.guard.marker_path());
+        self.guard.leave(&self.id);
     }
 }
+
+const MARKER_PREFIX: &str = "active-";
 
 impl CrashGuard {
     /// Open the guard in `dir` and account for a crash left by the last run.
@@ -48,23 +71,29 @@ impl CrashGuard {
         let guard = CrashGuard {
             dir: dir.to_path_buf(),
             state: Mutex::new(Self::load(dir)),
+            active: Mutex::new(HashMap::new()),
         };
-        if let Ok(id) = std::fs::read_to_string(guard.marker_path()) {
-            let id = id.trim().to_string();
-            if !id.is_empty() {
-                log::warn!("native package {id} was running when the app last died");
-                let mut state = guard.state.lock();
-                let n = {
-                    let n = state.crashes.entry(id.clone()).or_insert(0);
-                    *n += 1;
-                    *n
-                };
-                if n >= CRASH_LIMIT && !state.disabled.contains(&id) {
-                    log::error!("disabling native package {id} after {n} crashes in a row");
-                    state.disabled.push(id);
+        let mut crashed = Vec::new();
+        for entry in std::fs::read_dir(dir)?.flatten() {
+            let name = entry.file_name();
+            if !name.to_string_lossy().starts_with(MARKER_PREFIX) {
+                continue;
+            }
+            if let Ok(id) = std::fs::read_to_string(entry.path()) {
+                let id = id.trim();
+                if !id.is_empty() {
+                    crashed.push(id.to_string());
                 }
             }
-            std::fs::remove_file(guard.marker_path())?;
+            std::fs::remove_file(entry.path())?;
+        }
+        if !crashed.is_empty() {
+            let mut state = guard.state.lock();
+            for id in crashed {
+                log::warn!("native package {id} was running when the app last died");
+                state.count_crash(id);
+            }
+            drop(state);
             guard.save()?;
         }
         Ok(guard)
@@ -84,8 +113,21 @@ impl CrashGuard {
         std::fs::rename(tmp, self.dir.join("crashes.json"))
     }
 
-    fn marker_path(&self) -> PathBuf {
-        self.dir.join("active-native-call")
+    /// The marker for `id`. Hex keeps any id a plain file name.
+    fn marker_path(&self, id: &str) -> PathBuf {
+        let hex: String = id.bytes().map(|b| format!("{b:02x}")).collect();
+        self.dir.join(format!("{MARKER_PREFIX}{hex}"))
+    }
+
+    fn leave(&self, id: &str) {
+        let mut active = self.active.lock();
+        if let Some(n) = active.get_mut(id) {
+            *n -= 1;
+            if *n == 0 {
+                active.remove(id);
+                let _ = std::fs::remove_file(self.marker_path(id));
+            }
+        }
     }
 
     pub fn is_disabled(&self, id: &str) -> bool {
@@ -101,8 +143,11 @@ impl CrashGuard {
     /// # Errors
     /// If the call marker can't be written.
     pub fn enter(&self, id: &str) -> std::io::Result<ActiveCall<'_>> {
-        std::fs::write(self.marker_path(), id)?;
-        Ok(ActiveCall { guard: self })
+        self.begin_call(id)?;
+        Ok(ActiveCall {
+            guard: self,
+            id: id.to_string(),
+        })
     }
 
     /// A call finished normally: the crash streak resets.
@@ -123,7 +168,13 @@ impl CrashGuard {
     /// # Errors
     /// If the call marker can't be written.
     pub fn begin_call(&self, id: &str) -> std::io::Result<()> {
-        std::fs::write(self.marker_path(), id)
+        let mut active = self.active.lock();
+        let n = active.entry(id.to_string()).or_insert(0);
+        if *n == 0 {
+            std::fs::write(self.marker_path(id), id)?;
+        }
+        *n += 1;
+        Ok(())
     }
 
     /// Finish a call started with [`CrashGuard::begin_call`]. `ok == false`
@@ -133,7 +184,7 @@ impl CrashGuard {
     /// # Errors
     /// If the crash record can't be written.
     pub fn end_call(&self, id: &str, ok: bool) -> std::io::Result<bool> {
-        let _ = std::fs::remove_file(self.marker_path());
+        self.leave(id);
         if ok {
             self.record_success(id)?;
         } else {
@@ -147,18 +198,7 @@ impl CrashGuard {
     /// # Errors
     /// If the crash record can't be written.
     pub fn record_crash(&self, id: &str) -> std::io::Result<()> {
-        {
-            let mut state = self.state.lock();
-            let n = {
-                let n = state.crashes.entry(id.to_string()).or_insert(0);
-                *n += 1;
-                *n
-            };
-            if n >= CRASH_LIMIT && !state.disabled.iter().any(|d| d == id) {
-                log::error!("disabling package {id} after {n} crashes in a row");
-                state.disabled.push(id.to_string());
-            }
-        }
+        self.state.lock().count_crash(id.to_string());
         self.save()
     }
 
@@ -229,6 +269,25 @@ mod tests {
     }
 
     #[test]
+    fn overlapping_calls_keep_each_package_marked() {
+        let dir = tempfile::tempdir().unwrap();
+        let g = CrashGuard::open(dir.path()).unwrap();
+        let a1 = g.enter("pkg.a").unwrap();
+        let a2 = g.enter("pkg.a").unwrap();
+        g.begin_call("pkg.k").unwrap();
+        drop(a1);
+        assert!(g.marker_path("pkg.a").exists(), "a2 still runs");
+        assert!(!g.end_call("pkg.k", true).unwrap());
+        assert!(g.marker_path("pkg.a").exists(), "ending k leaves a alone");
+        // Die with pkg.a still inside a call.
+        std::mem::forget(a2);
+        drop(g);
+        let g = CrashGuard::open(dir.path()).unwrap();
+        assert_eq!(g.crash_count("pkg.a"), 1);
+        assert_eq!(g.crash_count("pkg.k"), 0);
+    }
+
+    #[test]
     fn caught_crashes_disable_too() {
         let dir = tempfile::tempdir().unwrap();
         let g = CrashGuard::open(dir.path()).unwrap();
@@ -243,7 +302,7 @@ mod tests {
             g.end_call("dex", false).unwrap(),
             "second crash in a row disables"
         );
-        assert!(!dir.path().join("active-native-call").exists());
+        assert!(!g.marker_path("dex").exists());
         // Survives a restart.
         assert!(CrashGuard::open(dir.path()).unwrap().is_disabled("dex"));
     }

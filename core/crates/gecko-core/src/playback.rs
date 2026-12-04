@@ -35,7 +35,7 @@ struct Entry {
 }
 
 impl Link {
-    fn token(&mut self) -> u64 {
+    fn alloc_token(&mut self) -> u64 {
         self.next_token += 1;
         self.next_token
     }
@@ -46,38 +46,27 @@ pub(crate) fn sync(p: &mut Player, link: &mut Link, engine: &AudioEngine) {
     let current = p
         .index()
         .and_then(|i| Some((p.uid_at(i)?, p.current()?.uri.clone())));
-    match current {
-        None => {
-            if link.loaded.take().is_some() {
-                engine.stop();
-            }
-            link.preloaded = None;
-            return;
+    let Some((uid, Some(uri))) = current else {
+        // Nothing to play, or a simulated track (no audio): stop the engine.
+        if link.loaded.take().is_some() {
+            engine.stop();
         }
-        Some((_, None)) => {
-            // A simulated track (no audio): nothing for the engine to do.
-            if link.loaded.take().is_some() {
-                engine.stop();
-            }
-            link.preloaded = None;
-            if p.state() == PlaybackState::Loading {
-                let _ = p.on_ready();
-            }
-            return;
+        link.preloaded = None;
+        if current.is_some() && p.state() == PlaybackState::Loading {
+            let _ = p.on_ready();
         }
-        Some((uid, Some(uri))) => {
-            let moved = link.loaded.map(|e| e.uid) != Some(uid);
-            let sought = p.seek_gen() != link.loaded_seek_gen;
-            if moved || sought {
-                let token = link.token();
-                // A new entry starts at 0 unless it was restored paused mid-track.
-                engine.load(token, uri, p.position_ms());
-                link.loaded = Some(Entry { uid, token });
-                link.loaded_seek_gen = p.seek_gen();
-                link.preloaded = None;
-                link.preload_committed = false;
-            }
-        }
+        return;
+    };
+    let moved = link.loaded.map(|e| e.uid) != Some(uid);
+    let sought = p.seek_gen() != link.loaded_seek_gen;
+    if moved || sought {
+        let token = link.alloc_token();
+        // A new entry starts at 0 unless it was restored paused mid-track.
+        engine.load(token, uri, p.position_ms());
+        link.loaded = Some(Entry { uid, token });
+        link.loaded_seek_gen = p.seek_gen();
+        link.preloaded = None;
+        link.preload_committed = false;
     }
 
     match p.state() {
@@ -94,7 +83,7 @@ pub(crate) fn sync(p: &mut Player, link: &mut Link, engine: &AudioEngine) {
         // The old next track is already queued behind this one; the only way
         // to change it is to restart the current track where it is.
         if let (Some(loaded), Some(uri)) = (link.loaded, p.current().and_then(|t| t.uri.clone())) {
-            let token = link.token();
+            let token = link.alloc_token();
             engine.load(token, uri, p.position_ms());
             link.loaded = Some(Entry {
                 uid: loaded.uid,
@@ -106,12 +95,12 @@ pub(crate) fn sync(p: &mut Player, link: &mut Link, engine: &AudioEngine) {
     }
     match next {
         Some((uid, uri)) => {
-            // Keep the preload if it already is this entry. With repeat-one
-            // that is the playing entry itself, held in its own slot with
-            // its own token.
+            // Keep the preload if it already holds this queue entry. With
+            // repeat-one the entry is the playing one itself; it still gets
+            // a preload slot (and token) of its own.
             let have = link.preloaded.map(|e| e.uid) == Some(uid);
             if !have {
-                let token = link.token();
+                let token = link.alloc_token();
                 engine.preload(token, Some(uri));
                 link.preloaded = Some(Entry { uid, token });
                 link.preloaded_duration = None;

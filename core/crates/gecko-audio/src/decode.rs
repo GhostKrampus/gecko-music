@@ -237,13 +237,9 @@ impl SymDecoder {
             .make(&params, &DecoderOptions::default())
             .map_err(|e| DecodeError::Format(e.to_string()))?;
         let sample_rate = params.sample_rate.ok_or(DecodeError::NoSpec)?;
-        let channels = params
-            .channels
-            .map(|c| c.count() as u16)
-            .ok_or(DecodeError::NoSpec);
         // Some decoders only learn the layout from the first packet; fall
         // back to stereo and correct it then.
-        let channels = channels.unwrap_or(2);
+        let channels = params.channels.map_or(2, |c| c.count() as u16);
         let float_pcm = [
             CODEC_TYPE_PCM_F32LE,
             CODEC_TYPE_PCM_F32BE,
