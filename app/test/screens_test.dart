@@ -81,7 +81,7 @@ void main() {
   final cover = FakeData.coverFor(4);
 
   test('screens package loads without warnings, with and without a look', () async {
-    for (final look in [null, '../packages/look', '../packages/look-paper', '../packages/look-oled']) {
+    for (final look in [null, '../packages/looks/default', '../packages/looks/paper', '../packages/looks/oled']) {
       final pkg = await ScreensPackage.load('../packages/screens', lookDir: look);
       expect(pkg.doc.warnings, isEmpty, reason: pkg.doc.warnings.join('\n'));
       expect(pkg.doc.tabs.map((t) => t.screen), ['home', 'library', 'search', 'settings']);
@@ -108,13 +108,13 @@ void main() {
     ('home-again', 'tab:home'),
   ];
 
-  for (final look in const ['look', 'look-paper', 'look-oled']) {
+  for (final look in const ['default', 'paper', 'oled']) {
     for (final size in const [Size(390, 844), Size(360, 640)]) {
       testWidgets('screens draw with $look at ${size.width.toInt()}x${size.height.toInt()}', (tester) async {
         tester.view.physicalSize = size * 3;
         tester.view.devicePixelRatio = 3;
         addTearDown(tester.view.reset);
-        final pkg = await tester.runAsync(() => ScreensPackage.load('../packages/screens', lookDir: '../packages/$look'));
+        final pkg = await tester.runAsync(() => ScreensPackage.load('../packages/screens', lookDir: '../packages/looks/$look'));
         final source = FakeSource(demo(cover));
         final data = FakeData(cover);
         final view = GlobalKey<ScreensViewState>();

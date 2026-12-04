@@ -2,12 +2,14 @@
 //! Dart downloads; Rust checks the signature before anything is unpacked
 //! into the store.
 
+use crate::api::error::BridgeError;
 use std::path::PathBuf;
 
 use gecko_core::Core;
 use gko_loader::archive;
 
 /// One installed package.
+#[non_exhaustive]
 pub struct StorePackage {
     pub id: String,
     pub name: String,
@@ -20,17 +22,8 @@ pub struct StorePackage {
     pub signer: String,
 }
 
-fn store_path() -> anyhow::Result<PathBuf> {
-    Ok(Core::get()?.data_dir().join("packages/store"))
-}
-
-/// `keys`: trusted public keys, hex, separated by commas.
-pub(crate) fn trusted(keys: &str) -> anyhow::Result<Vec<ed25519_dalek::VerifyingKey>> {
-    keys.split(',')
-        .map(str::trim)
-        .filter(|k| !k.is_empty())
-        .map(crate::spike::parse_key)
-        .collect()
+fn store_path() -> Result<PathBuf, BridgeError> {
+    Ok(Core::get()?.packages().store_dir())
 }
 
 impl From<archive::Installed> for StorePackage {
@@ -47,22 +40,25 @@ impl From<archive::Installed> for StorePackage {
     }
 }
 
-/// Verify the `.gko` at `file` and install it (replacing an older version).
-pub fn store_install(file: String, trusted_keys: String) -> anyhow::Result<StorePackage> {
-    let keys = trusted(&trusted_keys)?;
-    let inst = archive::install(std::path::Path::new(&file), &store_path()?, &keys)?;
+/// Verify the `.gko` at `file` against the core's trusted keys and install
+/// it (replacing an older version).
+pub fn store_install(file: &str) -> Result<StorePackage, BridgeError> {
+    let inst = Core::get()?
+        .packages()
+        .install(std::path::Path::new(file))?;
     Ok(inst.into())
 }
 
 /// Installed packages whose signature still checks out.
-pub fn store_installed(trusted_keys: String) -> anyhow::Result<Vec<StorePackage>> {
-    let keys = trusted(&trusted_keys)?;
-    Ok(archive::list(&store_path()?, &keys)
+pub fn store_installed() -> Result<Vec<StorePackage>, BridgeError> {
+    Ok(Core::get()?
+        .packages()
+        .installed()
         .into_iter()
         .map(Into::into)
         .collect())
 }
 
-pub fn store_remove(id: String) -> anyhow::Result<()> {
-    Ok(archive::remove(&store_path()?, &id)?)
+pub fn store_remove(id: &str) -> Result<(), BridgeError> {
+    Ok(archive::remove(&store_path()?, id)?)
 }

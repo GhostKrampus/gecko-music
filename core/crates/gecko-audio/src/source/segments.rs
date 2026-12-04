@@ -15,12 +15,12 @@ use std::time::{Duration, Instant};
 
 use symphonia::core::io::MediaSource;
 
-use crate::source::{agent, fetch, redact};
-use crate::ts::TsDemux;
+use super::ts::TsDemux;
+use super::{agent, fetch, redact};
 
 /// AES-128 (CBC, PKCS#7) as HLS uses it. Keys are fetched from `uri`.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Key {
+pub(crate) struct Key {
     pub uri: String,
     /// Explicit IV; otherwise the segment's sequence number.
     pub iv: Option<[u8; 16]>,
@@ -28,7 +28,7 @@ pub struct Key {
 
 /// One piece of the stream.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Part {
+pub(crate) struct Part {
     pub url: String,
     /// Inclusive byte range of `url`, if only part of it.
     pub range: Option<(u64, u64)>,
@@ -59,7 +59,7 @@ impl Part {
 pub type Refresh = Box<dyn FnMut() -> io::Result<Vec<Part>> + Send>;
 
 /// What to play.
-pub struct Plan {
+pub(crate) struct Plan {
     pub parts: Vec<Part>,
     /// Live: called every `refresh_every` for the playlist's newer parts.
     pub refresh: Option<Refresh>,
@@ -71,16 +71,20 @@ impl std::fmt::Debug for Plan {
         f.debug_struct("Plan")
             .field("parts", &self.parts)
             .field("live", &self.refresh.is_some())
+            .field("refresh_every", &self.refresh_every)
             .finish()
     }
 }
 
 impl Plan {
-    pub fn total_ms(&self) -> u64 {
+    /// The length of every part together (tests check plans with it).
+    #[cfg(test)]
+    pub(crate) fn total_ms(&self) -> u64 {
         self.parts.iter().map(|p| p.duration_ms).sum()
     }
 
     /// The part holding `ms` and where it starts.
+    #[must_use]
     pub fn find(&self, ms: u64) -> (usize, u64) {
         let mut at = 0;
         for (i, p) in self.parts.iter().enumerate() {
@@ -108,6 +112,9 @@ impl SegmentSource {
     /// Start fetching `plan` from the part holding `start_ms`. Returns the
     /// source and the start of that part, in ms. A live stream starts near
     /// its live edge instead.
+    ///
+    /// # Errors
+    /// If the first segment can't be fetched.
     pub fn start(
         plan: Plan,
         headers: Vec<(String, String)>,
@@ -164,7 +171,7 @@ impl SegmentSource {
                                 .collect();
                             if fresh.is_empty() {
                                 // A live stream that stopped growing has ended.
-                                if quiet_since.elapsed() > Duration::from_secs(60) {
+                                if quiet_since.elapsed() > Duration::from_mins(1) {
                                     return;
                                 }
                             } else {
@@ -216,19 +223,18 @@ impl Worker {
 
     fn decrypt(&mut self, p: &Part, data: Vec<u8>) -> io::Result<Vec<u8>> {
         let Some(key) = &p.key else { return Ok(data) };
-        let k = match self.keys.get(&key.uri) {
-            Some(k) => *k,
-            None => {
-                let raw = fetch(&self.agent, &key.uri, &self.headers, None)?;
-                let k: [u8; 16] = raw
-                    .get(..16)
-                    .and_then(|s| s.try_into().ok())
-                    .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "bad AES-128 key"))?;
-                self.keys.insert(key.uri.clone(), k);
-                k
-            }
+        let k = if let Some(k) = self.keys.get(&key.uri) {
+            *k
+        } else {
+            let raw = fetch(&self.agent, &key.uri, &self.headers, None)?;
+            let k: [u8; 16] = raw
+                .get(..16)
+                .and_then(|s| s.try_into().ok())
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "bad AES-128 key"))?;
+            self.keys.insert(key.uri.clone(), k);
+            k
         };
-        let iv = key.iv.unwrap_or_else(|| (p.seq as u128).to_be_bytes());
+        let iv = key.iv.unwrap_or_else(|| u128::from(p.seq).to_be_bytes());
         aes128_cbc_decrypt(&k, &iv, data)
     }
 
@@ -269,7 +275,7 @@ pub(crate) fn aes128_cbc_decrypt(
     Ok(data)
 }
 
-/// Skip a leading ID3v2 tag.
+/// Skip a leading `ID3v2` tag.
 pub(crate) fn strip_id3(data: &[u8]) -> &[u8] {
     let mut d = data;
     while d.len() >= 10 && &d[..3] == b"ID3" {

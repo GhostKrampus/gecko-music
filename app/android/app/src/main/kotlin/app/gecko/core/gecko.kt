@@ -814,6 +814,8 @@ internal open class UniffiVTableCallbackInterfaceRouteProvider(
 
 
 
+
+
 // For large crates we prevent `MethodTooLargeException` (see #2340)
 // N.B. the name of the extension is very misleading, since it is 
 // rather `InterfaceTooLargeException`, caused by too many methods 
@@ -837,8 +839,6 @@ fun uniffi_gecko_bridge_checksum_func_shell_install_android_code(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_listen(
 ): Short
-fun uniffi_gecko_bridge_checksum_func_shell_native_spike(
-): Short
 fun uniffi_gecko_bridge_checksum_func_shell_next(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_package_call_begin(
@@ -846,6 +846,8 @@ fun uniffi_gecko_bridge_checksum_func_shell_package_call_begin(
 fun uniffi_gecko_bridge_checksum_func_shell_package_call_end(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_package_reenable(
+): Short
+fun uniffi_gecko_bridge_checksum_func_shell_package_secrets(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_pause(
 ): Short
@@ -862,6 +864,8 @@ fun uniffi_gecko_bridge_checksum_func_shell_previous(
 fun uniffi_gecko_bridge_checksum_func_shell_queue_ids(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_queue_songs(
+): Short
+fun uniffi_gecko_bridge_checksum_func_shell_registered_packages(
 ): Short
 fun uniffi_gecko_bridge_checksum_func_shell_reroute(
 ): Short
@@ -958,12 +962,10 @@ fun uniffi_gecko_bridge_fn_func_shell_artwork_dir(uniffi_out_err: UniffiRustCall
 ): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_browse(`nodeId`: RustBuffer.ByValue,`offset`: Long,`limit`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
-fun uniffi_gecko_bridge_fn_func_shell_install_android_code(`packageDir`: RustBuffer.ByValue,`officialKeyHex`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_gecko_bridge_fn_func_shell_install_android_code(`packageDir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_listen(`listener`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
-fun uniffi_gecko_bridge_fn_func_shell_native_spike(`packageDir`: RustBuffer.ByValue,`officialKeyHex`: RustBuffer.ByValue,`method`: RustBuffer.ByValue,`inputJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_next(uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_gecko_bridge_fn_func_shell_package_call_begin(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -971,6 +973,8 @@ fun uniffi_gecko_bridge_fn_func_shell_package_call_begin(`id`: RustBuffer.ByValu
 fun uniffi_gecko_bridge_fn_func_shell_package_call_end(`id`: RustBuffer.ByValue,`ok`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
 fun uniffi_gecko_bridge_fn_func_shell_package_reenable(`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+fun uniffi_gecko_bridge_fn_func_shell_package_secrets(`id`: RustBuffer.ByValue,`secretsJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 fun uniffi_gecko_bridge_fn_func_shell_pause(uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
@@ -987,6 +991,8 @@ fun uniffi_gecko_bridge_fn_func_shell_previous(uniffi_out_err: UniffiRustCallSta
 fun uniffi_gecko_bridge_fn_func_shell_queue_ids(uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_queue_songs(uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+fun uniffi_gecko_bridge_fn_func_shell_registered_packages(uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_reroute(uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
@@ -1140,13 +1146,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_gecko_bridge_checksum_func_shell_browse() != 9006.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_gecko_bridge_checksum_func_shell_install_android_code() != 30115.toShort()) {
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_install_android_code() != 23479.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_listen() != 16686.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_gecko_bridge_checksum_func_shell_native_spike() != 16994.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_next() != 41188.toShort()) {
@@ -1159,6 +1162,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_package_reenable() != 44860.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_package_secrets() != 174.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_pause() != 37344.toShort()) {
@@ -1185,6 +1191,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_gecko_bridge_checksum_func_shell_queue_songs() != 11168.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_registered_packages() != 33158.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_reroute() != 11709.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1197,7 +1206,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_gecko_bridge_checksum_func_shell_seek() != 8691.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_gecko_bridge_checksum_func_shell_set_repeat() != 55069.toShort()) {
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_set_repeat() != 18839.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_set_route_provider() != 40681.toShort()) {
@@ -2443,6 +2452,59 @@ public object FfiConverterTypeShellStatus: FfiConverterRustBuffer<ShellStatus> {
 
 sealed class GeckoException: kotlin.Exception() {
     
+    /**
+     * Start the core with [`shell_start_core`] first.
+     */
+    class NotStarted(
+        ) : GeckoException() {
+        override val message
+            get() = ""
+    }
+    
+    class EmptyQueue(
+        ) : GeckoException() {
+        override val message
+            get() = ""
+    }
+    
+    class OutOfRange(
+        
+        val `index`: kotlin.UInt
+        ) : GeckoException() {
+        override val message
+            get() = "index=${ `index` }"
+    }
+    
+    /**
+     * The player can't do that in its current state.
+     */
+    class InvalidTransition(
+        
+        val `reason`: kotlin.String
+        ) : GeckoException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
+    class NoNode(
+        
+        val `id`: kotlin.String
+        ) : GeckoException() {
+        override val message
+            get() = "id=${ `id` }"
+    }
+    
+    /**
+     * An argument the shell passed couldn't be understood.
+     */
+    class BadInput(
+        
+        val `reason`: kotlin.String
+        ) : GeckoException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
     class Failed(
         
         val `reason`: kotlin.String
@@ -2467,7 +2529,21 @@ public object FfiConverterTypeGeckoError : FfiConverterRustBuffer<GeckoException
         
 
         return when(buf.getInt()) {
-            1 -> GeckoException.Failed(
+            1 -> GeckoException.NotStarted()
+            2 -> GeckoException.EmptyQueue()
+            3 -> GeckoException.OutOfRange(
+                FfiConverterUInt.read(buf),
+                )
+            4 -> GeckoException.InvalidTransition(
+                FfiConverterString.read(buf),
+                )
+            5 -> GeckoException.NoNode(
+                FfiConverterString.read(buf),
+                )
+            6 -> GeckoException.BadInput(
+                FfiConverterString.read(buf),
+                )
+            7 -> GeckoException.Failed(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -2476,6 +2552,34 @@ public object FfiConverterTypeGeckoError : FfiConverterRustBuffer<GeckoException
 
     override fun allocationSize(value: GeckoException): ULong {
         return when(value) {
+            is GeckoException.NotStarted -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is GeckoException.EmptyQueue -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is GeckoException.OutOfRange -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterUInt.allocationSize(value.`index`)
+            )
+            is GeckoException.InvalidTransition -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+            is GeckoException.NoNode -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+            )
+            is GeckoException.BadInput -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
             is GeckoException.Failed -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
@@ -2486,8 +2590,36 @@ public object FfiConverterTypeGeckoError : FfiConverterRustBuffer<GeckoException
 
     override fun write(value: GeckoException, buf: ByteBuffer) {
         when(value) {
-            is GeckoException.Failed -> {
+            is GeckoException.NotStarted -> {
                 buf.putInt(1)
+                Unit
+            }
+            is GeckoException.EmptyQueue -> {
+                buf.putInt(2)
+                Unit
+            }
+            is GeckoException.OutOfRange -> {
+                buf.putInt(3)
+                FfiConverterUInt.write(value.`index`, buf)
+                Unit
+            }
+            is GeckoException.InvalidTransition -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is GeckoException.NoNode -> {
+                buf.putInt(5)
+                FfiConverterString.write(value.`id`, buf)
+                Unit
+            }
+            is GeckoException.BadInput -> {
+                buf.putInt(6)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is GeckoException.Failed -> {
+                buf.putInt(7)
                 FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
@@ -2703,14 +2835,15 @@ public object FfiConverterSequenceTypeShellSong: FfiConverterRustBuffer<List<She
     
 
         /**
-         * Verify a package's signature (official key only) and install its dex files
-         * read-only. Kotlin then loads them with `PackageClassLoader`.
+         * Verify a package's signature against the core's trusted keys and
+         * install its dex files read-only. Kotlin then loads them with
+         * `PackageClassLoader`.
          */
-    @Throws(GeckoException::class) fun `shellInstallAndroidCode`(`packageDir`: kotlin.String, `officialKeyHex`: kotlin.String): AndroidCodeInfo {
+    @Throws(GeckoException::class) fun `shellInstallAndroidCode`(`packageDir`: kotlin.String): AndroidCodeInfo {
             return FfiConverterTypeAndroidCodeInfo.lift(
     uniffiRustCallWithError(GeckoException) { _status ->
     UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_install_android_code(
-        FfiConverterString.lower(`packageDir`),FfiConverterString.lower(`officialKeyHex`),_status)
+        FfiConverterString.lower(`packageDir`),_status)
 }
     )
     }
@@ -2723,16 +2856,6 @@ public object FfiConverterSequenceTypeShellSong: FfiConverterRustBuffer<List<She
         FfiConverterTypeCoreListener.lower(`listener`),_status)
 }
     
-    
-
-    @Throws(GeckoException::class) fun `shellNativeSpike`(`packageDir`: kotlin.String, `officialKeyHex`: kotlin.String, `method`: kotlin.String, `inputJson`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCallWithError(GeckoException) { _status ->
-    UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_native_spike(
-        FfiConverterString.lower(`packageDir`),FfiConverterString.lower(`officialKeyHex`),FfiConverterString.lower(`method`),FfiConverterString.lower(`inputJson`),_status)
-}
-    )
-    }
     
 
     @Throws(GeckoException::class) fun `shellNext`()
@@ -2779,6 +2902,19 @@ public object FfiConverterSequenceTypeShellSong: FfiConverterRustBuffer<List<She
     uniffiRustCallWithError(GeckoException) { _status ->
     UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_package_reenable(
         FfiConverterString.lower(`id`),_status)
+}
+    
+    
+
+        /**
+         * Package `id`'s secrets from the keystore, as a JSON object, for this
+         * run (a headless start has no Flutter side to send them).
+         */
+    @Throws(GeckoException::class) fun `shellPackageSecrets`(`id`: kotlin.String, `secretsJson`: kotlin.String)
+        = 
+    uniffiRustCallWithError(GeckoException) { _status ->
+    UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_package_secrets(
+        FfiConverterString.lower(`id`),FfiConverterString.lower(`secretsJson`),_status)
 }
     
     
@@ -2874,6 +3010,20 @@ public object FfiConverterSequenceTypeShellSong: FfiConverterRustBuffer<List<She
     
 
         /**
+         * Ids of the packages the app registered (kept across restarts), so a
+         * headless start can hand over their secrets.
+         */
+    @Throws(GeckoException::class) fun `shellRegisteredPackages`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCallWithError(GeckoException) { _status ->
+    UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_registered_packages(
+        _status)
+}
+    )
+    }
+    
+
+        /**
          * The output device changed: reopen the stream so the route is decided again.
          */
     @Throws(GeckoException::class) fun `shellReroute`()
@@ -2921,7 +3071,7 @@ public object FfiConverterSequenceTypeShellSong: FfiConverterRustBuffer<List<She
     
 
         /**
-         * "off", "one" or "all".
+         * "off", "one" or "all"; anything else fails.
          */
     @Throws(GeckoException::class) fun `shellSetRepeat`(`mode`: kotlin.String)
         = 

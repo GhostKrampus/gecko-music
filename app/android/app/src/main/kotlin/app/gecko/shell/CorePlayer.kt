@@ -2,6 +2,7 @@ package app.gecko.shell
 
 import android.os.Bundle
 import android.os.Looper
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -103,10 +104,21 @@ class CorePlayer(looper: Looper) : SimpleBasePlayer(looper), CoreListener {
             .build()
     }
 
+    /**
+     * Run a media command. A failure (a bad index, the core not running) is
+     * logged and handed to Media3 as a failed future, like the other shell
+     * classes report theirs.
+     */
     private fun done(block: () -> Unit): ListenableFuture<*> {
-        runCatching(block)
+        val result = runCatching(block)
         refresh(songs = false)
-        return Futures.immediateVoidFuture()
+        return result.fold(
+            onSuccess = { Futures.immediateVoidFuture() },
+            onFailure = {
+                Log.w(TAG, "media command failed", it)
+                Futures.immediateFailedFuture<Unit>(it)
+            },
+        )
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean) =
@@ -162,6 +174,8 @@ class CorePlayer(looper: Looper) : SimpleBasePlayer(looper), CoreListener {
     }
 
     private companion object {
+        const val TAG = "CorePlayer"
+
         val SONG_EVENTS = setOf("queue-changed", "track-changed", "library-changed", "started")
 
         val COMMANDS: Player.Commands = Player.Commands.Builder()

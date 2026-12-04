@@ -4,6 +4,11 @@ description = "Official Lyrics package: word-synced lyrics from files next to yo
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 publish = false
 
 [lib]
@@ -11,9 +16,8 @@ name = "gko_lyrics"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-gko-sdk.workspace = true
-serde_json.workspace = true
-lofty = "0.22"
+gko-sdk = { workspace = true, features = ["http"] }
+lofty.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

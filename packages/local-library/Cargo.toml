@@ -4,6 +4,11 @@ description = "Official Local Library package: scans music folders, reads tags a
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 publish = false
 
 [lib]
@@ -11,11 +16,9 @@ name = "gko_local_library"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-gko-abi.workspace = true
-serde.workspace = true
-serde_json.workspace = true
+gko-sdk.workspace = true
 blake3.workspace = true
-lofty = "0.22"
+lofty.workspace = true
 id3 = "1.16"
 
 [dev-dependencies]

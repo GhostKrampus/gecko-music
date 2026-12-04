@@ -1,13 +1,16 @@
-//! Dart API (flutter_rust_bridge). Keep this file small and boring: every
+//! Dart API (`flutter_rust_bridge`). Keep this file small and boring: every
 //! function maps to one core call. Regenerate bindings after changing it:
 //! `cd app && flutter_rust_bridge_codegen generate`.
 
+use crate::api::error::BridgeError;
 use flutter_rust_bridge::frb;
+use gecko_core::player::Player;
 use gecko_core::{Core, CoreConfig, RepeatMode, TrackRef};
 
 use crate::frb_generated::StreamSink;
 
 /// Mirror of `gecko_core::CoreStatus` for Dart.
+#[non_exhaustive]
 pub struct CoreStatus {
     pub version: String,
     pub started_by: String,
@@ -24,26 +27,20 @@ pub struct CoreStatus {
     pub repeat: String,
 }
 
-fn status_of(core: &Core) -> anyhow::Result<CoreStatus> {
+fn status_of(core: &Core) -> Result<CoreStatus, BridgeError> {
     let s = core.status()?;
     Ok(CoreStatus {
         version: s.version,
         started_by: s.started_by,
         library_schema: s.library_schema,
         track_count: s.track_count,
-        state: serde_json::to_value(s.state)?
-            .as_str()
-            .unwrap_or("unknown")
-            .to_string(),
-        queue_len: s.queue_len as u32,
-        index: s.index.map(|i| i as u32),
+        state: s.state.as_str().to_string(),
+        queue_len: u32::try_from(s.queue_len).unwrap_or(u32::MAX),
+        index: s.index.and_then(|i| u32::try_from(i).ok()),
         position_ms: s.position_ms,
         duration_ms: s.duration_ms,
         shuffle: s.shuffle,
-        repeat: serde_json::to_value(s.repeat)?
-            .as_str()
-            .unwrap_or("off")
-            .to_string(),
+        repeat: s.repeat.as_str().to_string(),
     })
 }
 
@@ -52,16 +49,18 @@ pub fn init_app() {
     flutter_rust_bridge::setup_default_user_utils();
 }
 
-/// Start the core, or attach to the one Kotlin already started.
-pub fn start_core(data_dir: String) -> anyhow::Result<CoreStatus> {
-    let core = Core::start(CoreConfig {
-        data_dir: data_dir.into(),
-        started_by: "flutter".into(),
-    })?;
+/// Start the core, or attach to the one Kotlin already started, and set
+/// the keys packages must be signed by (`trusted_keys`: hex, comma
+/// separated). The core keeps them, so a later headless start trusts the
+/// same keys.
+pub fn start_core(data_dir: String, trusted_keys: &str) -> Result<CoreStatus, BridgeError> {
+    let core = Core::start(CoreConfig::new(data_dir, "flutter"))?;
+    core.packages()
+        .set_trusted_keys(gko_loader::parse_trusted_keys(trusted_keys)?)?;
     status_of(&core)
 }
 
-pub fn core_status() -> anyhow::Result<CoreStatus> {
+pub fn core_status() -> Result<CoreStatus, BridgeError> {
     status_of(&*Core::get()?)
 }
 
@@ -70,17 +69,9 @@ pub fn ping() -> String {
     format!("gecko-core {}", gecko_core::CORE_VERSION)
 }
 
-/// Debug helper: queue `n` simulated (silent) test tracks of 30 s each.
-pub fn queue_test_tracks(n: u32) -> anyhow::Result<()> {
-    let tracks = (0..n.max(1))
-        .map(|i| TrackRef::new(format!("test:{i}"), Some(30_000)))
-        .collect();
-    Ok(Core::get()?.command(|p| p.set_queue(tracks, 0))?)
-}
-
 /// Write the gapless test album (three 8 s tracks of one continuous tone)
 /// into app storage and play it. A click between tracks means a gap.
-pub fn play_test_album() -> anyhow::Result<()> {
+pub fn play_test_album() -> Result<(), BridgeError> {
     let core = Core::get()?;
     let files = gecko_audio::testalbum::write_test_album(&core.data_dir().join("test-album"), 8)?;
     let tracks = files
@@ -94,44 +85,39 @@ pub fn play_test_album() -> anyhow::Result<()> {
 }
 
 /// Play one URI: a file path, `file://` or `http(s)://` URL.
-pub fn play_uri(uri: String) -> anyhow::Result<()> {
+pub fn play_uri(uri: String) -> Result<(), BridgeError> {
     let track = TrackRef::new(uri.clone(), None).with_uri(uri);
     Ok(Core::get()?.command(|p| p.set_queue(vec![track], 0))?)
 }
 
-pub fn toggle() -> anyhow::Result<()> {
-    Ok(Core::get()?.command(|p| p.toggle())?)
+pub fn toggle() -> Result<(), BridgeError> {
+    Ok(Core::get()?.command(Player::toggle)?)
 }
 
-pub fn next() -> anyhow::Result<()> {
-    Ok(Core::get()?.command(|p| p.next())?)
+pub fn next() -> Result<(), BridgeError> {
+    Ok(Core::get()?.command(Player::skip_next)?)
 }
 
-pub fn previous() -> anyhow::Result<()> {
-    Ok(Core::get()?.command(|p| p.previous())?)
+pub fn previous() -> Result<(), BridgeError> {
+    Ok(Core::get()?.command(Player::skip_previous)?)
 }
 
-pub fn seek(position_ms: u64) -> anyhow::Result<()> {
+pub fn seek(position_ms: u64) -> Result<(), BridgeError> {
     Ok(Core::get()?.command(|p| p.seek(position_ms))?)
-}
-
-/// Clock for simulated test tracks; real tracks follow the audio output.
-pub fn tick(elapsed_ms: u64) -> anyhow::Result<()> {
-    Ok(Core::get()?.command(|p| {
-        p.tick(elapsed_ms);
-        Ok(())
-    })?)
 }
 
 /// Play a 1 kHz test tone at `sample_rate` and `bits` (16, 24 or 32-bit
 /// integer): a hi-res output should switch to exactly that format. Tones
 /// above 192 kHz last 5 s (a 32-bit 768 kHz file is 6 MB a second).
-pub fn play_test_tone(sample_rate: u32, bits: u16) -> anyhow::Result<()> {
-    anyhow::ensure!(matches!(bits, 16 | 24 | 32), "bits must be 16, 24 or 32");
-    anyhow::ensure!(
-        (8_000..=1_536_000).contains(&sample_rate),
-        "sample rate must be 8 kHz to 1536 kHz"
-    );
+pub fn play_test_tone(sample_rate: u32, bits: u16) -> Result<(), BridgeError> {
+    if !matches!(bits, 16 | 24 | 32) {
+        return Err(BridgeError::bad_input("bits must be 16, 24 or 32"));
+    }
+    if !(8_000..=1_536_000).contains(&sample_rate) {
+        return Err(BridgeError::bad_input(
+            "sample rate must be 8 kHz to 1536 kHz",
+        ));
+    }
     let core = Core::get()?;
     let seconds = if sample_rate > 192_000 { 5 } else { 10 };
     let dir = core.data_dir().join("test-tones");
@@ -144,6 +130,7 @@ pub fn play_test_tone(sample_rate: u32, bits: u16) -> anyhow::Result<()> {
 }
 
 /// What the audio output is doing.
+#[non_exhaustive]
 pub struct OutputInfo {
     pub backend: String,
     pub route: String,
@@ -153,7 +140,7 @@ pub struct OutputInfo {
     pub device: String,
     pub source_rate: u32,
     pub source_bits: u32,
-    /// "DSD64 as DoP", "DSD128 converted to PCM", or empty for PCM sources.
+    /// "DSD64 as `DoP`", "DSD128 converted to PCM", or empty for PCM sources.
     pub dsd: String,
     pub sample_rate: u32,
     pub channels: u32,
@@ -162,7 +149,7 @@ pub struct OutputInfo {
     pub buffered_ms: u64,
 }
 
-pub fn output_info() -> anyhow::Result<OutputInfo> {
+pub fn output_info() -> Result<OutputInfo, BridgeError> {
     let s = Core::get()?.output_status();
     Ok(OutputInfo {
         backend: s.backend,
@@ -183,7 +170,8 @@ pub fn output_info() -> anyhow::Result<OutputInfo> {
 }
 
 /// Live levels of what is audible, linear 0..1 full scale. Zero while
-/// paused and for DSD sent as DoP.
+/// paused and for DSD sent as `DoP`.
+#[non_exhaustive]
 pub struct AudioLevels {
     pub peak_left: f32,
     pub peak_right: f32,
@@ -197,7 +185,7 @@ pub struct AudioLevels {
 }
 
 #[frb(sync)]
-pub fn audio_levels() -> anyhow::Result<AudioLevels> {
+pub fn audio_levels() -> Result<AudioLevels, BridgeError> {
     let l = Core::get()?.levels();
     Ok(AudioLevels {
         peak_left: l.peak[0],
@@ -211,15 +199,16 @@ pub fn audio_levels() -> anyhow::Result<AudioLevels> {
     })
 }
 
-/// How DSD files play: "auto" (native DSD via DoP when the route is
+/// How DSD files play: "auto" (native DSD via `DoP` when the route is
 /// bit-perfect, else PCM), "dop" (always) or "pcm" (always convert).
-pub fn set_dsd_mode(mode: String) -> anyhow::Result<()> {
-    Core::get()?.set_dsd_mode(&mode);
+/// Anything else fails.
+pub fn set_dsd_mode(mode: &str) -> Result<(), BridgeError> {
+    Core::get()?.set_dsd_mode(mode.parse()?);
     Ok(())
 }
 
 /// Every core event, as JSON, for as long as Dart listens.
-pub fn core_events(sink: StreamSink<String>) -> anyhow::Result<()> {
+pub fn core_events(sink: StreamSink<String>) -> Result<(), BridgeError> {
     let sub = Core::get()?.subscribe();
     std::thread::Builder::new()
         .name("gecko-events-dart".into())
@@ -234,17 +223,7 @@ pub fn core_events(sink: StreamSink<String>) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Phase 0 spike: load a signed native package from app-private storage.
-pub fn native_spike(
-    package_dir: String,
-    official_key_hex: String,
-    method: String,
-    input_json: String,
-) -> anyhow::Result<String> {
-    crate::spike::load_and_call(&package_dir, &official_key_hex, &method, &input_json)
-}
-
-pub fn set_shuffle(enabled: bool) -> anyhow::Result<()> {
+pub fn set_shuffle(enabled: bool) -> Result<(), BridgeError> {
     Ok(Core::get()?.command(|p| {
         p.set_shuffle(enabled);
         Ok(())
@@ -252,13 +231,8 @@ pub fn set_shuffle(enabled: bool) -> anyhow::Result<()> {
 }
 
 /// `mode` is "off", "one" or "all".
-pub fn set_repeat(mode: String) -> anyhow::Result<()> {
-    let mode = match mode.as_str() {
-        "off" => RepeatMode::Off,
-        "one" => RepeatMode::One,
-        "all" => RepeatMode::All,
-        other => anyhow::bail!("unknown repeat mode {other:?}"),
-    };
+pub fn set_repeat(mode: &str) -> Result<(), BridgeError> {
+    let mode: RepeatMode = mode.parse()?;
     Ok(Core::get()?.command(|p| {
         p.set_repeat(mode);
         Ok(())
@@ -266,6 +240,6 @@ pub fn set_repeat(mode: String) -> anyhow::Result<()> {
 }
 
 /// Jump to an entry of the queue (play order).
-pub fn play_index(index: u32) -> anyhow::Result<()> {
+pub fn play_index(index: u32) -> Result<(), BridgeError> {
     Ok(Core::get()?.command(|p| p.play_index(index as usize))?)
 }

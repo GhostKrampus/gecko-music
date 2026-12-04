@@ -4,6 +4,7 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/core.dart';
+import 'api/error.dart';
 import 'api/library.dart';
 import 'api/packages.dart';
 import 'api/store.dart';
@@ -49,10 +50,19 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
 
   @protected
+  BridgeError dco_decode_bridge_error(dynamic raw);
+
+  @protected
   CoreStatus dco_decode_core_status(dynamic raw);
 
   @protected
+  ErrorKind dco_decode_error_kind(dynamic raw);
+
+  @protected
   double dco_decode_f_32(dynamic raw);
+
+  @protected
+  int dco_decode_i_32(dynamic raw);
 
   @protected
   LibraryCounts dco_decode_library_counts(dynamic raw);
@@ -98,9 +108,6 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   QueueInfo dco_decode_queue_info(dynamic raw);
-
-  @protected
-  ScanSummary dco_decode_scan_summary(dynamic raw);
 
   @protected
   SongInfo dco_decode_song_info(dynamic raw);
@@ -153,10 +160,19 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
+  BridgeError sse_decode_bridge_error(SseDeserializer deserializer);
+
+  @protected
   CoreStatus sse_decode_core_status(SseDeserializer deserializer);
 
   @protected
+  ErrorKind sse_decode_error_kind(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_f_32(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
   LibraryCounts sse_decode_library_counts(SseDeserializer deserializer);
@@ -206,9 +222,6 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   QueueInfo sse_decode_queue_info(SseDeserializer deserializer);
 
   @protected
-  ScanSummary sse_decode_scan_summary(SseDeserializer deserializer);
-
-  @protected
   SongInfo sse_decode_song_info(SseDeserializer deserializer);
 
   @protected
@@ -231,9 +244,6 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
-
-  @protected
-  int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
   void sse_encode_AnyhowException(
@@ -269,10 +279,19 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bridge_error(BridgeError self, SseSerializer serializer);
+
+  @protected
   void sse_encode_core_status(CoreStatus self, SseSerializer serializer);
 
   @protected
+  void sse_encode_error_kind(ErrorKind self, SseSerializer serializer);
+
+  @protected
   void sse_encode_f_32(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_library_counts(LibraryCounts self, SseSerializer serializer);
@@ -332,9 +351,6 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   void sse_encode_queue_info(QueueInfo self, SseSerializer serializer);
 
   @protected
-  void sse_encode_scan_summary(ScanSummary self, SseSerializer serializer);
-
-  @protected
   void sse_encode_song_info(SongInfo self, SseSerializer serializer);
 
   @protected
@@ -357,9 +373,6 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_i_32(int self, SseSerializer serializer);
 }
 
 // Section: wire_class

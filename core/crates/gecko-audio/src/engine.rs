@@ -58,27 +58,36 @@ pub enum EngineEvent {
 /// How DSD files play.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DsdMode {
-    /// DoP when the route is bit-perfect with an integer format (a
+    /// `DoP` when the route is bit-perfect with an integer format (a
     /// DoP-capable DAC then plays native DSD), PCM otherwise.
     #[default]
     Auto,
-    /// Always DoP, even when the route policy cannot promise bit-perfect.
+    /// Always `DoP`, even when the route policy cannot promise bit-perfect.
     Dop,
     /// Always convert to PCM.
     Pcm,
 }
 
-impl DsdMode {
-    pub fn from_name(name: &str) -> Self {
-        match name {
-            "dop" => DsdMode::Dop,
-            "pcm" => DsdMode::Pcm,
-            _ => DsdMode::Auto,
+/// A DSD mode name that isn't "auto", "dop" or "pcm".
+#[derive(Debug, thiserror::Error)]
+#[error("unknown DSD mode {0:?}")]
+pub struct UnknownDsdMode(pub String);
+
+impl std::str::FromStr for DsdMode {
+    type Err = UnknownDsdMode;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "auto" => Ok(DsdMode::Auto),
+            "dop" => Ok(DsdMode::Dop),
+            "pcm" => Ok(DsdMode::Pcm),
+            other => Err(UnknownDsdMode(other.to_string())),
         }
     }
 }
 
 /// "DSD64", "DSD128", ... for a DSD bit rate.
+#[must_use]
 pub fn dsd_name(rate: u32) -> String {
     let base = if rate.is_multiple_of(44_100) {
         44_100
@@ -90,6 +99,7 @@ pub fn dsd_name(rate: u32) -> String {
 
 /// Snapshot for the output panel.
 #[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
 pub struct OutputStatus {
     pub backend: String,
     /// "speaker", "wired", "bluetooth", "usb", ... as the shell reports it.
@@ -104,7 +114,7 @@ pub struct OutputStatus {
     /// The source's own format, for comparison.
     pub source_rate: u32,
     pub source_bits: u16,
-    /// For DSD sources: "DSD64 as DoP" or "DSD64 converted to PCM"; empty
+    /// For DSD sources: "DSD64 as `DoP`" or "DSD64 converted to PCM"; empty
     /// for PCM.
     pub dsd: String,
     pub sample_rate: u32,
@@ -131,11 +141,17 @@ enum Cmd {
     Shutdown,
 }
 
-type SharedPolicy = Arc<Mutex<Option<Arc<dyn RoutePolicy>>>>;
+/// What the host can change while the engine runs, shared with its thread.
+/// Each applies from the next track that opens.
+#[derive(Clone, Default)]
+struct Knobs {
+    policy: Arc<Mutex<Option<Arc<dyn RoutePolicy>>>>,
+    resolver: Arc<Mutex<Option<Arc<crate::Resolver>>>>,
+    dsd_mode: Arc<Mutex<DsdMode>>,
+}
 
 pub struct AudioEngine {
-    policy: SharedPolicy,
-    dsd_mode: Arc<Mutex<DsdMode>>,
+    knobs: Knobs,
     tx: Sender<Cmd>,
     events: Receiver<EngineEvent>,
     status: Arc<Mutex<OutputStatus>>,
@@ -144,30 +160,30 @@ pub struct AudioEngine {
 }
 
 impl AudioEngine {
-    pub fn new(output: Box<dyn Output>) -> Self {
+    /// Start the engine thread with `output`.
+    ///
+    /// # Errors
+    /// If the operating system refuses to start the thread.
+    pub fn new(output: Box<dyn Output>) -> std::io::Result<Self> {
         let (tx, rx) = unbounded();
         let (etx, events) = unbounded();
         let status = Arc::new(Mutex::new(OutputStatus::default()));
-        let policy: SharedPolicy = Arc::new(Mutex::new(None));
-        let dsd_mode = Arc::new(Mutex::new(DsdMode::default()));
+        let knobs = Knobs::default();
         let st = status.clone();
-        let pol = policy.clone();
-        let dm = dsd_mode.clone();
+        let kn = knobs.clone();
         let levels = Arc::new(Levels::default());
         let lv = levels.clone();
         let thread = std::thread::Builder::new()
             .name("gecko-audio-engine".into())
-            .spawn(move || EngineThread::new(output, rx, etx, st, pol, dm, lv).run())
-            .expect("spawn audio engine thread");
-        AudioEngine {
-            policy,
-            dsd_mode,
+            .spawn(move || EngineThread::new(output, rx, etx, st, kn, lv).run())?;
+        Ok(AudioEngine {
+            knobs,
             tx,
             events,
             status,
             levels,
             thread: Some(thread),
-        }
+        })
     }
 
     /// Open `uri` and start decoding from `start_ms`. Replaces whatever was
@@ -202,15 +218,18 @@ impl AudioEngine {
         let _ = self.tx.send(Cmd::Reroute);
     }
 
+    #[must_use]
     pub fn events(&self) -> &Receiver<EngineEvent> {
         &self.events
     }
 
+    #[must_use]
     pub fn status(&self) -> OutputStatus {
         self.status.lock().clone()
     }
 
-    /// Live levels of what is audible now (silence while paused or for DoP).
+    /// Live levels of what is audible now (silence while paused or for `DoP`).
+    #[must_use]
     pub fn levels(&self) -> LevelSnapshot {
         self.levels.snapshot()
     }
@@ -218,16 +237,23 @@ impl AudioEngine {
     /// Let the platform shell pick the route and format before each stream
     /// opens (bit-perfect USB on Android). Applies from the next open.
     pub fn set_route_policy(&self, policy: Option<Arc<dyn RoutePolicy>>) {
-        *self.policy.lock() = policy;
+        *self.knobs.policy.lock() = policy;
+    }
+
+    /// How this engine opens package (`gko://`) URIs. Applies from the
+    /// next track that opens.
+    pub fn set_resolver(&self, resolver: Option<Arc<crate::Resolver>>) {
+        *self.knobs.resolver.lock() = resolver;
     }
 
     /// How DSD files play. Applies from the next track that opens.
     pub fn set_dsd_mode(&self, mode: DsdMode) {
-        *self.dsd_mode.lock() = mode;
+        *self.knobs.dsd_mode.lock() = mode;
     }
 
+    #[must_use]
     pub fn dsd_mode(&self) -> DsdMode {
-        *self.dsd_mode.lock()
+        *self.knobs.dsd_mode.lock()
     }
 }
 
@@ -250,8 +276,7 @@ struct EngineThread {
     rx: Receiver<Cmd>,
     events: Sender<EngineEvent>,
     status: Arc<Mutex<OutputStatus>>,
-    policy: SharedPolicy,
-    dsd_mode: Arc<Mutex<DsdMode>>,
+    knobs: Knobs,
     levels: Arc<Levels>,
     shared: Arc<Shared>,
     writer: Option<RingWriter>,
@@ -263,7 +288,7 @@ struct EngineThread {
     after_drain: Option<Track>,
     /// Samples written since the last flush.
     pushed: u64,
-    /// DoP marker phase where the last DoP track ended.
+    /// `DoP` marker phase where the last `DoP` track ended.
     dop_phase: Option<usize>,
     /// Decoded samples not yet in the ring.
     pending: Vec<u32>,
@@ -282,8 +307,7 @@ impl EngineThread {
         rx: Receiver<Cmd>,
         events: Sender<EngineEvent>,
         status: Arc<Mutex<OutputStatus>>,
-        policy: SharedPolicy,
-        dsd_mode: Arc<Mutex<DsdMode>>,
+        knobs: Knobs,
         levels: Arc<Levels>,
     ) -> Self {
         EngineThread {
@@ -291,8 +315,7 @@ impl EngineThread {
             rx,
             events,
             status,
-            policy,
-            dsd_mode,
+            knobs,
             levels,
             shared: Arc::new(Shared::default()),
             writer: None,
@@ -400,7 +423,8 @@ impl EngineThread {
         self.next = None;
         self.pending.clear();
         self.pending_pos = 0;
-        let mut decoder = match Decoder::open(uri) {
+        let resolver = self.knobs.resolver.lock().clone();
+        let mut decoder = match Decoder::open_with(uri, resolver) {
             Ok(d) => d,
             Err(e) => {
                 self.current = None;
@@ -436,29 +460,27 @@ impl EngineThread {
         // Clear before flushing: otherwise the audio thread could see the
         // old track's "input done" with an empty ring and report a drain.
         self.shared.input_done.store(false, Ordering::Release);
-        if self.out_spec != Some(spec) {
-            if let Err(e) = self.reopen(spec, track.token) {
-                self.emit(EngineEvent::Error {
-                    token: track.token,
-                    message: format!("could not open audio output: {e:#}"),
-                });
-                self.current = None;
-                return;
-            }
-        } else {
+        if self.out_spec == Some(spec) {
             self.flush(track.token);
+        } else if let Err(e) = self.reopen(spec, track.token) {
+            self.emit(EngineEvent::Error {
+                token: track.token,
+                message: format!("could not open audio output: {e:#}"),
+            });
+            self.current = None;
+            return;
         }
         self.finished_reported = false;
         self.current = Some(track);
     }
 
-    /// DSD: DoP or PCM, per [`DsdMode`]. In auto mode DoP is used only when
-    /// the route policy offers a bit-perfect integer path at the DoP rate.
+    /// DSD: `DoP` or PCM, per [`DsdMode`]. In auto mode `DoP` is used only when
+    /// the route policy offers a bit-perfect integer path at the `DoP` rate.
     fn choose_dsd(&mut self, decoder: &mut Decoder) {
         if !decoder.is_dsd() {
             return;
         }
-        let mode = *self.dsd_mode.lock();
+        let mode = *self.knobs.dsd_mode.lock();
         let dop = match mode {
             DsdMode::Pcm => false,
             DsdMode::Dop => true,
@@ -469,7 +491,7 @@ impl EngineThread {
                     // Already playing DoP at this rate (gapless): keep it.
                     true
                 } else {
-                    match self.policy.lock().clone() {
+                    match self.knobs.policy.lock().clone() {
                         Some(p) => {
                             let r = p.prepare(spec);
                             r.bit_perfect
@@ -511,17 +533,15 @@ impl EngineThread {
         self.last_frames = 0;
         self.last_token = 0;
         self.reported_underruns = 0;
-        let policy = self.policy.lock().clone();
-        let decision = match policy {
-            Some(p) => p.prepare(spec),
-            None => RouteDecision {
-                route: "default".into(),
-                bit_perfect: false,
-                reason: Some("no route policy (tests or desktop)".into()),
-                format: SampleFormat::F32,
-                device: String::new(),
+        let policy = self.knobs.policy.lock().clone();
+        let decision = policy.map_or_else(
+            || {
+                let mut d = RouteDecision::new("default", SampleFormat::F32, "");
+                d.reason = Some("no route policy (tests or desktop)".into());
+                d
             },
-        };
+            |p| p.prepare(spec),
+        );
         let info: OutputInfo = self.output.open(spec, decision.format, renderer)?;
         log::info!("audio output open: {info:?} route {decision:?}");
         {
@@ -638,7 +658,8 @@ impl EngineThread {
             self.shared.input_done.store(true, Ordering::Release);
             return;
         };
-        let mut decoder = match Decoder::open(&uri) {
+        let resolver = self.knobs.resolver.lock().clone();
+        let mut decoder = match Decoder::open_with(&uri, resolver) {
             Ok(d) => d,
             Err(e) => {
                 self.shared.input_done.store(true, Ordering::Release);
@@ -710,11 +731,9 @@ impl EngineThread {
             self.emit(EngineEvent::Underrun { total: underruns });
         }
 
-        let buffered = self
-            .writer
-            .as_ref()
-            .map(|w| (w.samples.buffer().capacity() - w.samples.slots()) as u64)
-            .unwrap_or(0);
+        let buffered = self.writer.as_ref().map_or(0, |w| {
+            (w.samples.buffer().capacity() - w.samples.slots()) as u64
+        });
         {
             let mut st = self.status.lock();
             st.underruns = underruns;

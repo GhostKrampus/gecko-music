@@ -4,24 +4,26 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'error.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `call_registered`, `install_resolver`, `load`, `percent_decode`, `resolve`, `settings_of`, `stream_from`, `sync_package`, `with_settings`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Registered`
+// These functions are ignored because they are not marked as `pub`: `json_object`, `load`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
 
-/// Tell the core where package `id` lives and its current settings (JSON,
-/// secrets included). Call again whenever they change.
+/// Tell the core where package `id` lives, its plain settings and its
+/// secrets (both JSON objects). Plain settings are kept across restarts;
+/// secrets only for this run. Call again whenever they change.
 Future<void> packageRegister({
   required String id,
   required String dir,
-  required String trustedKeys,
   required String settingsJson,
+  required String secretsJson,
 }) => GeckoCore.instance.api.crateApiPackagesPackageRegister(
   id: id,
   dir: dir,
-  trustedKeys: trustedKeys,
   settingsJson: settingsJson,
+  secretsJson: secretsJson,
 );
 
 /// Call `method` on the package in `dir` with JSON `input_json`; returns
@@ -29,31 +31,26 @@ Future<void> packageRegister({
 /// `settings` unless the input has its own.
 Future<String> packageCall({
   required String dir,
-  required String trustedKeys,
   required String method,
   required String inputJson,
 }) => GeckoCore.instance.api.crateApiPackagesPackageCall(
   dir: dir,
-  trustedKeys: trustedKeys,
   method: method,
   inputJson: inputJson,
 );
 
-/// Sync a `library.source` package into the library: `scan_start` with
-/// `extra_json` (folders for file sources, say) plus `artwork_dir`, `known`
-/// and the registered settings, then `scan_next` until done. Tracks land
-/// batch by batch with a library-changed event after each; tracks the sync
-/// didn't report are removed at the end.
+/// Sync a `library.source` package into the library (see
+/// [`Core::sync_source`]). `extra_json`: more `scan_start` input, such as
+/// `{"roots": [...]}` for file sources.
 Future<SyncSummary> sourceSync({
   required String dir,
-  required String trustedKeys,
   required String extraJson,
 }) => GeckoCore.instance.api.crateApiPackagesSourceSync(
   dir: dir,
-  trustedKeys: trustedKeys,
   extraJson: extraJson,
 );
 
+/// What one library sync did.
 class SyncSummary {
   final BigInt added;
   final BigInt updated;

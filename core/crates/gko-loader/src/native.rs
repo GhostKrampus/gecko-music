@@ -18,6 +18,7 @@ use crate::crash::CrashGuard;
 use crate::signature::{verify_dir, SignatureError};
 
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum LoadError {
     #[error(transparent)]
     Signature(#[from] SignatureError),
@@ -40,6 +41,7 @@ pub enum LoadError {
 }
 
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum CallError {
     #[error("unknown method {0}")]
     UnknownMethod(String),
@@ -69,14 +71,18 @@ struct Manifest {
 
 /// The key used in `gko.json`'s `native` map for this device, for example
 /// `android-aarch64` or `linux-x86_64`.
+#[must_use]
 pub fn device_key() -> String {
     format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
 }
 
+#[non_exhaustive]
 pub struct NativePackage {
     pub id: String,
     pub version: String,
     pub library_path: PathBuf,
+    /// The key whose signature was verified when the package was loaded.
+    pub signer: VerifyingKey,
     table: *const GkoPackageTable,
     host: Box<GkoHostTable>,
     crash: Arc<CrashGuard>,
@@ -84,11 +90,16 @@ pub struct NativePackage {
     _lib: libloading::Library,
 }
 
-// The table is immutable and the package promises thread-safe `call`s.
+// SAFETY: the table is never written after the entry point returns it,
+// and the ABI requires a package's `call` to be safe from any thread. The
+// host table is owned here and only read by the package.
 unsafe impl Send for NativePackage {}
+// SAFETY: as above; shared access only reads the table and calls `call`.
 unsafe impl Sync for NativePackage {}
 
 extern "C" fn host_log(_ctx: *mut std::ffi::c_void, lvl: u32, msg: GkoStr) {
+    // SAFETY: the ABI gives log messages as a pointer and length that stay
+    // valid for the duration of this call.
     let text = unsafe { msg.as_str() }.unwrap_or("<invalid utf-8>");
     match lvl {
         level::ERROR => log::error!(target: "gko-native", "{text}"),
@@ -101,8 +112,7 @@ extern "C" fn host_log(_ctx: *mut std::ffi::c_void, lvl: u32, msg: GkoStr) {
 extern "C" fn host_now_ms(_ctx: *mut std::ffi::c_void) -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
 /// Copy `src` to `dest` and make the copy read-only. Android refuses to load
@@ -132,9 +142,30 @@ pub(crate) fn safe_relative(rel: &str) -> bool {
             .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
+/// Where a package's code is installed: `install_root/<id>/<version>`.
+/// Both must be single safe path parts, so a manifest can't aim outside
+/// `install_root`.
+pub(crate) fn install_dir(
+    install_root: &Path,
+    id: &str,
+    version: &str,
+) -> Result<PathBuf, LoadError> {
+    let one_part = |s: &str| safe_relative(s) && !s.contains('/');
+    if !one_part(id) {
+        return Err(LoadError::Manifest(format!("bad id: {id}")));
+    }
+    if !one_part(version) {
+        return Err(LoadError::Manifest(format!("bad version: {version}")));
+    }
+    Ok(install_root.join(id).join(version))
+}
+
 impl NativePackage {
     /// Verify, install and load the package found in `package_dir` (an
     /// unpacked .gko). The library is copied to `install_root/<id>/<version>/`.
+    ///
+    /// # Errors
+    /// [`LoadError`] if the signature check fails, there is no library for this device, the package is disabled after crashes, or it refuses the ABI.
     pub fn load(
         package_dir: &Path,
         install_root: &Path,
@@ -142,7 +173,7 @@ impl NativePackage {
         crash: Arc<CrashGuard>,
     ) -> Result<Self, LoadError> {
         // Native code: official key only.
-        verify_dir(package_dir, official_keys)?;
+        let signer = verify_dir(package_dir, official_keys)?;
 
         let manifest: Manifest =
             serde_json::from_slice(&std::fs::read(package_dir.join("gko.json"))?)
@@ -161,7 +192,7 @@ impl NativePackage {
             )));
         }
 
-        let dest_dir = install_root.join(&manifest.id).join(&manifest.version);
+        let dest_dir = install_dir(install_root, &manifest.id, &manifest.version)?;
         std::fs::create_dir_all(&dest_dir)?;
         let file_name = Path::new(rel)
             .file_name()
@@ -169,16 +200,21 @@ impl NativePackage {
         let dest = dest_dir.join(file_name);
         install_readonly(&package_dir.join(rel), &dest)?;
 
-        Self::open(&dest, &manifest.id, &manifest.version, crash)
+        Self::open(&dest, &manifest.id, &manifest.version, signer, crash)
     }
 
     fn open(
         path: &Path,
         id: &str,
         version: &str,
+        signer: VerifyingKey,
         crash: Arc<CrashGuard>,
     ) -> Result<Self, LoadError> {
+        // SAFETY: loading runs the library's initializers. Only libraries
+        // whose signature checked out against a trusted key get here.
         let lib = unsafe { libloading::Library::new(path)? };
+        // SAFETY: every package exports the entry point with the
+        // `GkoEntryFn` signature (checked again through the ABI version).
         let entry: libloading::Symbol<GkoEntryFn> = unsafe { lib.get(ENTRY_SYMBOL)? };
         let host = Box::new(GkoHostTable {
             abi_version: GKO_ABI_VERSION,
@@ -188,13 +224,17 @@ impl NativePackage {
         });
         let table = {
             let _call = crash.enter(id)?;
-            unsafe { entry(&*host, GKO_ABI_VERSION) }
+            // SAFETY: `host` is boxed and outlives the package (it is
+            // dropped after `shutdown`).
+            unsafe { entry(&raw const *host, GKO_ABI_VERSION) }
         };
         if table.is_null() {
             return Err(LoadError::Refused {
                 host: GKO_ABI_VERSION,
             });
         }
+        // SAFETY: non-null, and the ABI says the table lives as long as the
+        // library, which `NativePackage` keeps loaded.
         let t = unsafe { &*table };
         if t.abi_version != GKO_ABI_VERSION {
             return Err(LoadError::AbiMismatch {
@@ -202,6 +242,7 @@ impl NativePackage {
                 package: t.abi_version,
             });
         }
+        // SAFETY: `id` points into the table, valid while the library is.
         let lib_id = unsafe { t.id.as_str() }.unwrap_or_default().to_string();
         if lib_id != id {
             return Err(LoadError::IdMismatch {
@@ -214,6 +255,7 @@ impl NativePackage {
             id: id.to_string(),
             version: version.to_string(),
             library_path: path.to_path_buf(),
+            signer,
             table,
             host,
             crash,
@@ -221,23 +263,34 @@ impl NativePackage {
         })
     }
 
+    fn table(&self) -> &GkoPackageTable {
+        // SAFETY: checked non-null in `open`; the table lives as long as the
+        // library, which this struct keeps loaded until after it is dropped.
+        unsafe { &*self.table }
+    }
+
     /// Call a method with JSON input; returns the JSON output.
+    ///
+    /// # Errors
+    /// [`CallError`] for the package's own error statuses, bad JSON, or a crash marker that can't be written.
     pub fn call(
         &self,
         method: &str,
         input: &serde_json::Value,
     ) -> Result<serde_json::Value, CallError> {
         let input = input.to_string();
-        let t = unsafe { &*self.table };
+        let t = self.table();
         let mut out = GkoBuf::EMPTY;
         let code = {
             let _call = self.crash.enter(&self.id)?;
-            (t.call)(GkoStr::new(method), GkoStr::new(&input), &mut out)
+            (t.call)(GkoStr::new(method), GkoStr::new(&input), &raw mut out)
         };
         let bytes = if out.ptr.is_null() {
             Vec::new()
         } else {
-            let v = unsafe { std::slice::from_raw_parts(out.ptr, out.len) }.to_vec();
+            // SAFETY: `call` just returned this buffer and it is freed
+            // only after the copy.
+            let v = unsafe { out.as_bytes() }.to_vec();
             (t.free_buf)(out);
             v
         };
@@ -263,8 +316,31 @@ impl NativePackage {
 
 impl Drop for NativePackage {
     fn drop(&mut self) {
-        let t = unsafe { &*self.table };
-        (t.shutdown)();
+        (self.table().shutdown)();
         let _ = &self.host; // kept alive until after shutdown
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn install_dir_stays_inside_the_root() {
+        let root = Path::new("/data/pkgs");
+        assert_eq!(
+            install_dir(root, "app.gecko.lyrics", "1.2.0").unwrap(),
+            root.join("app.gecko.lyrics").join("1.2.0")
+        );
+        for (id, version) in [
+            ("..", "1"),
+            ("a/b", "1"),
+            ("x", "../1"),
+            ("x", "1/2"),
+            ("", "1"),
+            ("x", "/abs"),
+        ] {
+            assert!(install_dir(root, id, version).is_err(), "{id} {version}");
+        }
     }
 }

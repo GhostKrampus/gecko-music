@@ -1,4 +1,4 @@
-//! Signed package verification and native package loading (phase 0 spike).
+//! Signed package verification and native package loading.
 //!
 //! * [`signature`]: ed25519 signatures over a sorted list of BLAKE3 file
 //!   hashes, so any changed, added or removed file breaks the signature.
@@ -19,5 +19,5 @@ pub mod signature;
 
 pub use android::{install_android_code, AndroidCode};
 pub use crash::CrashGuard;
-pub use native::{LoadError, NativePackage};
-pub use signature::{sign_dir, verify_dir, SignatureError, SIGNATURE_FILE};
+pub use native::{CallError, LoadError, NativePackage};
+pub use signature::{parse_trusted_keys, sign_dir, verify_dir, SignatureError, SIGNATURE_FILE};

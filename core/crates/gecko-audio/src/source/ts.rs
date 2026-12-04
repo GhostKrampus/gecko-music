@@ -23,17 +23,22 @@ pub struct TsDemux {
 }
 
 impl TsDemux {
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// TS packets start with 0x47 every 188 bytes.
+    #[must_use]
     pub fn looks_like_ts(d: &[u8]) -> bool {
         d.len() >= PACKET * 2 && d[0] == 0x47 && d[PACKET] == 0x47
             || d.len() >= PACKET && d.len() < PACKET * 2 && d[0] == 0x47
     }
 
     /// Feed a segment; returns the audio elementary stream it carried.
+    ///
+    /// # Errors
+    /// If the transport stream is malformed.
     pub fn push(&mut self, data: &[u8]) -> io::Result<Vec<u8>> {
         let mut out = Vec::with_capacity(data.len());
         let mut buf = std::mem::take(&mut self.carry);
@@ -78,9 +83,9 @@ impl TsDemux {
                 let mut j = 8;
                 while j + 4 <= sec.len().saturating_sub(4) {
                     let program = u16::from_be_bytes([sec[j], sec[j + 1]]);
-                    let ppid = (u16::from(sec[j + 2] & 0x1f) << 8) | u16::from(sec[j + 3]);
+                    let pmt = (u16::from(sec[j + 2] & 0x1f) << 8) | u16::from(sec[j + 3]);
                     if program != 0 {
-                        self.pmt_pid = Some(ppid);
+                        self.pmt_pid = Some(pmt);
                         break;
                     }
                     j += 4;
@@ -143,7 +148,8 @@ pub(crate) mod tests {
     use super::*;
 
     fn packet(pid: u16, start: bool, payload: &[u8]) -> Vec<u8> {
-        let mut p = vec![0x47, ((start as u8) << 6) | (pid >> 8) as u8, pid as u8];
+        let [hi, lo] = pid.to_be_bytes();
+        let mut p = vec![0x47, (u8::from(start) << 6) | hi, lo];
         let room = PACKET - 4;
         if payload.len() >= room {
             p.push(0x10);
@@ -152,7 +158,7 @@ pub(crate) mod tests {
             // Adaptation field stuffing to fill the packet.
             let stuff = room - payload.len();
             p.push(0x30);
-            p.push((stuff - 1) as u8);
+            p.push(u8::try_from(stuff - 1).unwrap());
             if stuff > 1 {
                 p.push(0);
                 p.extend(std::iter::repeat_n(0xff, stuff - 2));

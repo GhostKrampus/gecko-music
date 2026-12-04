@@ -14,17 +14,24 @@ const ID: &str = "app.gecko.test.hello-native";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 struct Host(*const GkoHostTable);
+// SAFETY: the host table is read-only and outlives the package; its
+// functions may be called from any thread.
 unsafe impl Send for Host {}
+// SAFETY: as above.
 unsafe impl Sync for Host {}
 
 static HOST: OnceLock<Host> = OnceLock::new();
 static TABLE: OnceLock<TableBox> = OnceLock::new();
 
 struct TableBox(GkoPackageTable);
+// SAFETY: `'static` strings and function pointers, never changed once built.
 unsafe impl Send for TableBox {}
+// SAFETY: as above.
 unsafe impl Sync for TableBox {}
 
 fn host() -> Option<&'static GkoHostTable> {
+    // SAFETY: only non-null pointers are stored, and the host keeps the
+    // table alive while the package is loaded.
     HOST.get().map(|h| unsafe { &*h.0 })
 }
 
@@ -34,44 +41,45 @@ fn log(lvl: u32, msg: &str) {
     }
 }
 
-fn reply(out: *mut GkoBuf, code: i32, body: String) -> i32 {
+extern "C" fn call(method: GkoStr, input: GkoStr, out: *mut GkoBuf) -> i32 {
+    // SAFETY: the host passes strings valid for the duration of the call.
+    let decoded = unsafe { (method.as_str(), input.as_str()) };
+    let (code, body) = match decoded {
+        (Ok(method), Ok(input)) => answer(method, input),
+        _ => (status::BAD_INPUT, "invalid utf-8".into()),
+    };
     if !out.is_null() {
+        // SAFETY: a non-null answer slot from the host is valid for writes.
         unsafe { *out = GkoBuf::from_vec(body.into_bytes()) };
     }
     code
 }
 
-extern "C" fn call(method: GkoStr, input: GkoStr, out: *mut GkoBuf) -> i32 {
-    let (Ok(method), Ok(input)) = (unsafe { method.as_str() }, unsafe { input.as_str() }) else {
-        return reply(out, status::BAD_INPUT, "invalid utf-8".into());
-    };
+fn answer(method: &str, input: &str) -> (i32, String) {
     let input: serde_json::Value =
         match serde_json::from_str(if input.is_empty() { "{}" } else { input }) {
             Ok(v) => v,
-            Err(e) => return reply(out, status::BAD_INPUT, e.to_string()),
+            Err(e) => return (status::BAD_INPUT, e.to_string()),
         };
     match method {
         "hello" => {
             let name = input["name"].as_str().unwrap_or("world");
-            let now = host().map(|h| (h.now_ms)(h.ctx)).unwrap_or(0);
+            let now = host().map_or(0, |h| (h.now_ms)(h.ctx));
             log(level::INFO, &format!("hello called for {name}"));
             let body = serde_json::json!({ "greeting": format!("Hello, {name}, from native code"), "host_time_ms": now });
-            reply(out, status::OK, body.to_string())
+            (status::OK, body.to_string())
         }
         "add" => match (input["a"].as_i64(), input["b"].as_i64()) {
-            (Some(a), Some(b)) => reply(
-                out,
-                status::OK,
-                serde_json::json!({ "sum": a + b }).to_string(),
-            ),
-            _ => reply(out, status::BAD_INPUT, "need integer a and b".into()),
+            (Some(a), Some(b)) => (status::OK, serde_json::json!({ "sum": a + b }).to_string()),
+            _ => (status::BAD_INPUT, "need integer a and b".into()),
         },
         "crash" => std::process::abort(),
-        _ => status::UNKNOWN_METHOD,
+        _ => (status::UNKNOWN_METHOD, String::new()),
     }
 }
 
 extern "C" fn free_buf(buf: GkoBuf) {
+    // SAFETY: the host frees only buffers `call` made, once each.
     drop(unsafe { buf.into_vec() });
 }
 
@@ -100,5 +108,5 @@ pub unsafe extern "C" fn gko_entry(
             shutdown,
         })
     });
-    &table.0
+    &raw const table.0
 }

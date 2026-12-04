@@ -8,8 +8,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../library_screen.dart' show LibraryScreen;
+import '../packages/packages.dart';
+import '../packages/services.dart';
+import '../player/lyrics.dart';
 import '../player/model.dart';
 import '../player/screen.dart';
+import '../player/store.dart';
 import '../shell/android_auto_card.dart';
 import '../src/rust/api/core.dart' as core;
 import '../src/rust/api/library.dart' as lib;
@@ -21,6 +25,7 @@ import 'host.dart';
 import 'model.dart';
 import 'scanner.dart';
 import 'store.dart';
+import '../packages/capabilities.dart';
 
 /// The packages "Set up Gecko" installs, in order.
 const recommendedPackages = [officialScreensId, officialLookId, localLibraryId, 'app.gecko.player-signal'];
@@ -50,7 +55,11 @@ class _GeckoHomeState extends State<GeckoHome> {
   Future<void> _start() async {
     try {
       final dir = await getApplicationSupportDirectory();
-      await core.startCore(dataDir: '${dir.path}/core');
+      await core.startCore(dataDir: '${dir.path}/core', trustedKeys: trustedKeys);
+      // Tell the core where packages are (the player asks them for their
+      // streams), and let them supply lyrics.
+      LyricsService.instance.fetcher = packageLyrics;
+      unawaited(Packages.instance.refresh());
       _data = CoreScreenData();
       await _data!.ready();
     } on Object catch (e) {
@@ -207,8 +216,8 @@ class _GeckoHomeState extends State<GeckoHome> {
   }
 
   Future<void> _chooseLook() async {
-    final screens = await ScreensStore.find('ui.screens');
-    final looks = await ScreensStore.find('ui.look');
+    final screens = await ScreensStore.find(capScreens);
+    final looks = await ScreensStore.find(capLook);
     if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,

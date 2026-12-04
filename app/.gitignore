@@ -50,7 +50,6 @@ app.*.map.json
 # Rust libraries built by CI / scripts/build-native.sh
 /android/app/src/main/jniLibs/
 # Spike package binaries and signature are produced by CI
-/assets/spike/hello-native/*.so
-/assets/spike/hello-native/SIGNATURE
-/assets/spike/hello-dex/SIGNATURE
-/assets/spike/hello-dex/*.dex
+# Staged by scripts/build-native.sh and build-dex.sh from packages/hello-*.
+/assets/spike/*/*
+!/assets/spike/*/.gitkeep

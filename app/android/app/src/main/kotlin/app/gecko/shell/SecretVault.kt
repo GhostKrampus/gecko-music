@@ -56,6 +56,15 @@ class SecretVault(context: Context) : MethodChannel.MethodCallHandler {
         }
     }
 
+    /** Every secret of package [pkg] (stored as `<pkg>/<name>`), by name. */
+    fun allFor(pkg: String): Map<String, String> {
+        val prefix = "$pkg/"
+        return prefs.all.keys
+            .filter { it.startsWith(prefix) }
+            .mapNotNull { key -> read(key)?.let { key.removePrefix(prefix) to it } }
+            .toMap()
+    }
+
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         try {
             when (call.method) {

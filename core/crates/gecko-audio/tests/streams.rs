@@ -1,11 +1,14 @@
 //! HLS, DASH and package-resolved streams, end to end: real ffmpeg-made
 //! fixtures served over local HTTP, decoded and sought.
+#![cfg(test)]
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
 
-use gecko_audio::{set_resolver, Decoder, Stream, StreamKind};
+use std::sync::Arc;
+
+use gecko_audio::{Decoder, Resolver, Stream, StreamKind};
 
 /// Serves `tests/fixtures/streams` over HTTP. Paths under `/private/`
 /// need the header `X-Token: sesame`.
@@ -67,24 +70,21 @@ fn serve() -> String {
                             .min(body.len() - 1);
                         (a, b)
                     });
-                match range {
-                    Some((a, b)) => {
-                        let _ = write!(
-                            stream,
-                            "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {a}-{b}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                            body.len(),
-                            b + 1 - a
-                        );
-                        let _ = stream.write_all(&body[a..=b]);
-                    }
-                    None => {
-                        let _ = write!(
-                            stream,
-                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                            body.len()
-                        );
-                        let _ = stream.write_all(&body);
-                    }
+                if let Some((a, b)) = range {
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {a}-{b}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len(),
+                        b + 1 - a
+                    );
+                    let _ = stream.write_all(&body[a..=b]);
+                } else {
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = stream.write_all(&body);
                 }
             });
         }
@@ -94,7 +94,7 @@ fn serve() -> String {
 
 /// Decode to the end; returns frames.
 fn frames(d: &mut Decoder) -> u64 {
-    let ch = d.spec().channels.max(1) as u64;
+    let ch = u64::from(d.spec().channels.max(1));
     let mut n = 0u64;
     let mut buf = Vec::new();
     while d.next_chunk(&mut buf).unwrap() {
@@ -105,7 +105,8 @@ fn frames(d: &mut Decoder) -> u64 {
 }
 
 fn secs(f: u64) -> f64 {
-    f as f64 / 44100.0
+    // Test streams are seconds long, far below where u32 frames would wrap.
+    f64::from(u32::try_from(f).unwrap()) / 44100.0
 }
 
 #[test]
@@ -166,19 +167,22 @@ fn dash_flac_timeline() {
 fn package_streams_with_headers() {
     let base = serve();
     let b = base.clone();
-    set_resolver(move |uri| {
+    let resolver: Arc<Resolver> = Arc::new(move |uri: &str| {
         let id = uri
             .strip_prefix("gko://com.example.service/")
             .ok_or_else(|| std::io::Error::other("unknown"))?;
-        Ok(Stream {
-            url: format!("{b}/private/{id}/index.m3u8"),
-            kind: StreamKind::Hls,
-            headers: vec![("X-Token".into(), "sesame".into())],
-        })
+        Ok(Stream::new(format!("{b}/private/{id}/index.m3u8"))
+            .with_kind(StreamKind::Hls)
+            .with_headers(vec![("X-Token".into(), "sesame".into())]))
     });
-    let mut d = Decoder::open("gko://com.example.service/hls_fmp4").unwrap();
+    let mut d =
+        Decoder::open_with("gko://com.example.service/hls_fmp4", Some(resolver.clone())).unwrap();
     assert!(secs(frames(&mut d)) > 3.9);
+    // Seeking reopens through the same resolver.
+    assert_eq!(d.seek(2500).unwrap(), 2500);
+    // A decoder without a resolver can't open package URIs.
+    assert!(Decoder::open("gko://com.example.service/hls_fmp4").is_err());
     // Without the header the server refuses.
     assert!(Decoder::open(&format!("{base}/private/hls_fmp4/index.m3u8")).is_err());
-    assert!(Decoder::open("gko://com.other/x").is_err());
+    assert!(Decoder::open_with("gko://com.other/x", Some(resolver)).is_err());
 }

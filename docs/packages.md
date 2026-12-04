@@ -14,7 +14,10 @@ SIGNATURE     ed25519 signature over every other file
 …             the package's own files (player.json, pictures, a native .so…)
 ```
 
-The app installs a package only if a trusted key signed it. It unpacks into
+The app installs a package only if a trusted key signed it. The core holds
+the trusted keys (the app sets them at start and the core keeps them, so a
+headless start trusts the same ones); every install, load and code call
+checks against that one set. It unpacks into
 a staging folder (no absolute paths, no `..`, no links, size limits), checks
 the signature, and only then swaps it in, so a bad download never replaces a
 working package.
@@ -76,5 +79,13 @@ format `gko keygen` writes) and builds the app to trust its public key. If
 the secret is missing, CI uses a one-off key per run: packages from that run
 install only on the APK from the same run.
 
-Players dropped into the phone's players folder for authoring are not
-signed; they are data only and never run code.
+### Trust tiers
+
+| Where it comes from | Signed? | What it may contain |
+|---|---|---|
+| The Store or a downloaded `.gko` | Yes, by a trusted key | Anything, including native (`.so`) and Android (`.dex`) code |
+| Your own folders under `Android/data/app.gecko/files/` (`players/`, `screens/`, `widgets/`) | No | Data only: players, screens, looks and widgets |
+
+The unsigned folders are for making packages on the phone. Gecko reads only
+JSON and pictures from them and never loads code from them, so a package
+that needs native or Android code has to be signed and installed.

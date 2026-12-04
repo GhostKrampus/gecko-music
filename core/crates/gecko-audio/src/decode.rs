@@ -2,10 +2,12 @@
 //! ADPCM, Matroska/WebM containers.
 //!
 //! Output is interleaved 32-bit words ([`SampleKind`]): integer sources
-//! (WAV/AIFF PCM, FLAC, ALAC, WavPack) as left-justified `i32`, so 16-, 24-
+//! (WAV/AIFF PCM, FLAC, ALAC, `WavPack`) as left-justified `i32`, so 16-, 24-
 //! and 32-bit samples pass through exactly; float and lossy sources as `f32`
 //! bits. Gapless metadata (encoder delay and padding from LAME/iTunes
 //! headers) is honoured, so albums meant to run together do.
+
+use std::sync::Arc;
 
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::{
@@ -14,14 +16,16 @@ use symphonia::core::codecs::{
 };
 use symphonia::core::errors::Error as SymError;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
-use symphonia::core::io::MediaSourceStream;
+use symphonia::core::io::{MediaSourceStream, MediaSourceStreamOptions};
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 use symphonia::core::units::Time;
 
+use crate::convert::{f64_from_u64, u16_from, usize_from};
 use crate::source;
 
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum DecodeError {
     #[error("could not open {uri}: {source}")]
     Open { uri: String, source: std::io::Error },
@@ -50,6 +54,7 @@ pub enum SampleKind {
 
 /// Sample format of a decoded stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct StreamSpec {
     pub sample_rate: u32,
     pub channels: u16,
@@ -61,7 +66,8 @@ pub struct StreamSpec {
 }
 
 impl StreamSpec {
-    /// DSD carried as DoP (bit-exact, needs a bit-perfect integer route).
+    /// DSD carried as `DoP` (bit-exact, needs a bit-perfect integer route).
+    #[must_use]
     pub fn is_dop(&self) -> bool {
         self.dsd_rate > 0 && self.kind == SampleKind::Int
     }
@@ -79,6 +85,7 @@ pub struct Decoder(Inner, Option<Segmented>);
 /// HLS/DASH: seeks reopen the stream at the right segment.
 struct Segmented {
     uri: String,
+    resolver: Option<Arc<source::Resolver>>,
 }
 
 enum Inner {
@@ -90,24 +97,45 @@ use crate::dsd::DsdDecoder;
 pub use crate::dsd::DsdOutput;
 
 impl Decoder {
+    /// Open `uri` ready to play from the start.
+    ///
+    /// # Errors
+    /// [`DecodeError`] if the source can't be opened or has no supported audio track.
     pub fn open(uri: &str) -> Result<Self, DecodeError> {
-        Self::open_at(uri, 0).map(|(d, _)| d)
+        Self::open_with(uri, None)
+    }
+
+    /// Like [`Decoder::open`], with `resolver` for package (`gko://`) URIs.
+    ///
+    /// # Errors
+    /// [`DecodeError`] if the source can't be opened or has no supported audio track.
+    pub fn open_with(
+        uri: &str,
+        resolver: Option<Arc<source::Resolver>>,
+    ) -> Result<Self, DecodeError> {
+        Self::open_at(uri, 0, resolver).map(|(d, _)| d)
     }
 
     /// Open `uri` ready to play from `ms`; returns where it really starts
     /// (always `ms`, unless the stream can't seek there).
-    fn open_at(uri: &str, ms: u64) -> Result<(Self, u64), DecodeError> {
-        let opened = source::open_at(uri, ms).map_err(|e| DecodeError::Open {
-            uri: source::redact(uri).to_string(),
-            source: e,
-        })?;
+    fn open_at(
+        uri: &str,
+        ms: u64,
+        resolver: Option<Arc<source::Resolver>>,
+    ) -> Result<(Self, u64), DecodeError> {
+        let opened =
+            source::open_at(uri, ms, resolver.as_deref()).map_err(|e| DecodeError::Open {
+                uri: source::redact(uri).to_string(),
+                source: e,
+            })?;
         let mut src = opened.source;
         if !opened.segmented && crate::dsd::sniff(&mut *src) {
             return Ok((Decoder(Inner::Dsd(DsdDecoder::open(src)?), None), 0));
         }
-        let mut sym = SymDecoder::open(src, opened.hint)?;
+        let mut sym = SymDecoder::open(src, opened.hint.as_deref())?;
         let seg = opened.segmented.then(|| Segmented {
             uri: uri.to_string(),
+            resolver,
         });
         let mut at = 0;
         if seg.is_some() && ms > 0 {
@@ -119,6 +147,7 @@ impl Decoder {
         Ok((Decoder(Inner::Sym(sym), seg), at))
     }
 
+    #[must_use]
     pub fn spec(&self) -> StreamSpec {
         match &self.0 {
             Inner::Sym(d) => d.spec,
@@ -126,6 +155,7 @@ impl Decoder {
         }
     }
 
+    #[must_use]
     pub fn duration_ms(&self) -> Option<u64> {
         match &self.0 {
             Inner::Sym(d) => d.duration_ms(),
@@ -135,6 +165,9 @@ impl Decoder {
 
     /// Append the next chunk of interleaved 32-bit words (see
     /// [`SampleKind`]) to `out`. Returns `Ok(false)` at the end of the stream.
+    ///
+    /// # Errors
+    /// [`DecodeError`] on a read or decode failure that can't be skipped.
     pub fn next_chunk(&mut self, out: &mut Vec<u32>) -> Result<bool, DecodeError> {
         match &mut self.0 {
             Inner::Sym(d) => d.next_chunk(out),
@@ -143,9 +176,12 @@ impl Decoder {
     }
 
     /// Seek to `ms`. Returns the position actually reached, in ms.
+    ///
+    /// # Errors
+    /// [`DecodeError`] if the stream can't seek there.
     pub fn seek(&mut self, ms: u64) -> Result<u64, DecodeError> {
         if let Some(seg) = &self.1 {
-            let (d, at) = Self::open_at(&seg.uri.clone(), ms)?;
+            let (d, at) = Self::open_at(&seg.uri.clone(), ms, seg.resolver.clone())?;
             *self = d;
             return Ok(at);
         }
@@ -155,18 +191,20 @@ impl Decoder {
         }
     }
 
+    #[must_use]
     pub fn is_dsd(&self) -> bool {
         matches!(self.0, Inner::Dsd(_))
     }
 
-    /// DSD only: play as DoP or convert to PCM (before the first chunk).
+    /// DSD only: play as `DoP` or convert to PCM (before the first chunk).
     pub fn set_dsd_output(&mut self, output: DsdOutput) {
         if let Inner::Dsd(d) = &mut self.0 {
             d.set_output(output);
         }
     }
 
-    /// DoP marker phase, carried across gapless DoP tracks.
+    /// `DoP` marker phase, carried across gapless `DoP` tracks.
+    #[must_use]
     pub fn dop_phase(&self) -> Option<usize> {
         match &self.0 {
             Inner::Dsd(d) if d.output() == DsdOutput::Dop => Some(d.dop_phase()),
@@ -196,11 +234,11 @@ struct SymDecoder {
 impl SymDecoder {
     fn open(
         src: Box<dyn symphonia::core::io::MediaSource>,
-        ext: Option<String>,
+        ext: Option<&str>,
     ) -> Result<Self, DecodeError> {
-        let mss = MediaSourceStream::new(src, Default::default());
+        let mss = MediaSourceStream::new(src, MediaSourceStreamOptions::default());
         let mut hint = Hint::new();
-        if let Some(ext) = &ext {
+        if let Some(ext) = ext {
             hint.with_extension(ext);
         }
         let opts = FormatOptions {
@@ -222,13 +260,9 @@ impl SymDecoder {
             .make(&params, &DecoderOptions::default())
             .map_err(|e| DecodeError::Format(e.to_string()))?;
         let sample_rate = params.sample_rate.ok_or(DecodeError::NoSpec)?;
-        let channels = params
-            .channels
-            .map(|c| c.count() as u16)
-            .ok_or(DecodeError::NoSpec);
         // Some decoders only learn the layout from the first packet; fall
         // back to stereo and correct it then.
-        let channels = channels.unwrap_or(2);
+        let channels = params.channels.map_or(2, |c| u16_from(c.count()));
         let float_pcm = [
             CODEC_TYPE_PCM_F32LE,
             CODEC_TYPE_PCM_F32BE,
@@ -252,7 +286,10 @@ impl SymDecoder {
             spec: StreamSpec {
                 sample_rate,
                 channels,
-                bits_per_sample: params.bits_per_sample.unwrap_or(0) as u16,
+                bits_per_sample: params
+                    .bits_per_sample
+                    .and_then(|b| u16::try_from(b).ok())
+                    .unwrap_or(0),
                 kind,
                 dsd_rate: 0,
             },
@@ -301,7 +338,7 @@ impl SymDecoder {
                 continue;
             }
             let channels = spec.channels.count();
-            self.spec.channels = channels as u16;
+            self.spec.channels = u16_from(channels);
             let fits = match &self.buf {
                 Some(Buf::Float(b)) => {
                     self.spec.kind == SampleKind::Float && b.capacity() >= frames * channels
@@ -312,13 +349,16 @@ impl SymDecoder {
                 None => false,
             };
             if !fits {
+                self.buf = None;
+            }
+            let kind = self.spec.kind;
+            let buf = self.buf.get_or_insert_with(|| {
                 let cap = decoded.capacity() as u64;
-                self.buf = Some(match self.spec.kind {
+                match kind {
                     SampleKind::Float => Buf::Float(SampleBuffer::new(cap, spec)),
                     SampleKind::Int => Buf::Int(SampleBuffer::new(cap, spec)),
-                });
-            }
-            let buf = self.buf.as_mut().expect("buffer just set");
+                }
+            });
 
             // Gapless: some decoders (MP3) trim delay/padding themselves.
             // If this one did not, the packet is longer than its duration
@@ -334,7 +374,7 @@ impl SymDecoder {
             }
             // Drop frames before the requested seek point.
             if self.skip_frames > 0 {
-                let drop = (self.skip_frames as usize).min(end - start);
+                let drop = usize_from(self.skip_frames).min(end - start);
                 start += drop;
                 self.skip_frames -= drop as u64;
             }
@@ -347,7 +387,7 @@ impl SymDecoder {
                     }
                     Buf::Int(b) => {
                         b.copy_interleaved_ref(decoded);
-                        out.extend(b.samples()[range].iter().map(|&s| s as u32));
+                        out.extend(b.samples()[range].iter().map(|&s| s.cast_unsigned()));
                     }
                 }
                 return Ok(true);
@@ -361,7 +401,7 @@ impl SymDecoder {
             .seek(
                 SeekMode::Accurate,
                 SeekTo::Time {
-                    time: Time::from(ms as f64 / 1000.0),
+                    time: Time::new(ms / 1000, f64_from_u64(ms % 1000) / 1000.0),
                     track_id: Some(self.track_id),
                 },
             )

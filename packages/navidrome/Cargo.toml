@@ -4,6 +4,11 @@ description = "Official Navidrome / Subsonic package: your server's library in G
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 publish = false
 
 [lib]
@@ -11,7 +16,5 @@ name = "gko_navidrome"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-gko-sdk.workspace = true
-serde.workspace = true
-serde_json.workspace = true
+gko-sdk = { workspace = true, features = ["http"] }
 md-5 = "0.10"

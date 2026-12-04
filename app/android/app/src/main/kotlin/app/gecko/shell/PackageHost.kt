@@ -31,10 +31,13 @@ object PackageHost {
     private const val TAG = "PackageHost"
     private val loaded = ConcurrentHashMap<String, LoadedPackage>()
 
-    /** Verify, install and load the unpacked package in [packageDir]. */
+    /**
+     * Verify (against the keys the core trusts), install and load the
+     * unpacked package in [packageDir].
+     */
     @Synchronized
-    fun load(context: Context, packageDir: String, officialKeyHex: String): LoadedPackage {
-        val code = shellInstallAndroidCode(packageDir, officialKeyHex)
+    fun load(context: Context, packageDir: String): LoadedPackage {
+        val code = shellInstallAndroidCode(packageDir)
         loaded.remove(code.id)?.let { unload(it) }
 
         val loader = PackageClassLoader.create(code.dexPaths, PackageHost::class.java.classLoader!!)

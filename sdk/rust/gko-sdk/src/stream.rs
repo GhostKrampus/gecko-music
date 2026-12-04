@@ -17,7 +17,7 @@
 //! Headers you return go on every request for that stream (manifest,
 //! segments and keys), so signed or token-protected CDNs work.
 //!
-//! DRM (Widevine, FairPlay, PlayReady, `SAMPLE-AES`) is not part of Gecko:
+//! DRM (Widevine, `FairPlay`, `PlayReady`, `SAMPLE-AES`) is not part of Gecko:
 //! for protected content, hand playback to the service's official app or
 //! SDK instead of returning a stream.
 
@@ -40,6 +40,7 @@ pub enum Kind {
 
 /// A `resolve` answer.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Resolved {
     pub url: String,
     #[serde(default)]
@@ -88,45 +89,66 @@ impl Resolved {
             ..Default::default()
         }
     }
+    #[must_use]
     pub fn header(mut self, name: &str, value: &str) -> Resolved {
         self.headers.push((name.into(), value.into()));
         self
     }
+    #[must_use]
     pub fn bearer(self, token: &str) -> Resolved {
         self.header("Authorization", &format!("Bearer {token}"))
     }
+    #[must_use]
     pub fn quality(mut self, codec: &str, sample_rate: u32, bits: u32) -> Resolved {
         self.codec = Some(codec.into());
         self.sample_rate = (sample_rate > 0).then_some(sample_rate);
         self.bits_per_sample = (bits > 0).then_some(bits);
         self
     }
+    /// The JSON a `resolve` call returns.
+    ///
+    /// # Errors
+    /// If the answer can't be serialized.
     pub fn into_value(self) -> CallResult {
         crate::to_value(self)
     }
 }
 
 /// `gko://<package>/<id>`; the id is URL-encoded.
+#[must_use]
 pub fn package_uri(package: &str, id: &str) -> String {
     format!("gko://{package}/{}", url_encode(id))
 }
 
 /// The id from a package URI (decoded), as `resolve` receives it in `uri`.
 /// The host also passes it decoded as `id`.
+#[must_use]
 pub fn id_from_uri(uri: &str) -> Option<String> {
     let rest = uri.strip_prefix("gko://")?;
     let (_, id) = rest.split_once('/')?;
     Some(url_decode(id))
 }
 
+#[must_use]
 pub fn url_decode(s: &str) -> String {
+    fn hex(b: u8) -> Option<u8> {
+        match b {
+            b'0'..=b'9' => Some(b - b'0'),
+            b'a'..=b'f' => Some(b - b'a' + 10),
+            b'A'..=b'F' => Some(b - b'A' + 10),
+            _ => None,
+        }
+    }
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(v);
+        if b[i] == b'%' {
+            if let (Some(hi), Some(lo)) = (
+                b.get(i + 1).copied().and_then(hex),
+                b.get(i + 2).copied().and_then(hex),
+            ) {
+                out.push(hi << 4 | lo);
                 i += 3;
                 continue;
             }
@@ -139,6 +161,7 @@ pub fn url_decode(s: &str) -> String {
 
 /// What `resolve` gets.
 #[derive(Debug, Clone, Default, Deserialize)]
+#[non_exhaustive]
 pub struct ResolveInput {
     #[serde(default)]
     pub settings: Value,
@@ -155,6 +178,16 @@ pub struct ResolveInput {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn url_decode_handles_edges() {
+        assert_eq!(url_decode("%41%42"), "AB");
+        assert_eq!(url_decode("a%2"), "a%2");
+        assert_eq!(url_decode("%zz"), "%zz");
+        // A `%` before a multi-byte character must not split it.
+        assert_eq!(url_decode("%é1"), "%é1");
+        assert_eq!(url_decode("caf%C3%A9"), "café");
+    }
 
     #[test]
     fn uris_round_trip() {

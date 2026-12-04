@@ -74,6 +74,7 @@ impl CallError {
             message: msg.into(),
         }
     }
+    #[must_use]
     pub fn unknown(method: &str) -> Self {
         CallError {
             code: status::UNKNOWN_METHOD,
@@ -122,85 +123,118 @@ impl From<(i32, String)> for CallError {
 
 #[doc(hidden)]
 pub struct Host(pub *const GkoHostTable);
+// SAFETY: the host table is read-only and the host keeps it alive until
+// after `shutdown`; its functions may be called from any thread.
 unsafe impl Send for Host {}
+// SAFETY: as above.
 unsafe impl Sync for Host {}
 
 #[doc(hidden)]
 pub static HOST: OnceLock<Host> = OnceLock::new();
 
+/// The host table `gko_entry` was given, once loaded by a host.
+fn host() -> Option<&'static GkoHostTable> {
+    // SAFETY: `gko_entry` stores only non-null pointers, and the host keeps
+    // the table alive for as long as the package is loaded.
+    HOST.get().map(|h| unsafe { &*h.0 })
+}
+
 /// Write to the host's log (Android logcat, the developer call log).
 pub fn log(level: u32, msg: &str) {
-    if let Some(h) = HOST.get() {
-        let h = unsafe { &*h.0 };
+    if let Some(h) = host() {
         (h.log)(h.ctx, level, GkoStr::new(msg));
     }
 }
 
 pub fn info(msg: &str) {
-    log(gko_abi::level::INFO, msg)
+    log(gko_abi::level::INFO, msg);
 }
 
 pub fn warn(msg: &str) {
-    log(gko_abi::level::WARN, msg)
+    log(gko_abi::level::WARN, msg);
 }
 
 pub fn debug(msg: &str) {
-    log(gko_abi::level::DEBUG, msg)
+    log(gko_abi::level::DEBUG, msg);
 }
 
 /// The host's clock, in ms since the Unix epoch (the system clock in tests).
 pub fn now_ms() -> u64 {
-    if let Some(h) = HOST.get() {
-        let h = unsafe { &*h.0 };
+    if let Some(h) = host() {
         return (h.now_ms)(h.ctx);
     }
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
 /// `Result` for package code.
 pub type CallResult<T = Value> = Result<T, CallError>;
 
 /// Turn any serializable answer into the JSON a call returns.
+///
+/// # Errors
+/// If `v` can't be serialized.
 pub fn to_value<T: serde::Serialize>(v: T) -> CallResult {
     serde_json::to_value(v).map_err(|e| CallError::failed(e.to_string()))
 }
 
 /// Read a typed input (`#[derive(Deserialize)]`) from a call's JSON.
+///
+/// # Errors
+/// [`CallError::bad_input`] if `input` doesn't match `T`.
 pub fn from_input<T: serde::de::DeserializeOwned>(input: &Value) -> CallResult<T> {
     serde_json::from_value(input.clone()).map_err(|e| CallError::bad_input(e.to_string()))
 }
 
-#[doc(hidden)]
-#[allow(clippy::not_unsafe_ptr_arg_deref)] // `out` comes from the host, per the ABI.
-pub fn reply(out: *mut GkoBuf, code: i32, body: String) -> i32 {
+/// Hand `body` back through the host's answer slot.
+///
+/// # Safety
+/// `out` must be null or valid for writes, as the host's `call` passes it.
+unsafe fn reply(out: *mut GkoBuf, code: i32, body: String) -> i32 {
     if !out.is_null() {
+        // SAFETY: non-null and writable per this function's contract.
         unsafe { *out = GkoBuf::from_vec(body.into_bytes()) };
     }
     code
 }
 
+/// The body of a package's exported `call`: decode, run `handle`, answer.
+///
+/// # Safety
+/// `method` and `input` must point to `len` readable bytes and `out` must
+/// be null or valid for writes, for the duration of the call (the ABI's
+/// promise for `call`).
 #[doc(hidden)]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub fn dispatch(
+pub unsafe fn dispatch(
     handle: fn(&str, &Value) -> Result<Value, CallError>,
     method: GkoStr,
     input: GkoStr,
     out: *mut GkoBuf,
 ) -> i32 {
-    let (Ok(method), Ok(input)) = (unsafe { method.as_str() }, unsafe { input.as_str() }) else {
-        return reply(out, status::BAD_INPUT, "invalid utf-8".into());
+    // SAFETY: both strings are valid for this call, per the contract.
+    let decoded = unsafe { (method.as_str(), input.as_str()) };
+    let (code, body) = match decoded {
+        (Ok(method), Ok(input)) => answer(handle, method, input),
+        _ => (status::BAD_INPUT, "invalid utf-8".into()),
     };
+    // SAFETY: `out` is null or writable, per the contract.
+    unsafe { reply(out, code, body) }
+}
+
+fn answer(
+    handle: fn(&str, &Value) -> Result<Value, CallError>,
+    method: &str,
+    input: &str,
+) -> (i32, String) {
     let input: Value = match serde_json::from_str(if input.is_empty() { "{}" } else { input }) {
         Ok(v) => v,
-        Err(e) => return reply(out, status::BAD_INPUT, e.to_string()),
+        Err(e) => return (status::BAD_INPUT, e.to_string()),
     };
     match std::panic::catch_unwind(|| handle(method, &input)) {
-        Ok(Ok(v)) => reply(out, status::OK, v.to_string()),
-        Ok(Err(e)) => reply(out, e.code, e.message),
-        Err(_) => reply(out, status::FAILED, "package panicked".into()),
+        Ok(Ok(v)) => (status::OK, v.to_string()),
+        Ok(Err(e)) => (e.code, e.message),
+        Err(_) => (status::FAILED, "package panicked".into()),
     }
 }
 
@@ -231,15 +265,22 @@ macro_rules! gko_package {
             use $crate::gko_abi::{GkoBuf, GkoHostTable, GkoPackageTable, GkoStr, GKO_ABI_VERSION};
 
             struct TableBox(GkoPackageTable);
+            // SAFETY: the table holds only `'static` strings and plain
+            // function pointers and is never changed after it is built.
             unsafe impl Send for TableBox {}
+            // SAFETY: as above.
             unsafe impl Sync for TableBox {}
             static TABLE: std::sync::OnceLock<TableBox> = std::sync::OnceLock::new();
 
             extern "C" fn call(method: GkoStr, input: GkoStr, out: *mut GkoBuf) -> i32 {
-                $crate::dispatch(__gko_handle, method, input, out)
+                // SAFETY: the host passes valid strings and answer slot, per
+                // the ABI.
+                unsafe { $crate::dispatch(__gko_handle, method, input, out) }
             }
 
             extern "C" fn free_buf(buf: GkoBuf) {
+                // SAFETY: the host only frees buffers this package's `call`
+                // made with `GkoBuf::from_vec`, once each.
                 drop(unsafe { buf.into_vec() });
             }
 
@@ -275,27 +316,10 @@ macro_rules! gko_package {
 }
 
 /// Standard base64.
+#[must_use]
 pub fn http_base64(data: &[u8]) -> String {
-    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
-    for c in data.chunks(3) {
-        let n = (u32::from(c[0]) << 16)
-            | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
-            | u32::from(*c.get(2).unwrap_or(&0));
-        out.push(T[(n >> 18) as usize & 63] as char);
-        out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if c.len() > 1 {
-            T[(n >> 6) as usize & 63] as char
-        } else {
-            '='
-        });
-        out.push(if c.len() > 2 {
-            T[n as usize & 63] as char
-        } else {
-            '='
-        });
-    }
-    out
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(data)
 }
 
 /// Read an optional string field.
@@ -304,20 +328,29 @@ pub fn opt_str<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
 }
 
 /// Percent-encode a URL query value or path segment.
+#[must_use]
 pub fn url_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(b as char)
+                out.push(char::from(b));
             }
-            _ => out.push_str(&format!("%{b:02X}")),
+            _ => {
+                const DIGITS: &[u8; 16] = b"0123456789ABCDEF";
+                out.push('%');
+                out.push(char::from(DIGITS[usize::from(b >> 4)]));
+                out.push(char::from(DIGITS[usize::from(b & 0x0f)]));
+            }
         }
     }
     out
 }
 
 /// Read a string field, or fail with a clear message.
+///
+/// # Errors
+/// [`CallError::bad_input`] if the field is missing or not a string.
 pub fn str_field<'a>(v: &'a Value, key: &str) -> Result<&'a str, CallError> {
     v.get(key)
         .and_then(Value::as_str)

@@ -4,6 +4,11 @@ description = "Gecko's audio engine: decoding, the real-time ring buffer and out
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 anyhow.workspace = true
@@ -13,11 +18,11 @@ parking_lot.workspace = true
 crossbeam-channel.workspace = true
 symphonia = { version = "0.5.4", default-features = false, features = ["flac", "mp3", "aac", "alac", "isomp4", "ogg", "vorbis", "wav", "pcm", "adpcm", "mkv"] }
 rtrb = "0.3"
-ureq = { version = "2.12", default-features = false, features = ["tls"] }
+ureq.workspace = true
 assert_no_alloc = "1.1"
 aes = "0.8"
 cbc = { version = "0.1", features = ["alloc"] }
-roxmltree = "0.20"
+roxmltree.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 ndk = { version = "0.9", default-features = false, features = ["audio", "api-level-26"] }

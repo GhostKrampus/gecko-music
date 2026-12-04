@@ -16,6 +16,8 @@ FLAG=""; [ "$PROFILE" = "release" ] && FLAG="--release"
 
 cargo ndk -t arm64-v8a -P 26 -o app/android/app/src/main/jniLibs build $FLAG -p gecko-bridge
 cargo ndk -t arm64-v8a -P 26 build $FLAG -p gko-hello-native
+mkdir -p app/assets/spike/hello-native
+cp packages/hello-native/package/gko.json app/assets/spike/hello-native/
 cp "target/aarch64-linux-android/$PROFILE/libgko_hello_native.so" app/assets/spike/hello-native/
 # Every native package: a crate in packages/<name>/ with a package/ folder.
 for dir in packages/*/; do

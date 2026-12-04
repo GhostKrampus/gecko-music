@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use ed25519_dalek::VerifyingKey;
 use serde::{Deserialize, Serialize};
 
-use crate::native::{install_readonly, safe_relative, LoadError};
+use crate::native::{install_dir, install_readonly, safe_relative, LoadError};
 use crate::signature::verify_dir;
 
 #[derive(Debug, Deserialize)]
@@ -40,6 +40,7 @@ struct AndroidSection {
 
 /// Android code that passed verification and sits read-only on disk.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AndroidCode {
     pub id: String,
     pub version: String,
@@ -51,6 +52,9 @@ pub struct AndroidCode {
 
 /// Verify the package in `package_dir` and install its dex files under
 /// `install_root/<id>/<version>/`.
+///
+/// # Errors
+/// If the package's code files can't be copied or made read-only.
 pub fn install_android_code(
     package_dir: &Path,
     install_root: &Path,
@@ -72,21 +76,11 @@ pub fn install_android_code(
             section.entry
         )));
     }
-    if !safe_relative(&manifest.id) || manifest.id.contains('/') {
-        return Err(LoadError::Manifest(format!("bad id: {}", manifest.id)));
-    }
-    if !safe_relative(&manifest.version) || manifest.version.contains('/') {
-        return Err(LoadError::Manifest(format!(
-            "bad version: {}",
-            manifest.version
-        )));
-    }
-
-    let dest_dir = install_root.join(&manifest.id).join(&manifest.version);
+    let dest_dir = install_dir(install_root, &manifest.id, &manifest.version)?;
     std::fs::create_dir_all(&dest_dir)?;
     let mut dex_paths = Vec::with_capacity(section.dex.len());
     for (i, rel) in section.dex.iter().enumerate() {
-        if !safe_relative(rel) || !rel.ends_with(".dex") {
+        if !safe_relative(rel) || Path::new(rel).extension().is_none_or(|e| e != "dex") {
             return Err(LoadError::Manifest(format!("bad dex path: {rel}")));
         }
         // Numbered names keep two `classes.dex` from different folders apart.

@@ -23,14 +23,18 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "UNLICENSED"
-rust-version = "1.85"
+rust-version = "1.91"
+repository = "https://github.com/GhostKrampus/gecko-music"
+readme = "README.md"
+keywords = ["audio", "music", "player", "android", "bit-perfect"]
+categories = ["multimedia::audio"]
 
 [workspace.dependencies]
 gecko-core = { path = "core/crates/gecko-core" }
 gko-abi = { path = "core/crates/gko-abi" }
 gko-loader = { path = "core/crates/gko-loader" }
 gecko-audio = { path = "core/crates/gecko-audio" }
-gko-sdk = { path = "sdk/rust/gko-sdk" }
+gko-sdk = { path = "sdk/rust/gko-sdk", default-features = false }
 anyhow = "1"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
@@ -45,6 +49,11 @@ rand = "0.8"
 blake3 = "1"
 hex = "0.4"
 base64 = "0.22"
+getrandom = "0.2"
+sha2 = "0.10"
+roxmltree = "0.20"
+lofty = "0.22"
+ureq = { version = "2.12", default-features = false, features = ["tls"] }
 tempfile = "3"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 flutter_rust_bridge = "=2.13.0"

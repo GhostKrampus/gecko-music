@@ -9,6 +9,7 @@ import 'dart:ui' show Size;
 import '../player/blocks.dart' show PlayerFiles;
 import '../player/model.dart';
 import '../screens/model.dart' show readManifest;
+import '../packages/capabilities.dart';
 
 const widgetFormat = 'gecko.widget/1';
 
@@ -106,7 +107,7 @@ class WidgetPackage {
   WidgetPackage._(this.dir, this.id, this.name, this.version, this.doc, this.fontFiles);
 
   static Future<WidgetPackage> load(String dir) async {
-    final m = await readManifest(dir, 'ui.widget');
+    final m = await readManifest(dir, capWidget);
     final files = PlayerFiles(dir);
     final rel = (m['widget'] ?? 'widget.json').toString();
     final path = files.path(rel);

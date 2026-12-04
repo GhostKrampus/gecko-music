@@ -2,7 +2,7 @@
 //! person's own account in the browser (OAuth with PKCE), and hand the
 //! player HLS, DASH or file streams. Full contract: docs/sdk.md.
 //!
-//! DRM-protected streams (Widevine, FairPlay) are not played by Gecko: for
+//! DRM-protected streams (Widevine, `FairPlay`) are not played by Gecko: for
 //! those, hand off to the service's own app instead of returning a stream.
 
 use gko_sdk::auth::{authorize_url, query_param, LoginDone, LoginStart, Pkce};
@@ -33,14 +33,18 @@ fn track(t: &Value) -> Option<Item> {
     Some(item)
 }
 
+/// Every call into the package lands here.
+///
+/// # Errors
+/// Unknown methods, bad input and failed requests.
 pub fn handle(method: &str, input: &Value) -> CallResult {
     match method {
         "login_start" => {
             let pkce = Pkce::new();
             let redirect =
                 opt_str(input, "redirect_uri").unwrap_or("gecko://auth/com.example.service");
-            to_value(LoginStart {
-                url: authorize_url(
+            to_value(LoginStart::new(
+                authorize_url(
                     AUTH,
                     CLIENT_ID,
                     redirect,
@@ -48,8 +52,8 @@ pub fn handle(method: &str, input: &Value) -> CallResult {
                     &pkce,
                     "gecko",
                 ),
-                state: json!({ "verifier": pkce.verifier }),
-            })
+                json!({ "verifier": pkce.verifier }),
+            ))
         }
         "login_finish" => {
             let callback = opt_str(input, "callback_url").unwrap_or("");
@@ -94,10 +98,7 @@ pub fn handle(method: &str, input: &Value) -> CallResult {
                 .as_array()
                 .map(|a| a.iter().filter_map(track).collect())
                 .unwrap_or_default();
-            to_value(Page {
-                items,
-                ..Default::default()
-            })
+            to_value(Page::list(items))
         }
         "browse" => {
             let b: BrowseInput = from_input(input)?;
@@ -111,11 +112,7 @@ pub fn handle(method: &str, input: &Value) -> CallResult {
                 .as_array()
                 .map(|a| a.iter().filter_map(track).collect())
                 .unwrap_or_default();
-            to_value(Page {
-                header: Some(header),
-                items,
-                ..Default::default()
-            })
+            to_value(Page::list(items).with_header(header))
         }
         "resolve" => {
             let id = opt_str(input, "id").ok_or_else(|| CallError::bad_input("no track id"))?;
@@ -148,7 +145,7 @@ mod tests {
 
     #[test]
     fn login_search_and_resolve() {
-        let start = call(handle, "login_start", json!({})).unwrap();
+        let start = call(handle, "login_start", &json!({})).unwrap();
         assert!(start["url"]
             .as_str()
             .unwrap()
@@ -163,23 +160,24 @@ mod tests {
                 json!({"url": "https://cdn.example.com/t1.m3u8", "type": "hls"}).to_string(),
             ),
             _ => (404, String::new()),
-        });
+        })
+        .unwrap();
         let settings = json!({"access_token": "tok"});
         let page = call(
             handle,
             "search",
-            json!({"settings": settings, "api_base": srv.url(), "query": "song"}),
+            &json!({"settings": settings, "api_base": srv.url(), "query": "song"}),
         )
         .unwrap();
         assert_eq!(page["items"][0]["uri"], "gko://com.example.service/t1");
         let r = call(
             handle,
             "resolve",
-            json!({"settings": settings, "api_base": srv.url(), "id": "t1"}),
+            &json!({"settings": settings, "api_base": srv.url(), "id": "t1"}),
         )
         .unwrap();
         assert_eq!(r["kind"], "hls");
-        let e = call(handle, "search", json!({"settings": {}, "query": "x"})).unwrap_err();
+        let e = call(handle, "search", &json!({"settings": {}, "query": "x"})).unwrap_err();
         assert_eq!(e.code, gko_sdk::gko_abi::status::AUTH_REQUIRED);
     }
 }

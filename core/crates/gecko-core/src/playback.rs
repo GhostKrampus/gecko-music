@@ -24,6 +24,8 @@ pub(crate) struct Link {
     /// The engine has started decoding the preloaded track into the ring.
     preload_committed: bool,
     next_token: u64,
+    /// Tracks that failed to open in a row; reset when one loads.
+    failed_in_a_row: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,7 +35,7 @@ struct Entry {
 }
 
 impl Link {
-    fn token(&mut self) -> u64 {
+    fn alloc_token(&mut self) -> u64 {
         self.next_token += 1;
         self.next_token
     }
@@ -44,38 +46,27 @@ pub(crate) fn sync(p: &mut Player, link: &mut Link, engine: &AudioEngine) {
     let current = p
         .index()
         .and_then(|i| Some((p.uid_at(i)?, p.current()?.uri.clone())));
-    match current {
-        None => {
-            if link.loaded.take().is_some() {
-                engine.stop();
-            }
-            link.preloaded = None;
-            return;
+    let Some((uid, Some(uri))) = current else {
+        // Nothing to play, or a simulated track (no audio): stop the engine.
+        if link.loaded.take().is_some() {
+            engine.stop();
         }
-        Some((_, None)) => {
-            // A simulated track (no audio): nothing for the engine to do.
-            if link.loaded.take().is_some() {
-                engine.stop();
-            }
-            link.preloaded = None;
-            if p.state() == PlaybackState::Loading {
-                let _ = p.on_ready();
-            }
-            return;
+        link.preloaded = None;
+        if current.is_some() && p.state() == PlaybackState::Loading {
+            let _ = p.on_ready();
         }
-        Some((uid, Some(uri))) => {
-            let moved = link.loaded.map(|e| e.uid) != Some(uid);
-            let sought = p.seek_gen() != link.loaded_seek_gen;
-            if moved || sought {
-                let token = link.token();
-                // A new entry starts at 0 unless it was restored paused mid-track.
-                engine.load(token, uri, p.position_ms());
-                link.loaded = Some(Entry { uid, token });
-                link.loaded_seek_gen = p.seek_gen();
-                link.preloaded = None;
-                link.preload_committed = false;
-            }
-        }
+        return;
+    };
+    let moved = link.loaded.map(|e| e.uid) != Some(uid);
+    let sought = p.seek_gen() != link.loaded_seek_gen;
+    if moved || sought {
+        let token = link.alloc_token();
+        // A new entry starts at 0 unless it was restored paused mid-track.
+        engine.load(token, uri, p.position_ms());
+        link.loaded = Some(Entry { uid, token });
+        link.loaded_seek_gen = p.seek_gen();
+        link.preloaded = None;
+        link.preload_committed = false;
     }
 
     match p.state() {
@@ -92,7 +83,7 @@ pub(crate) fn sync(p: &mut Player, link: &mut Link, engine: &AudioEngine) {
         // The old next track is already queued behind this one; the only way
         // to change it is to restart the current track where it is.
         if let (Some(loaded), Some(uri)) = (link.loaded, p.current().and_then(|t| t.uri.clone())) {
-            let token = link.token();
+            let token = link.alloc_token();
             engine.load(token, uri, p.position_ms());
             link.loaded = Some(Entry {
                 uid: loaded.uid,
@@ -104,10 +95,12 @@ pub(crate) fn sync(p: &mut Player, link: &mut Link, engine: &AudioEngine) {
     }
     match next {
         Some((uid, uri)) => {
-            // Repeat-one preloads the same entry again: compare tokens too.
+            // Keep the preload if it already holds this queue entry. With
+            // repeat-one the entry is the playing one itself; it still gets
+            // a preload slot (and token) of its own.
             let have = link.preloaded.map(|e| e.uid) == Some(uid);
             if !have {
-                let token = link.token();
+                let token = link.alloc_token();
                 engine.preload(token, Some(uri));
                 link.preloaded = Some(Entry { uid, token });
                 link.preloaded_duration = None;
@@ -135,6 +128,7 @@ pub(crate) fn on_engine_event(
             token, duration_ms, ..
         } => {
             if link.loaded.map(|e| e.token) == Some(token) {
+                link.failed_in_a_row = 0;
                 p.set_current_duration(duration_ms);
                 if p.state() == PlaybackState::Loading {
                     let _ = p.on_ready();
@@ -176,13 +170,20 @@ pub(crate) fn on_engine_event(
         }
         EngineEvent::Error { token, message } => {
             log::error!("audio error on token {token}: {message}");
-            bus.emit(CoreEvent::Error {
+            bus.emit(&CoreEvent::Error {
                 message: message.clone(),
             });
             if link.loaded.map(|e| e.token) == Some(token) {
-                // Skip what cannot play, like most players.
+                // Skip what cannot play, like most players. With repeat on,
+                // `skip_next` wraps, so stop once every entry has failed in a row
+                // instead of retrying forever.
                 link.loaded = None;
-                if p.next().is_ok() {
+                link.failed_in_a_row += 1;
+                if link.failed_in_a_row >= p.queue().len() {
+                    link.failed_in_a_row = 0;
+                    p.finish();
+                    sync(p, link, engine);
+                } else if p.skip_next().is_ok() {
                     sync(p, link, engine);
                 }
             } else if link.preloaded.map(|e| e.token) == Some(token) {
@@ -198,11 +199,11 @@ pub(crate) fn spawn_event_loop(
     link: Arc<Mutex<Link>>,
     engine: Weak<AudioEngine>,
     bus: EventBus,
-) {
+) -> std::io::Result<()> {
     let Some(rx) = engine.upgrade().map(|e| e.events().clone()) else {
-        return;
+        return Ok(());
     };
-    let _ = std::thread::Builder::new()
+    std::thread::Builder::new()
         .name("gecko-playback".into())
         .spawn(move || loop {
             let event = match rx.recv_timeout(Duration::from_millis(500)) {
@@ -221,5 +222,6 @@ pub(crate) fn spawn_event_loop(
             let mut p = player.lock();
             let mut l = link.lock();
             on_engine_event(&mut p, &mut l, &engine, event, &bus);
-        });
+        })?;
+    Ok(())
 }

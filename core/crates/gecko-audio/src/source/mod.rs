@@ -4,15 +4,19 @@
 //! * HTTP streams are read in chunks with `Range` requests, so seeking a
 //!   long stream fetches only what is needed instead of downloading it.
 //! * HLS (`.m3u8`) and DASH (`.mpd`) are played as a sequence of segments
-//!   (see [`crate::hls`], [`crate::dash`], [`crate::segments`]). Seeking
+//!   (the `hls`, `dash` and `segments` modules). Seeking
 //!   reopens at the segment holding the target.
-//! * Any other scheme (`gko://package/id`) goes to the [resolver](set_resolver)
-//!   the host installs: it asks the package that owns the track for the real
+//! * Any other scheme (`gko://package/id`) goes to the resolver the
+//!   host installs on the engine (`AudioEngine::set_resolver`): it asks the package that owns the track for the real
 //!   stream, with any headers it needs.
+
+pub(crate) mod dash;
+pub(crate) mod hls;
+pub(crate) mod segments;
+mod ts;
 
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
-use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use symphonia::core::io::MediaSource;
@@ -35,6 +39,7 @@ pub enum StreamKind {
 }
 
 impl StreamKind {
+    #[must_use]
     pub fn parse(s: &str) -> StreamKind {
         match s.to_ascii_lowercase().as_str() {
             "file" | "progressive" | "http" => StreamKind::File,
@@ -48,6 +53,7 @@ impl StreamKind {
 /// A playable stream: where it is, how it's delivered and the request
 /// headers it needs (a package's `resolve` answer).
 #[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
 pub struct Stream {
     pub url: String,
     pub kind: StreamKind,
@@ -55,26 +61,35 @@ pub struct Stream {
 }
 
 impl Stream {
+    /// A stream at `url`, of a kind told by its extension or content.
     pub fn new(url: impl Into<String>) -> Stream {
         Stream {
             url: url.into(),
             ..Default::default()
         }
     }
+
+    #[must_use]
+    pub fn with_kind(mut self, kind: StreamKind) -> Stream {
+        self.kind = kind;
+        self
+    }
+
+    /// Request headers every fetch of it sends (a package's auth, say).
+    #[must_use]
+    pub fn with_headers(mut self, headers: Vec<(String, String)>) -> Stream {
+        self.headers = headers;
+        self
+    }
 }
 
 /// Turns a URI the engine can't open itself (`gko://…`) into a stream.
+/// Each [`crate::AudioEngine`] has its own (see
+/// [`crate::AudioEngine::set_resolver`]).
 pub type Resolver = dyn Fn(&str) -> io::Result<Stream> + Send + Sync;
 
-static RESOLVER: RwLock<Option<Arc<Resolver>>> = RwLock::new(None);
-
-/// Install the host's resolver for package URIs (one for the process).
-pub fn set_resolver(f: impl Fn(&str) -> io::Result<Stream> + Send + Sync + 'static) {
-    *RESOLVER.write().unwrap() = Some(Arc::new(f));
-}
-
 /// An opened source.
-pub struct Opened {
+pub(crate) struct Opened {
     pub source: Box<dyn MediaSource>,
     /// File-extension hint for the format probe.
     pub hint: Option<String>,
@@ -85,16 +100,13 @@ pub struct Opened {
     pub start_ms: u64,
 }
 
-/// Open `uri` for decoding. Accepts `http://`, `https://`, `file://`,
-/// plain paths, and package URIs. Returns the source and a file-extension
-/// hint, if any.
-pub fn open(uri: &str) -> io::Result<(Box<dyn MediaSource>, Option<String>)> {
-    let o = open_at(uri, 0)?;
-    Ok((o.source, o.hint))
-}
-
-/// Open `uri`; segmented streams start at the segment holding `start_ms`.
-pub fn open_at(uri: &str, start_ms: u64) -> io::Result<Opened> {
+/// Open `uri` for decoding: `http://`, `https://`, `file://`, plain paths
+/// and package (`gko://`) URIs, which go through `resolver`. Segmented
+/// streams start at the segment holding `start_ms`.
+///
+/// # Errors
+/// If the file or URL can't be opened, or a `gko://` URI can't be resolved.
+pub(crate) fn open_at(uri: &str, start_ms: u64, resolver: Option<&Resolver>) -> io::Result<Opened> {
     if is_http(uri) {
         return open_stream(&Stream::new(uri), start_ms);
     }
@@ -106,7 +118,7 @@ pub fn open_at(uri: &str, start_ms: u64) -> io::Result<Opened> {
             start_ms: 0,
         });
     }
-    let resolver = RESOLVER.read().unwrap().clone().ok_or_else(|| {
+    let resolver = resolver.ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::Unsupported,
             format!("no package can open {uri}"),
@@ -146,18 +158,21 @@ fn local_path(uri: &str) -> Option<&str> {
 }
 
 /// Open an HTTP(S) stream of any kind.
-pub fn open_stream(stream: &Stream, start_ms: u64) -> io::Result<Opened> {
+///
+/// # Errors
+/// If the stream or its playlist can't be fetched or parsed.
+pub(crate) fn open_stream(stream: &Stream, start_ms: u64) -> io::Result<Opened> {
     let kind = match stream.kind {
         StreamKind::Auto => match extension(&stream.url).as_deref() {
-            Some("m3u8") | Some("m3u") => StreamKind::Hls,
+            Some("m3u8" | "m3u") => StreamKind::Hls,
             Some("mpd") => StreamKind::Dash,
             _ => StreamKind::Auto,
         },
         k => k,
     };
-    let segmented = |plan: crate::segments::Plan| -> io::Result<Opened> {
+    let segmented = |plan: segments::Plan| -> io::Result<Opened> {
         let (source, start) =
-            crate::segments::SegmentSource::start(plan, stream.headers.clone(), start_ms)?;
+            segments::SegmentSource::start(plan, stream.headers.clone(), start_ms)?;
         Ok(Opened {
             source: Box::new(source),
             hint: None,
@@ -166,10 +181,10 @@ pub fn open_stream(stream: &Stream, start_ms: u64) -> io::Result<Opened> {
         })
     };
     match kind {
-        StreamKind::Hls => segmented(crate::hls::plan(&stream.url, &stream.headers)?),
-        StreamKind::Dash => match crate::dash::plan(&stream.url, &stream.headers)? {
-            crate::dash::Plan::Segments(p) => segmented(p),
-            crate::dash::Plan::Single(url) => open_stream(
+        StreamKind::Hls => segmented(hls::plan(&stream.url, &stream.headers)?),
+        StreamKind::Dash => match dash::plan(&stream.url, &stream.headers)? {
+            dash::Plan::Segments(p) => segmented(p),
+            dash::Plan::Single(url) => open_stream(
                 &Stream {
                     url,
                     kind: StreamKind::File,
@@ -253,13 +268,14 @@ pub(crate) fn agent() -> ureq::Agent {
         .build()
 }
 
-/// GET `url` (a byte range of it, inclusive, if given) with `headers`.
-pub(crate) fn fetch(
+/// Send a GET for `url` (a byte range of it, inclusive, if given) with
+/// `headers`.
+fn request(
     agent: &ureq::Agent,
     url: &str,
     headers: &[(String, String)],
     range: Option<(u64, u64)>,
-) -> io::Result<Vec<u8>> {
+) -> io::Result<ureq::Response> {
     let mut req = agent.get(url);
     for (k, v) in headers {
         req = req.set(k, v);
@@ -267,11 +283,20 @@ pub(crate) fn fetch(
     if let Some((a, b)) = range {
         req = req.set("Range", &format!("bytes={a}-{b}"));
     }
-    let resp = req
-        .call()
-        .map_err(|e| io::Error::other(format!("{}: {e}", redact(url))))?;
+    req.call()
+        .map_err(|e| io::Error::other(format!("{}: {e}", redact(url))))
+}
+
+/// GET `url` (a byte range of it, inclusive, if given) with `headers`.
+pub(crate) fn fetch(
+    agent: &ureq::Agent,
+    url: &str,
+    headers: &[(String, String)],
+    range: Option<(u64, u64)>,
+) -> io::Result<Vec<u8>> {
+    let resp = request(agent, url, headers, range)?;
     let mut body = Vec::new();
-    let limit = range.map(|(a, b)| b - a + 1).unwrap_or(512 << 20);
+    let limit = range.map_or(512 << 20, |(a, b)| b - a + 1);
     resp.into_reader().take(limit).read_to_end(&mut body)?;
     Ok(body)
 }
@@ -288,15 +313,11 @@ pub(crate) fn join_url(base: &str, href: &str) -> String {
         return href.to_string();
     }
     let base_no_query = base.split(['?', '#']).next().unwrap_or(base);
-    let origin_end = base_no_query
-        .find("://")
-        .map(|i| {
-            base_no_query[i + 3..]
-                .find('/')
-                .map(|j| i + 3 + j)
-                .unwrap_or(base_no_query.len())
-        })
-        .unwrap_or(0);
+    let origin_end = base_no_query.find("://").map_or(0, |i| {
+        base_no_query[i + 3..]
+            .find('/')
+            .map_or(base_no_query.len(), |j| i + 3 + j)
+    });
     if let Some(rest) = href.strip_prefix("//") {
         let scheme = base_no_query.split("://").next().unwrap_or("https");
         return format!("{scheme}://{rest}");
@@ -345,11 +366,18 @@ pub struct HttpSource {
 }
 
 impl HttpSource {
+    /// Open `url` with no extra headers.
+    ///
+    /// # Errors
+    /// If the request fails or the server answers with an error status.
     pub fn open(url: &str) -> io::Result<Self> {
         Self::open_with(url, Vec::new())
     }
 
     /// Open with extra request headers (a package's auth, say).
+    ///
+    /// # Errors
+    /// If the request fails or the server answers with an error status.
     pub fn open_with(url: &str, headers: Vec<(String, String)>) -> io::Result<Self> {
         let mut src = HttpSource {
             agent: agent(),
@@ -368,15 +396,12 @@ impl HttpSource {
     }
 
     fn fill(&mut self, at: u64) -> io::Result<()> {
-        let end = at + CHUNK - 1;
-        let mut req = self.agent.get(&self.url);
-        for (k, v) in &self.headers {
-            req = req.set(k, v);
-        }
-        let resp = req
-            .set("Range", &format!("bytes={at}-{end}"))
-            .call()
-            .map_err(|e| io::Error::other(format!("{}: {e}", redact(&self.url))))?;
+        let resp = request(
+            &self.agent,
+            &self.url,
+            &self.headers,
+            Some((at, at + CHUNK - 1)),
+        )?;
         let status = resp.status();
         if self.content_type.is_none() {
             self.content_type = resp.header("Content-Type").map(str::to_string);
@@ -391,7 +416,7 @@ impl HttpSource {
             {
                 self.len = Some(total);
             }
-            let mut body = Vec::with_capacity(CHUNK as usize);
+            let mut body = Vec::with_capacity(crate::convert::usize_from(CHUNK));
             resp.into_reader().take(CHUNK).read_to_end(&mut body)?;
             self.buf = body;
             self.buf_start = at;
@@ -403,7 +428,6 @@ impl HttpSource {
                     "server does not support seeking",
                 ));
             }
-            self.len = resp.header("Content-Length").and_then(|v| v.parse().ok());
             let mut body = Vec::new();
             resp.into_reader().read_to_end(&mut body)?;
             self.len = Some(body.len() as u64);
@@ -430,7 +454,7 @@ impl Read for HttpSource {
         if self.pos < self.buf_start || self.pos >= buf_end {
             self.fill(self.pos)?;
         }
-        let offset = (self.pos - self.buf_start) as usize;
+        let offset = crate::convert::usize_from(self.pos - self.buf_start);
         let available = &self.buf[offset.min(self.buf.len())..];
         if available.is_empty() {
             return Ok(0);
@@ -445,20 +469,15 @@ impl Read for HttpSource {
 impl Seek for HttpSource {
     fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
         let target = match to {
-            SeekFrom::Start(p) => p as i128,
-            SeekFrom::Current(d) => self.pos as i128 + d as i128,
+            SeekFrom::Start(p) => i128::from(p),
+            SeekFrom::Current(d) => i128::from(self.pos) + i128::from(d),
             SeekFrom::End(d) => match self.len {
-                Some(l) => l as i128 + d as i128,
+                Some(l) => i128::from(l) + i128::from(d),
                 None => return Err(io::Error::new(io::ErrorKind::Unsupported, "length unknown")),
             },
         };
-        if target < 0 {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "seek before start",
-            ));
-        }
-        self.pos = target as u64;
+        self.pos = u64::try_from(target)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "seek before start"))?;
         Ok(self.pos)
     }
 }
@@ -542,8 +561,9 @@ mod tests {
 
     #[test]
     fn package_uris_need_a_resolver() {
-        // Before any resolver is set this fails cleanly; tests that set one
-        // live in the segments tests (the resolver is process-wide).
+        // Without the engine's resolver a package track fails cleanly; the
+        // engine tests cover playing one through a resolver.
+        assert!(open_at("gko://app.x/1", 0, None).is_err());
         assert!(local_path("gko://app.x/1").is_none());
         assert_eq!(local_path("/sdcard/a.flac"), Some("/sdcard/a.flac"));
         assert_eq!(local_path("file:///sdcard/a.flac"), Some("/sdcard/a.flac"));
@@ -551,8 +571,8 @@ mod tests {
 
     #[test]
     fn http_ranges_and_seeks() {
-        let body: Vec<u8> = (0..(CHUNK as usize * 3 + 100))
-            .map(|i| (i % 251) as u8)
+        let body: Vec<u8> = (0..CHUNK * 3 + 100)
+            .map(|i| u8::try_from(i % 251).unwrap())
             .collect();
         let url = serve(body.clone(), 3);
         let mut src = HttpSource::open(&url).unwrap();

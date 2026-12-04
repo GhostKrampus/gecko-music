@@ -52,25 +52,29 @@ pub struct Subscription {
 }
 
 impl Subscription {
+    #[must_use]
     pub fn recv(&self) -> Option<CoreEvent> {
         self.rx.recv().ok()
     }
+    #[must_use]
     pub fn try_recv(&self) -> Option<CoreEvent> {
         self.rx.try_recv().ok()
     }
+    #[must_use]
     pub fn recv_timeout(&self, timeout: std::time::Duration) -> Option<CoreEvent> {
         self.rx.recv_timeout(timeout).ok()
     }
 }
 
 impl EventBus {
+    #[must_use]
     pub fn subscribe(&self) -> Subscription {
         let (tx, rx) = unbounded();
         self.subscribers.lock().push(tx);
         Subscription { rx }
     }
 
-    pub fn emit(&self, event: CoreEvent) {
+    pub fn emit(&self, event: &CoreEvent) {
         self.subscribers
             .lock()
             .retain(|tx| tx.send(event.clone()).is_ok());
@@ -87,7 +91,7 @@ mod tests {
         let a = bus.subscribe();
         let b = bus.subscribe();
         drop(b);
-        bus.emit(CoreEvent::QueueChanged { len: 3 });
+        bus.emit(&CoreEvent::QueueChanged { len: 3 });
         assert_eq!(a.try_recv(), Some(CoreEvent::QueueChanged { len: 3 }));
         assert_eq!(bus.subscribers.lock().len(), 1);
     }

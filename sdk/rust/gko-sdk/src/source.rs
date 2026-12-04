@@ -3,9 +3,9 @@
 //!
 //! The host syncs a source with three calls:
 //!
-//! * `scan_start` `{settings, artwork_dir, known}` → `{"session": n}`.
-//!   `known` maps source ids the library already has to a change stamp
-//!   (`mtime` for files), so a source can skip what didn't change.
+//! * `scan_start` `{settings, artwork_dir, known}` → [`Started`].
+//!   `known` maps source ids the library already has to `[mtime, size]`
+//!   ([`Known`]), so a source can skip what didn't change.
 //! * `scan_next` `{session, max}` → a [`Batch`]. Called until `done`.
 //! * `scan_cancel` `{session}`.
 //!
@@ -25,6 +25,7 @@ use crate::{CallError, CallResult};
 
 /// One track, in the shape the library stores.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Track {
     /// Your id for the track; stable across syncs.
     pub source_id: String,
@@ -86,27 +87,56 @@ impl Track {
     }
 }
 
-/// One `scan_next` answer.
-#[derive(Debug, Clone, Default, Serialize)]
+/// One `scan_next` answer. `tracks` and `done` must be present: the host
+/// refuses an answer without them rather than guess (a wrong guess could
+/// end a sync early and remove tracks).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Batch {
     pub tracks: Vec<Track>,
     /// Source ids from `known` that are still there, unchanged.
+    #[serde(default)]
     pub unchanged: Vec<String>,
     pub done: bool,
     /// Items looked at so far, and how many failed (for the progress line).
+    #[serde(default)]
     pub files: u64,
+    #[serde(default)]
     pub errors: u64,
 }
 
+impl Batch {
+    /// `tracks` found; `done` when this was the last batch.
+    #[must_use]
+    pub fn new(tracks: Vec<Track>, done: bool) -> Batch {
+        Batch {
+            tracks,
+            done,
+            ..Batch::default()
+        }
+    }
+}
+
+/// What `scan_start` answers.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+pub struct Started {
+    pub session: u64,
+}
+
+/// A track the library already has: its `mtime` and file size as stored
+/// (0 when unknown). Sent as a `[mtime, size]` pair.
+pub type Known = (i64, u64);
+
 /// What `scan_start` gets.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ScanStart {
     #[serde(default)]
     pub settings: Value,
     #[serde(default)]
     pub artwork_dir: Option<String>,
     #[serde(default)]
-    pub known: HashMap<String, Option<i64>>,
+    pub known: HashMap<String, Known>,
     /// Folders, for file sources.
     #[serde(default)]
     pub roots: Vec<String>,
@@ -124,6 +154,7 @@ impl<T> Default for Sessions<T> {
 }
 
 impl<T> Sessions<T> {
+    #[must_use]
     pub const fn new() -> Sessions<T> {
         Sessions {
             inner: Mutex::new(None),
@@ -131,7 +162,10 @@ impl<T> Sessions<T> {
     }
 
     fn with<R>(&self, f: impl FnOnce(&mut (u64, HashMap<u64, T>)) -> R) -> R {
-        let mut g = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        let mut g = self
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         f(g.get_or_insert_with(|| (1, HashMap::new())))
     }
 
@@ -147,6 +181,9 @@ impl<T> Sessions<T> {
 
     /// Take a session out (so no lock is held over the network); put it
     /// back with [`Sessions::put`] unless it's finished.
+    ///
+    /// # Errors
+    /// [`CallError::bad_input`] if the session in `input` is unknown or expired.
     pub fn take(&self, input: &Value) -> CallResult<(u64, T)> {
         let id = input["session"]
             .as_u64()
@@ -175,6 +212,7 @@ impl<T> Sessions<T> {
 /// Save cover bytes in `artwork_dir` under a name made from `key` (stable,
 /// so the next sync finds it). Returns the file name for
 /// [`Track::artwork`]. Existing files are kept.
+#[must_use]
 pub fn save_artwork(artwork_dir: &str, key: &str, bytes: &[u8]) -> Option<String> {
     let name = artwork_name(key, bytes);
     let path = std::path::Path::new(artwork_dir).join(&name);
@@ -188,6 +226,7 @@ pub fn save_artwork(artwork_dir: &str, key: &str, bytes: &[u8]) -> Option<String
 
 /// The file name [`save_artwork`] uses (check it exists to skip a
 /// download).
+#[must_use]
 pub fn artwork_name(key: &str, bytes: &[u8]) -> String {
     let ext = match bytes {
         [0x89, b'P', b'N', b'G', ..] => "png",
@@ -198,6 +237,7 @@ pub fn artwork_name(key: &str, bytes: &[u8]) -> String {
 }
 
 /// The cover file name for `key` if it was saved already.
+#[must_use]
 pub fn existing_artwork(artwork_dir: &str, key: &str) -> Option<String> {
     ["jpg", "png", "webp"]
         .iter()
@@ -206,8 +246,8 @@ pub fn existing_artwork(artwork_dir: &str, key: &str) -> Option<String> {
 }
 
 fn fnv64(b: &[u8]) -> u64 {
-    b.iter().fold(0xcbf29ce484222325u64, |h, &x| {
-        (h ^ u64::from(x)).wrapping_mul(0x100000001b3)
+    b.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, &x| {
+        (h ^ u64::from(x)).wrapping_mul(0x0100_0000_01b3)
     })
 }
 
@@ -245,7 +285,7 @@ mod tests {
         let d = dir.to_str().unwrap();
         let png = [0x89, b'P', b'N', b'G', 1, 2, 3];
         let name = save_artwork(d, "album-1", &png).unwrap();
-        assert!(name.ends_with(".png"));
+        assert_eq!(std::path::Path::new(&name).extension().unwrap(), "png");
         assert_eq!(existing_artwork(d, "album-1"), Some(name));
         assert_eq!(existing_artwork(d, "album-2"), None);
         let _ = std::fs::remove_dir_all(dir);

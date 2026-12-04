@@ -1,9 +1,14 @@
 [package]
 name = "gko-cli"
-description = "The gko command-line tool (phase 0 subset: keys, signing, verifying, native calls)."
+description = "The gko command-line tool: keys, signing, packing, the store index, native calls and new-package starters."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 publish = false
 
 [[bin]]

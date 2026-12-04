@@ -7,6 +7,7 @@ import 'dart:io';
 
 import '../player/blocks.dart';
 import '../player/model.dart';
+import '../packages/capabilities.dart';
 
 const screensFormat = 'gecko.screens/1';
 const lookFormat = 'gecko.look/1';
@@ -178,7 +179,7 @@ class ScreensPackage {
   ScreensPackage._(this.dir, this.id, this.name, this.version, this.doc, this.fontFiles, this.lookId);
 
   static Future<ScreensPackage> load(String dir, {String? lookDir}) async {
-    final m = await readManifest(dir, 'ui.screens');
+    final m = await readManifest(dir, capScreens);
     final files = PlayerFiles(dir);
     final rel = (m['screens'] ?? 'screens.json').toString();
     final path = files.path(rel);
@@ -200,7 +201,7 @@ class ScreensPackage {
     addFonts(json is Map ? json['fonts'] : null, files);
     if (lookDir != null) {
       try {
-        final lm = await readManifest(lookDir, 'ui.look');
+        final lm = await readManifest(lookDir, capLook);
         final lf = PlayerFiles(lookDir);
         final lp = lf.path((lm['look'] ?? 'look.json').toString());
         if (lp != null) {

@@ -20,6 +20,7 @@ pub const MAX_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
 pub const MAX_FILE_BYTES: u64 = 128 * 1024 * 1024;
 
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum ArchiveError {
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
@@ -39,6 +40,7 @@ pub enum ArchiveError {
 
 /// The parts of `gko.json` the store needs.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[non_exhaustive]
 pub struct PackageInfo {
     pub id: String,
     pub name: String,
@@ -50,6 +52,10 @@ pub struct PackageInfo {
 }
 
 impl PackageInfo {
+    /// Read the package's `gko.json`.
+    ///
+    /// # Errors
+    /// [`ArchiveError::Manifest`] if `gko.json` is missing or invalid.
     pub fn read(dir: &Path) -> Result<PackageInfo, ArchiveError> {
         let text = std::fs::read_to_string(dir.join("gko.json"))
             .map_err(|e| ArchiveError::Manifest(format!("missing or unreadable: {e}")))?;
@@ -63,6 +69,7 @@ impl PackageInfo {
 }
 
 /// `com.you.thing`: lower case, dotted, at least two parts.
+#[must_use]
 pub fn valid_id(id: &str) -> bool {
     let parts: Vec<&str> = id.split('.').collect();
     parts.len() >= 2
@@ -75,14 +82,15 @@ pub fn valid_id(id: &str) -> bool {
 }
 
 /// Zip the signed folder `dir` into `out`.
+///
+/// # Errors
+/// [`ArchiveError::Unsigned`] for an unsigned directory, or IO and zip errors.
 pub fn pack(dir: &Path, out: &Path) -> Result<PackageInfo, ArchiveError> {
     if !dir.join(SIGNATURE_FILE).is_file() {
         return Err(ArchiveError::Unsigned(dir.to_path_buf()));
     }
     let info = PackageInfo::read(dir)?;
-    let mut files = Vec::new();
-    walk(dir, dir, &mut files)?;
-    files.sort();
+    let files = crate::signature::relative_files(dir)?;
     let mut zip = zip::ZipWriter::new(std::fs::File::create(out)?);
     let opts = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated)
@@ -95,26 +103,6 @@ pub fn pack(dir: &Path, out: &Path) -> Result<PackageInfo, ArchiveError> {
     }
     zip.finish()?.flush()?;
     Ok(info)
-}
-
-fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) -> std::io::Result<()> {
-    for entry in std::fs::read_dir(dir)? {
-        let entry = entry?;
-        let ft = entry.file_type()?;
-        if ft.is_dir() {
-            walk(root, &entry.path(), out)?;
-        } else if ft.is_file() {
-            let rel = entry
-                .path()
-                .strip_prefix(root)
-                .expect("under root")
-                .to_path_buf();
-            if let Some(s) = rel.to_str() {
-                out.push(s.replace('\\', "/"));
-            }
-        }
-    }
-    Ok(())
 }
 
 /// A relative, normal path from an archive entry name, or an error.
@@ -138,6 +126,9 @@ fn safe_path(name: &str) -> Result<PathBuf, ArchiveError> {
 }
 
 /// Unpack `archive` into the empty folder `dest` (no signature check).
+///
+/// # Errors
+/// [`ArchiveError::UnsafePath`] or [`ArchiveError::TooLarge`] for hostile archives, or IO and zip errors.
 pub fn unpack(archive: &Path, dest: &Path) -> Result<(), ArchiveError> {
     let mut zip = zip::ZipArchive::new(std::fs::File::open(archive)?)?;
     if zip.len() > MAX_FILES {
@@ -163,7 +154,7 @@ pub fn unpack(archive: &Path, dest: &Path) -> Result<(), ArchiveError> {
         }
         let mut out = std::fs::File::create(&target)?;
         // Count real bytes, not the header's claim.
-        let mut buf = [0u8; 64 * 1024];
+        let mut buf = vec![0u8; 64 * 1024];
         let mut written = 0u64;
         loop {
             let n = entry.read(&mut buf)?;
@@ -186,6 +177,7 @@ pub fn unpack(archive: &Path, dest: &Path) -> Result<(), ArchiveError> {
 
 /// An installed package.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Installed {
     pub info: PackageInfo,
     pub dir: PathBuf,
@@ -194,6 +186,9 @@ pub struct Installed {
 
 /// Verify and install `archive` into `store/<id>`. A package already there
 /// is replaced only after the new one checks out.
+///
+/// # Errors
+/// If the archive won't unpack, isn't signed by a trusted key, or its manifest is invalid.
 pub fn install(
     archive: &Path,
     store: &Path,
@@ -232,6 +227,7 @@ pub fn install(
 
 /// Installed packages whose signature still checks out. Broken ones are
 /// left out (a later install replaces them).
+#[must_use]
 pub fn list(store: &Path, trusted: &[VerifyingKey]) -> Vec<Installed> {
     let mut out = Vec::new();
     let Ok(rd) = std::fs::read_dir(store) else {
@@ -255,6 +251,9 @@ pub fn list(store: &Path, trusted: &[VerifyingKey]) -> Vec<Installed> {
 }
 
 /// Remove `store/<id>`.
+///
+/// # Errors
+/// If the package directory can't be deleted.
 pub fn remove(store: &Path, id: &str) -> Result<(), ArchiveError> {
     if !valid_id(id) {
         return Err(ArchiveError::Manifest(format!("bad id {id:?}")));

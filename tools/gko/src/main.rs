@@ -1,4 +1,5 @@
-//! `gko` CLI, phase 0 subset.
+//! `gko` CLI: keys, signing, packing, the store index, native calls and
+//! new-package starters.
 //!
 //! ```text
 //! gko keygen <secret-key-file>            write a new ed25519 key (hex), print the public key
@@ -13,8 +14,6 @@
 //! gko new source|service|lyrics|scrobbler <dir> <id> [name]
 //!                                      start a native package (Rust, gko-sdk)
 //! ```
-//!
-//! `new`, `build`, `test`, `doctor`, `pack` and `run` arrive in phase 3.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -157,7 +156,10 @@ fn write_index(dir: &Path, base: &str) -> Result<usize> {
             .unwrap_or_default()
             .to_string();
         let bytes = std::fs::read(&path)?;
-        let file = path.file_name().unwrap().to_string_lossy().to_string();
+        let file = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .ok_or_else(|| anyhow::anyhow!("{} has no file name", path.display()))?;
         entries.push(serde_json::json!({
             "id": info.id,
             "name": info.name,
@@ -225,7 +227,7 @@ fn new_native(kind: &str, dir: &Path, id: &str, name: &str) -> Result<()> {
     let (_, lib, manifest) = NATIVE_TEMPLATES
         .iter()
         .find(|t| t.0 == kind)
-        .expect("known kind");
+        .ok_or_else(|| anyhow::anyhow!("unknown package kind {kind}"))?;
     let example = format!("com.example.{kind}");
     let crate_name = id.rsplit('.').next().unwrap_or("package").replace('_', "-");
     let lib_name = crate_name.replace('-', "_");
@@ -255,7 +257,6 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 gko-sdk = {{ git = "https://github.com/GhostKrampus/gecko-music" }}
-serde_json = "1"
 
 [profile.release]
 lto = "thin"
@@ -302,4 +303,64 @@ fn new_widget(dir: &Path, id: &str, name: &str) -> Result<()> {
         WIDGET_README.replace("My Widget", name),
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn packed(store: &Path, key: &SigningKey, id: &str) -> std::path::PathBuf {
+        let src = tempfile::tempdir().unwrap();
+        std::fs::write(
+            src.path().join("gko.json"),
+            format!(
+                r#"{{"gko":1,"id":"{id}","name":"Test","version":"1.0.0","capabilities":["ui.player"],"author":"Me"}}"#
+            ),
+        )
+        .unwrap();
+        std::fs::write(src.path().join("player.json"), "{}").unwrap();
+        gko_loader::sign_dir(src.path(), key).unwrap();
+        let out = store.join(format!("{id}.gko"));
+        gko_loader::archive::pack(src.path(), &out).unwrap();
+        out
+    }
+
+    #[test]
+    fn index_lists_every_package_with_hash_and_signer() {
+        let store = tempfile::tempdir().unwrap();
+        let key = SigningKey::from_bytes(&[7; 32]);
+        let a = packed(store.path(), &key, "com.test.a");
+        packed(store.path(), &key, "com.test.b");
+        std::fs::write(store.path().join("notes.txt"), "not a package").unwrap();
+
+        assert_eq!(
+            write_index(store.path(), "https://cdn.example/gko/").unwrap(),
+            2
+        );
+        let index: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(store.path().join("index.json")).unwrap())
+                .unwrap();
+        let first = &index["packages"][0];
+        assert_eq!(first["id"], "com.test.a");
+        assert_eq!(first["url"], "https://cdn.example/gko/com.test.a.gko");
+        assert_eq!(first["author"], "Me");
+        assert_eq!(
+            first["blake3"],
+            blake3::hash(&std::fs::read(a).unwrap())
+                .to_hex()
+                .to_string()
+        );
+        assert_eq!(first["signer"], hex::encode(key.verifying_key().to_bytes()));
+        assert_eq!(index["packages"][1]["id"], "com.test.b");
+    }
+
+    #[test]
+    fn ids_must_be_lower_case_and_dotted() {
+        for good in ["com.you.thing", "a.b-c", "x.y_z9"] {
+            assert!(check_id(good).is_ok(), "{good}");
+        }
+        for bad in ["", "nodot", "Com.you", "com.you/../x", "com you.x"] {
+            assert!(check_id(bad).is_err(), "{bad}");
+        }
+    }
 }

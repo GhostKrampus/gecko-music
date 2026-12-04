@@ -4,23 +4,23 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'error.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `artwork_dir_path`, `song_info`
+import 'packages.dart';
+
+// These functions are ignored because they are not marked as `pub`: `artwork_dir_path`, `now_playing`, `song_info`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
 
 /// Scan `roots` with the Local Library package (an unpacked, signed .gko
 /// in `package_dir`). Tracks land in the library batch by batch, with a
 /// library-changed event after each, so screens fill in while it runs.
-/// `official_key_hex`: trusted keys, hex, comma separated.
-Future<ScanSummary> libraryScan({
+Future<SyncSummary> libraryScan({
   required String packageDir,
-  required String officialKeyHex,
   required List<String> roots,
 }) => GeckoCore.instance.api.crateApiLibraryLibraryScan(
   packageDir: packageDir,
-  officialKeyHex: officialKeyHex,
   roots: roots,
 );
 
@@ -28,8 +28,8 @@ Future<ScanSummary> libraryScan({
 Future<String> libraryArtworkDir() =>
     GeckoCore.instance.api.crateApiLibraryLibraryArtworkDir();
 
-/// Browse a node: `root`, `albums`, `artists`, `tracks`, `album:<id>`,
-/// `artist:<id>`.
+/// Browse a node: `root`, `recent`, `albums`, `artists`, `tracks`,
+/// `album:<id>`, `artist:<id>`, `track:<id>`.
 Future<LibraryPage> libraryBrowse({
   required String nodeId,
   required BigInt offset,
@@ -40,8 +40,14 @@ Future<LibraryPage> libraryBrowse({
   limit: limit,
 );
 
-Future<List<LibraryNode>> librarySearch({required String query}) =>
-    GeckoCore.instance.api.crateApiLibraryLibrarySearch(query: query);
+/// Artists, albums and tracks matching `query`, up to `limit` of each.
+Future<List<LibraryNode>> librarySearch({
+  required String query,
+  required int limit,
+}) => GeckoCore.instance.api.crateApiLibraryLibrarySearch(
+  query: query,
+  limit: limit,
+);
 
 /// Play an album, artist or track node from its `start`-th track.
 Future<void> libraryPlay({required String nodeId, required int start}) =>
@@ -205,49 +211,6 @@ class QueueInfo {
           index == other.index;
 }
 
-class ScanSummary {
-  final BigInt added;
-  final BigInt updated;
-  final BigInt unchanged;
-  final BigInt removed;
-  final BigInt files;
-  final BigInt errors;
-  final BigInt tracks;
-
-  const ScanSummary({
-    required this.added,
-    required this.updated,
-    required this.unchanged,
-    required this.removed,
-    required this.files,
-    required this.errors,
-    required this.tracks,
-  });
-
-  @override
-  int get hashCode =>
-      added.hashCode ^
-      updated.hashCode ^
-      unchanged.hashCode ^
-      removed.hashCode ^
-      files.hashCode ^
-      errors.hashCode ^
-      tracks.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ScanSummary &&
-          runtimeType == other.runtimeType &&
-          added == other.added &&
-          updated == other.updated &&
-          unchanged == other.unchanged &&
-          removed == other.removed &&
-          files == other.files &&
-          errors == other.errors &&
-          tracks == other.tracks;
-}
-
 /// One song as the player screens show it.
 class SongInfo {
   /// The queue entry's id (`lib:<id>` for library tracks).
@@ -256,8 +219,9 @@ class SongInfo {
   final String? artist;
   final String? album;
 
-  /// Absolute path of the cover, if any.
-  final String? artwork;
+  /// Absolute path of the cover, if any (unlike [`LibraryNode::artwork`],
+  /// which is a file name in [`library_artwork_dir`]).
+  final String? artworkPath;
 
   /// "FLAC 24/96", "DSD128", or empty when unknown.
   final String quality;
@@ -279,7 +243,7 @@ class SongInfo {
     required this.title,
     this.artist,
     this.album,
-    this.artwork,
+    this.artworkPath,
     required this.quality,
     this.codec,
     this.sampleRate,
@@ -297,7 +261,7 @@ class SongInfo {
       title.hashCode ^
       artist.hashCode ^
       album.hashCode ^
-      artwork.hashCode ^
+      artworkPath.hashCode ^
       quality.hashCode ^
       codec.hashCode ^
       sampleRate.hashCode ^
@@ -317,7 +281,7 @@ class SongInfo {
           title == other.title &&
           artist == other.artist &&
           album == other.album &&
-          artwork == other.artwork &&
+          artworkPath == other.artworkPath &&
           quality == other.quality &&
           codec == other.codec &&
           sampleRate == other.sampleRate &&

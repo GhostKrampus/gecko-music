@@ -4,26 +4,21 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'error.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `store_path`, `trusted`
+// These functions are ignored because they are not marked as `pub`: `store_path`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
 
-/// Verify the `.gko` at `file` and install it (replacing an older version).
-Future<StorePackage> storeInstall({
-  required String file,
-  required String trustedKeys,
-}) => GeckoCore.instance.api.crateApiStoreStoreInstall(
-  file: file,
-  trustedKeys: trustedKeys,
-);
+/// Verify the `.gko` at `file` against the core's trusted keys and install
+/// it (replacing an older version).
+Future<StorePackage> storeInstall({required String file}) =>
+    GeckoCore.instance.api.crateApiStoreStoreInstall(file: file);
 
 /// Installed packages whose signature still checks out.
-Future<List<StorePackage>> storeInstalled({required String trustedKeys}) =>
-    GeckoCore.instance.api.crateApiStoreStoreInstalled(
-      trustedKeys: trustedKeys,
-    );
+Future<List<StorePackage>> storeInstalled() =>
+    GeckoCore.instance.api.crateApiStoreStoreInstalled();
 
 Future<void> storeRemove({required String id}) =>
     GeckoCore.instance.api.crateApiStoreStoreRemove(id: id);

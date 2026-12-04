@@ -2,6 +2,8 @@
 //! load it through the loader and call it. The same flow runs on phones in
 //! the Android instrumentation test.
 
+#![cfg(test)]
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -12,8 +14,7 @@ use gko_loader::{native::device_key, sign_dir, CrashGuard, LoadError, NativePack
 fn workspace_target() -> PathBuf {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     std::env::var_os("CARGO_TARGET_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| manifest.join("../../../target"))
+        .map_or_else(|| manifest.join("../../../target"), PathBuf::from)
 }
 
 fn build_hello() -> PathBuf {

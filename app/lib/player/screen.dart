@@ -10,7 +10,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../src/rust/api/core.dart' as core;
 import '../src/rust/api/library.dart' as lib;
@@ -19,8 +18,9 @@ import 'blocks.dart';
 import 'expr.dart';
 import 'live.dart';
 import 'model.dart';
-import '../store/store.dart';
+import 'store.dart';
 import '../store/store_screen.dart';
+import '../packages/capabilities.dart';
 
 // ---------------------------------------------------------------- packages
 
@@ -51,7 +51,7 @@ class PlayerPackage {
     }
     if (m is! Map) throw PlayerError('gko.json must be an object');
     final caps = m['capabilities'];
-    if (caps is! List || !caps.contains('ui.player')) throw PlayerError('gko.json must list the "ui.player" capability');
+    if (caps is! List || !caps.contains(capPlayer)) throw PlayerError('gko.json must list the "$capPlayer" capability');
     final id = m['id']?.toString() ?? '';
     if (!RegExp(r'^[a-z0-9]+(\.[a-z0-9-]+)+$').hasMatch(id)) throw PlayerError('gko.json "id" must look like "com.you.my-player"');
     final playerPath = (m['player'] ?? 'player.json').toString();
@@ -96,77 +96,6 @@ class PlayerEntry {
 }
 
 /// Where players live and what the user chose for each.
-class PlayerStore {
-  /// The folder people drop their own players into (visible over USB and
-  /// in file managers): Android/data/app.gecko/files/players.
-  static Future<Directory?> userFolder() async {
-    try {
-      final ext = await getExternalStorageDirectory();
-      if (ext == null) return null;
-      final d = Directory('${ext.path}/players');
-      if (!await d.exists()) await d.create(recursive: true);
-      return d;
-    } on Object {
-      return null;
-    }
-  }
-
-  static Future<File> _choicesFile() async => File('${(await getApplicationSupportDirectory()).path}/players/choices.json');
-
-  static Future<List<PlayerEntry>> list() async {
-    final entries = <PlayerEntry>[];
-    Future<void> add(String dir, String origin) async {
-      try {
-        entries.add(PlayerEntry(dir, origin, await PlayerPackage.load(dir, origin: origin), null));
-      } on PlayerError catch (e) {
-        entries.add(PlayerEntry(dir, origin, null, '$e'));
-      } on Object catch (e) {
-        entries.add(PlayerEntry(dir, origin, null, 'Could not load: $e'));
-      }
-    }
-
-    // Players installed from the store (signed).
-    try {
-      for (final p in await GkoStore.installed()) {
-        if (p.capabilities.contains('ui.player')) await add(p.dir, 'store');
-      }
-    } on Object {
-      // The core isn't running (tests); only folder players show.
-    }
-    final user = await userFolder();
-    if (user != null) {
-      for (final d in user.listSync().whereType<Directory>()) {
-        await add(d.path, 'folder');
-      }
-    }
-    return entries;
-  }
-
-  static Future<Map<String, Object?>> _readAll() async {
-    try {
-      final f = await _choicesFile();
-      if (!await f.exists()) return {};
-      final j = jsonDecode(await f.readAsString());
-      return j is Map ? j.cast() : {};
-    } on Object {
-      return {};
-    }
-  }
-
-  static Future<PlayerChoices> choices(String id) async => PlayerChoices.fromJson((await _readAll())[id]);
-
-  static Future<void> saveChoices(String id, PlayerChoices c) async {
-    try {
-      final all = await _readAll();
-      all[id] = c.toJson();
-      final f = await _choicesFile();
-      await f.create(recursive: true);
-      await f.writeAsString(jsonEncode(all));
-    } on Object {
-      // Not saved; the choice still applies until the player closes.
-    }
-  }
-}
 
 // ---------------------------------------------------------------- the core
 
@@ -302,7 +231,7 @@ class CoreSource implements PlayerSource {
         title: s.title,
         artist: s.artist,
         album: s.album,
-        artwork: s.artwork,
+        artwork: s.artworkPath,
         quality: s.quality,
         codec: s.codec,
         sampleRate: s.sampleRate,

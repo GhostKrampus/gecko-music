@@ -854,9 +854,10 @@ dependencies = [
  "gecko-audio",
  "gecko-core",
  "gko-loader",
+ "gko-sdk",
  "hex",
- "log",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
  "uniffi",
 ]
@@ -865,9 +866,12 @@ dependencies = [
 name = "gecko-core"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "crossbeam-channel",
+ "ed25519-dalek",
  "gecko-audio",
+ "gko-loader",
+ "gko-sdk",
+ "hex",
  "log",
  "parking_lot",
  "rusqlite",
@@ -945,7 +949,6 @@ dependencies = [
 name = "gko-loader"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "blake3",
  "ed25519-dalek",
  "gko-abi",
@@ -967,11 +970,9 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "gecko-audio",
- "gko-abi",
+ "gko-sdk",
  "id3",
  "lofty",
- "serde",
- "serde_json",
  "tempfile",
 ]
 
@@ -981,7 +982,6 @@ version = "0.1.0"
 dependencies = [
  "gko-sdk",
  "lofty",
- "serde_json",
  "tempfile",
 ]
 
@@ -991,18 +991,19 @@ version = "0.1.0"
 dependencies = [
  "gko-sdk",
  "md-5",
- "serde",
- "serde_json",
 ]
 
 [[package]]
 name = "gko-sdk"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "getrandom 0.2.17",
  "gko-abi",
  "roxmltree",
  "serde",
  "serde_json",
+ "sha2",
  "ureq",
 ]
 
@@ -1011,7 +1012,6 @@ name = "gko-template-lyrics"
 version = "0.1.0"
 dependencies = [
  "gko-sdk",
- "serde_json",
 ]
 
 [[package]]
@@ -1019,7 +1019,6 @@ name = "gko-template-scrobbler"
 version = "0.1.0"
 dependencies = [
  "gko-sdk",
- "serde_json",
 ]
 
 [[package]]
@@ -1027,7 +1026,6 @@ name = "gko-template-service"
 version = "0.1.0"
 dependencies = [
  "gko-sdk",
- "serde_json",
 ]
 
 [[package]]
@@ -1035,7 +1033,6 @@ name = "gko-template-source"
 version = "0.1.0"
 dependencies = [
  "gko-sdk",
- "serde_json",
 ]
 
 [[package]]

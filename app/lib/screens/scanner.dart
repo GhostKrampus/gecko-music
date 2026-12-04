@@ -46,7 +46,7 @@ class LibraryScanner extends ChangeNotifier {
       }
       final roots = (await _shell.invokeListMethod<String>('storageRoots')) ?? const [];
       _set('Scanning…');
-      final s = await lib.libraryScan(packageDir: pkg.dir, officialKeyHex: trustedKeys, roots: roots);
+      final s = await lib.libraryScan(packageDir: pkg.dir, roots: roots);
       _set('${s.tracks} tracks · ${s.added} new, ${s.updated} changed, ${s.removed} removed');
     } on Object catch (e) {
       _set('Scan failed: $e');

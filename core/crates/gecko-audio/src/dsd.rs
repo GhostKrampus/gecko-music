@@ -3,7 +3,7 @@
 //!
 //! Two ways out, chosen per track before it opens ([`DsdOutput`]):
 //!
-//! * **DoP** (DSD over PCM, v1.1): the 1-bit stream is packed 16 bits per
+//! * **`DoP`** (DSD over PCM, v1.1): the 1-bit stream is packed 16 bits per
 //!   channel per frame into 24-bit words marked 0x05/0xFA, at DSD rate / 16
 //!   (DSD64: 176.4 kHz). A DoP-capable DAC sees the markers and plays native
 //!   DSD. Only valid on a bit-perfect integer route: any volume, mixing or
@@ -20,12 +20,13 @@ use std::io::{self, Read, Seek, SeekFrom};
 
 use symphonia::core::io::MediaSource;
 
+use crate::convert::{f32_from_f64, f64_from, u16_from, usize_from};
 use crate::decode::{DecodeError, SampleKind, StreamSpec};
 
 /// The DSD idle pattern: equal ones and zeros, i.e. silence.
 pub const DSD_SILENCE: u8 = 0x69;
 
-/// DoP marker bytes; consecutive frames alternate.
+/// `DoP` marker bytes; consecutive frames alternate.
 pub const DOP_MARKERS: [u8; 2] = [0x05, 0xFA];
 
 /// Bytes per channel read at a time from DFF (DSF reads whole blocks).
@@ -79,6 +80,10 @@ pub struct DsdDecoder {
 }
 
 impl DsdDecoder {
+    /// Read a DSF or DFF header from `src`.
+    ///
+    /// # Errors
+    /// [`DecodeError`] if the file isn't a valid DSF or DFF.
     pub fn open(mut src: Box<dyn MediaSource>) -> Result<Self, DecodeError> {
         let mut magic = [0u8; 4];
         src.read_exact(&mut magic).map_err(fmt_err)?;
@@ -114,7 +119,7 @@ impl DsdDecoder {
         Ok(d)
     }
 
-    /// Choose DoP or PCM. Call before the first `next_chunk`.
+    /// Choose `DoP` or PCM. Call before the first `next_chunk`.
     pub fn set_output(&mut self, output: DsdOutput) {
         self.output = output;
         self.pcm = match output {
@@ -123,36 +128,40 @@ impl DsdDecoder {
         };
     }
 
+    #[must_use]
     pub fn output(&self) -> DsdOutput {
         self.output
     }
 
+    #[must_use]
     pub fn dsd_rate(&self) -> u32 {
         self.dsd_rate
     }
 
-    /// Continue the DoP marker sequence from the previous track, so a DAC
+    /// Continue the `DoP` marker sequence from the previous track, so a DAC
     /// never sees two equal markers in a row at a gapless boundary.
     pub fn set_dop_phase(&mut self, phase: usize) {
         self.dop_phase = phase % 2;
     }
 
+    #[must_use]
     pub fn dop_phase(&self) -> usize {
         self.dop_phase
     }
 
+    #[must_use]
     pub fn spec(&self) -> StreamSpec {
         match &self.pcm {
             None => StreamSpec {
                 sample_rate: self.dsd_rate / 16,
-                channels: self.channels as u16,
+                channels: u16_from(self.channels),
                 bits_per_sample: 24,
                 kind: SampleKind::Int,
                 dsd_rate: self.dsd_rate,
             },
             Some(f) => StreamSpec {
                 sample_rate: f.out_rate,
-                channels: self.channels as u16,
+                channels: u16_from(self.channels),
                 bits_per_sample: 0,
                 kind: SampleKind::Float,
                 dsd_rate: self.dsd_rate,
@@ -160,6 +169,7 @@ impl DsdDecoder {
         }
     }
 
+    #[must_use]
     pub fn duration_ms(&self) -> Option<u64> {
         Some(self.total_bytes * 8 * 1000 / u64::from(self.dsd_rate))
     }
@@ -175,7 +185,7 @@ impl DsdDecoder {
                 self.raw.resize(block * ch, 0);
                 read_full(&mut *self.src, &mut self.raw)?;
                 let block_start = self.pos - self.skip as u64;
-                let valid = (self.total_bytes - block_start).min(block as u64) as usize;
+                let valid = usize_from(self.total_bytes - block_start).min(block);
                 for (c, out) in self.chans.iter_mut().enumerate() {
                     out.clear();
                     let src = &self.raw[c * block..c * block + valid];
@@ -188,7 +198,7 @@ impl DsdDecoder {
                 (valid, std::mem::take(&mut self.skip))
             }
             Layout::Dff => {
-                let want = (self.total_bytes - self.pos).min(DFF_CHUNK as u64) as usize;
+                let want = usize_from(self.total_bytes - self.pos).min(DFF_CHUNK);
                 self.raw.resize(want * ch, 0);
                 read_full(&mut *self.src, &mut self.raw)?;
                 for (c, out) in self.chans.iter_mut().enumerate() {
@@ -208,8 +218,11 @@ impl DsdDecoder {
         Ok(got)
     }
 
-    /// Append the next chunk of interleaved words to `out` (Int DoP words or
+    /// Append the next chunk of interleaved words to `out` (Int `DoP` words or
     /// Float PCM, see [`Self::spec`]). Returns `Ok(false)` at the end.
+    ///
+    /// # Errors
+    /// [`DecodeError`] on a read failure.
     pub fn next_chunk(&mut self, out: &mut Vec<u32>) -> Result<bool, DecodeError> {
         loop {
             let n = self
@@ -252,6 +265,9 @@ impl DsdDecoder {
     }
 
     /// Seek to `ms`. Returns the position reached, in ms.
+    ///
+    /// # Errors
+    /// [`DecodeError`] if the source can't seek.
     pub fn seek(&mut self, ms: u64) -> Result<u64, DecodeError> {
         let byte_rate = u64::from(self.dsd_rate / 8);
         let mut target = (ms * byte_rate / 1000).min(self.total_bytes);
@@ -263,13 +279,13 @@ impl DsdDecoder {
             let pre = (f.len as u64).min(target);
             start = target - pre;
             start -= start % f.step as u64;
-            self.discard_frames = ((target - start) / f.step as u64) as usize;
+            self.discard_frames = usize_from((target - start) / f.step as u64);
             f.reset();
         }
         let offset = match self.layout {
             Layout::Dsf { block, .. } => {
                 let group = start / block as u64;
-                self.skip = (start % block as u64) as usize;
+                self.skip = usize_from(start % block as u64);
                 self.data_start + group * (block * self.channels) as u64
             }
             Layout::Dff => self.data_start + start * self.channels as u64,
@@ -308,28 +324,32 @@ impl PcmFilter {
             48_000
         };
         let out_rate = base * 4;
-        let decim = (dsd_rate / out_rate).max(8) as usize; // DSD bits per output
+        let decim_bits = (dsd_rate / out_rate).max(8); // DSD bits per output
+        let decim = decim_bits as usize;
         let step = decim / 8;
         // About 32 output periods long, capped for DSD512+.
         let taps = (decim * 32).min(2048);
         let len = taps / 8;
         let fc = PCM_CUTOFF_HZ / f64::from(dsd_rate);
-        let mid = (taps as f64 - 1.0) / 2.0;
+        let span = f64_from(taps) - 1.0;
+        let mid = span / 2.0;
         let mut h: Vec<f64> = (0..taps)
             .map(|n| {
-                let x = n as f64 - mid;
+                let x = f64_from(n) - mid;
                 let sinc = if x == 0.0 {
                     2.0 * fc
                 } else {
                     (std::f64::consts::TAU * fc * x).sin() / (std::f64::consts::PI * x)
                 };
                 // Blackman window.
-                let a = std::f64::consts::TAU * n as f64 / (taps as f64 - 1.0);
+                let a = std::f64::consts::TAU * f64_from(n) / span;
                 sinc * (0.42 - 0.5 * a.cos() + 0.08 * (2.0 * a).cos())
             })
             .collect();
         let sum: f64 = h.iter().sum();
-        h.iter_mut().for_each(|v| *v /= sum);
+        for v in &mut h {
+            *v /= sum;
+        }
         let mut table = vec![0f32; len * 256];
         for j in 0..len {
             for b in 0..256usize {
@@ -338,11 +358,11 @@ impl PcmFilter {
                     let bit = (b >> (7 - k)) & 1;
                     acc += h[j * 8 + k] * if bit == 1 { 1.0 } else { -1.0 };
                 }
-                table[j * 256 + b] = acc as f32;
+                table[j * 256 + b] = f32_from_f64(acc);
             }
         }
         PcmFilter {
-            out_rate: dsd_rate / decim as u32,
+            out_rate: dsd_rate / decim_bits,
             len,
             step,
             table,
@@ -391,7 +411,7 @@ struct Header {
     total_bytes: u64,
 }
 
-fn fmt_err(e: io::Error) -> DecodeError {
+fn fmt_err(e: impl std::fmt::Display) -> DecodeError {
     DecodeError::Format(format!("bad DSD header: {e}"))
 }
 
@@ -410,14 +430,16 @@ fn read_full(src: &mut dyn MediaSource, buf: &mut [u8]) -> io::Result<()> {
     Ok(())
 }
 
+// Header fields are read from fixed-size arrays, so the slices are always
+// long enough; a short one reads as 0.
 fn u32le(b: &[u8]) -> u32 {
-    u32::from_le_bytes(b[..4].try_into().unwrap())
+    b.first_chunk().map_or(0, |a| u32::from_le_bytes(*a))
 }
 fn u64le(b: &[u8]) -> u64 {
-    u64::from_le_bytes(b[..8].try_into().unwrap())
+    b.first_chunk().map_or(0, |a| u64::from_le_bytes(*a))
 }
 fn u64be(b: &[u8]) -> u64 {
-    u64::from_be_bytes(b[..8].try_into().unwrap())
+    b.first_chunk().map_or(0, |a| u64::from_be_bytes(*a))
 }
 
 /// DSF (Sony): little-endian; "DSD " chunk, "fmt " chunk, "data" chunk.
@@ -487,7 +509,7 @@ fn parse_dff(src: &mut Box<dyn MediaSource>) -> Result<Header, DecodeError> {
                     src.seek(SeekFrom::Start(sub)).map_err(fmt_err)?;
                     let mut sc = [0u8; 12];
                     src.read_exact(&mut sc).map_err(fmt_err)?;
-                    let ssize = u64be(&sc[4..]);
+                    let sub_size = u64be(&sc[4..]);
                     let mut v = [0u8; 4];
                     match &sc[0..4] {
                         b"FS  " => {
@@ -508,7 +530,7 @@ fn parse_dff(src: &mut Box<dyn MediaSource>) -> Result<Header, DecodeError> {
                         }
                         _ => {}
                     }
-                    sub += 12 + ssize + ssize % 2;
+                    sub += 12 + sub_size + sub_size % 2;
                 }
             }
             b"DSD " => {
@@ -542,13 +564,14 @@ pub mod testfiles {
 
     /// MSB-first DSD bytes per channel: a 2nd-order sigma-delta sine at
     /// `amp` (of full modulation).
+    #[must_use]
     pub fn modulate(dsd_rate: u32, bytes: usize, freq: f64, amp: f64) -> Vec<u8> {
         let (mut i1, mut i2, mut y) = (0.0f64, 0.0f64, 0.0f64);
         let mut out = Vec::with_capacity(bytes);
         for n in 0..bytes {
             let mut byte = 0u8;
             for k in 0..8 {
-                let t = (n * 8 + k) as f64 / f64::from(dsd_rate);
+                let t = crate::convert::f64_from(n * 8 + k) / f64::from(dsd_rate);
                 let x = amp * (std::f64::consts::TAU * freq * t).sin();
                 i1 += x - y;
                 i2 += i1 - y;
@@ -564,6 +587,9 @@ pub mod testfiles {
 
     /// Write a stereo DSF (LSB first, 4096-byte blocks) of `bytes` per
     /// channel; returns the MSB-first bytes written (same for both channels).
+    ///
+    /// # Errors
+    /// If the file can't be written.
     pub fn write_dsf(path: &Path, dsd_rate: u32, bytes: usize, freq: f64) -> io::Result<Vec<u8>> {
         let block = 4096usize;
         let msb = modulate(dsd_rate, bytes, freq, 0.5);
@@ -580,7 +606,7 @@ pub mod testfiles {
             f.extend_from_slice(&v.to_le_bytes());
         }
         f.extend_from_slice(&(bytes as u64 * 8).to_le_bytes());
-        f.extend_from_slice(&(block as u32).to_le_bytes());
+        f.extend_from_slice(&4096u32.to_le_bytes());
         f.extend_from_slice(&0u32.to_le_bytes());
         f.extend_from_slice(b"data");
         f.extend_from_slice(&(12 + data_len).to_le_bytes());
@@ -597,6 +623,9 @@ pub mod testfiles {
     }
 
     /// Write a stereo uncompressed DFF; returns the MSB-first bytes.
+    ///
+    /// # Errors
+    /// If the file can't be written.
     pub fn write_dff(path: &Path, dsd_rate: u32, bytes: usize, freq: f64) -> io::Result<Vec<u8>> {
         let msb = modulate(dsd_rate, bytes, freq, 0.5);
         let mut prop = Vec::new();
@@ -645,7 +674,9 @@ mod tests {
     const DSD64: u32 = 2_822_400;
 
     fn open(path: &std::path::Path) -> DsdDecoder {
-        let (src, _) = crate::source::open(path.to_str().unwrap()).unwrap();
+        let src = crate::source::open_at(path.to_str().unwrap(), 0, None)
+            .unwrap()
+            .source;
         DsdDecoder::open(src).unwrap()
     }
 
@@ -655,21 +686,21 @@ mod tests {
         out
     }
 
-    /// Unpack DoP words back to the DSD bytes of channel 0 and check the
+    /// Unpack `DoP` words back to the DSD bytes of channel 0 and check the
     /// markers alternate.
     fn undop(words: &[u32], channels: usize) -> Vec<u8> {
         let mut bytes = Vec::new();
         let mut last = None;
         for frame in words.chunks_exact(channels) {
-            let marker = (frame[0] >> 24) as u8;
+            let [marker, hi, lo, _] = frame[0].to_be_bytes();
             assert!(DOP_MARKERS.contains(&marker));
             assert_ne!(Some(marker), last, "markers must alternate");
             last = Some(marker);
             assert!(frame
                 .iter()
-                .all(|w| (w >> 24) as u8 == marker && w & 0xff == 0));
-            bytes.push((frame[0] >> 16) as u8);
-            bytes.push((frame[0] >> 8) as u8);
+                .all(|w| w.to_be_bytes()[0] == marker && w.trailing_zeros() >= 8));
+            bytes.push(hi);
+            bytes.push(lo);
         }
         bytes
     }
@@ -724,18 +755,18 @@ mod tests {
         let body = &left[2_000..left.len() - 2_000];
         let (mut sc, mut cc) = (0.0, 0.0);
         for (i, v) in body.iter().enumerate() {
-            let t = (i + 2_000) as f64 / 176_400.0;
+            let t = f64_from(i + 2_000) / 176_400.0;
             let a = std::f64::consts::TAU * 1_000.0 * t;
             sc += v * a.sin();
             cc += v * a.cos();
         }
-        let n = body.len() as f64;
+        let n = f64_from(body.len());
         let amp = 2.0 * (sc * sc + cc * cc).sqrt() / n;
         assert!((amp - 0.5).abs() < 0.01, "amplitude {amp}");
         let phase = cc.atan2(sc);
         let mut err = 0.0;
         for (i, v) in body.iter().enumerate() {
-            let t = (i + 2_000) as f64 / 176_400.0;
+            let t = f64_from(i + 2_000) / 176_400.0;
             let fit = amp * (std::f64::consts::TAU * 1_000.0 * t + phase).sin();
             err += (v - fit).powi(2);
         }

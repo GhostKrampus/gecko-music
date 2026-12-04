@@ -9,6 +9,7 @@ import '../player/live.dart';
 import '../player/lyrics.dart';
 import 'packages.dart';
 import 'schema.dart';
+import 'capabilities.dart';
 
 /// The official lyrics package's id.
 const lyricsPackageId = 'app.gecko.lyrics';
@@ -31,7 +32,7 @@ int _rank(GklLyrics l) => l.wordSynced ? 2 : (l.synced ? 1 : 0);
 /// lyrics for it), then the official Lyrics package, then any other. Stops
 /// at the first word-synced result, otherwise keeps the best.
 Future<GklLyrics?> packageLyrics(PSong song) async {
-  final all = Packages.instance.withCapability('lyrics.source');
+  final all = Packages.instance.withCapability(capLyricsSource);
   int order(PackageManifest p) => p.id == song.source ? 0 : (p.id == lyricsPackageId ? 1 : 2);
   all.sort((a, b) => order(a).compareTo(order(b)));
   GklLyrics? best;
@@ -106,7 +107,7 @@ class ScrobbleService {
       }
     }
     final input = {...songInput(song), 'time': _startedAt};
-    for (final p in Packages.instance.withCapability('scrobble')) {
+    for (final p in Packages.instance.withCapability(capScrobble)) {
       try {
         await Packages.instance.call(p, method, input);
       } on PackageError catch (e) {

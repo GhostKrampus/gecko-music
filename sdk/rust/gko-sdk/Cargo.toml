@@ -4,6 +4,11 @@ description = "The Rust SDK for native .gko packages: the C ABI export, HTTP/HTT
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 publish = false
 
 [features]
@@ -15,5 +20,8 @@ http = ["dep:ureq"]
 gko-abi.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-roxmltree = "0.20"
-ureq = { version = "2.12", default-features = false, features = ["tls", "json"], optional = true }
+roxmltree.workspace = true
+base64.workspace = true
+getrandom.workspace = true
+sha2.workspace = true
+ureq = { workspace = true, features = ["json"], optional = true }

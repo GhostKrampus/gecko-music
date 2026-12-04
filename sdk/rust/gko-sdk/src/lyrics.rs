@@ -28,11 +28,14 @@
 //! [`parse_ttml`] (Apple-style syllable TTML with agents and `x-bg`), and
 //! [`parse_any`], which picks one.
 
+use std::fmt::Write;
+
 use serde::{Deserialize, Serialize};
 
 pub const FORMAT: &str = "gkl/1";
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Word {
     pub start: u64,
     pub end: u64,
@@ -40,6 +43,7 @@ pub struct Word {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Line {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start: Option<u64>,
@@ -54,7 +58,39 @@ pub struct Line {
     pub background: bool,
 }
 
+impl Word {
+    #[must_use]
+    pub fn new(start: u64, end: u64, text: impl Into<String>) -> Word {
+        Word {
+            start,
+            end,
+            text: text.into(),
+        }
+    }
+}
+
+impl Line {
+    /// An unsynced line.
+    #[must_use]
+    pub fn new(text: impl Into<String>) -> Line {
+        Line {
+            text: text.into(),
+            ..Line::default()
+        }
+    }
+
+    /// A line that starts at `start` ms.
+    #[must_use]
+    pub fn at(start: u64, text: impl Into<String>) -> Line {
+        Line {
+            start: Some(start),
+            ..Line::new(text)
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Lyrics {
     pub format: String,
     pub synced: bool,
@@ -66,6 +102,7 @@ pub struct Lyrics {
 }
 
 impl Lyrics {
+    #[must_use]
     pub fn new(lines: Vec<Line>) -> Lyrics {
         let synced = lines.iter().any(|l| l.start.is_some());
         let mut l = Lyrics {
@@ -80,6 +117,7 @@ impl Lyrics {
     }
 
     /// Unsynced lyrics from plain text.
+    #[must_use]
     pub fn plain(text: &str) -> Lyrics {
         Lyrics::new(
             text.trim()
@@ -92,16 +130,22 @@ impl Lyrics {
         )
     }
 
+    #[must_use]
     pub fn source(mut self, s: impl Into<String>) -> Lyrics {
         self.source = Some(s.into());
         self
     }
 
     /// Word-level timing on at least one line.
+    #[must_use]
     pub fn word_synced(&self) -> bool {
         self.lines.iter().any(|l| !l.words.is_empty())
     }
 
+    /// The gkl/1 JSON a lyrics call returns.
+    ///
+    /// # Errors
+    /// If the lyrics can't be serialized.
     pub fn into_value(self) -> crate::CallResult {
         crate::to_value(self)
     }
@@ -144,6 +188,7 @@ impl Lyrics {
 }
 
 /// `mm:ss.xx`, `mm:ss:xx`, `h:mm:ss.xxx` → ms.
+#[must_use]
 pub fn parse_clock(s: &str) -> Option<u64> {
     let s = s.trim();
     let parts: Vec<&str> = s.split(':').collect();
@@ -165,11 +210,42 @@ pub fn parse_clock(s: &str) -> Option<u64> {
     };
     let h: u64 = h.parse().ok()?;
     let m: u64 = m.parse().ok()?;
-    let secs: f64 = sec.parse().ok()?;
-    if secs < 0.0 {
+    Some(h * 3_600_000 + m * 60_000 + decimal_ms(&sec, 1000)?)
+}
+
+/// `a - b` in milliseconds, saturating.
+fn signed_ms(a: u64, b: u64) -> i64 {
+    if a >= b {
+        i64::try_from(a - b).unwrap_or(i64::MAX)
+    } else {
+        i64::try_from(b - a).map_or(i64::MIN, |d| -d)
+    }
+}
+
+/// A non-negative decimal count of `unit_ms`-long units (`12.345` seconds,
+/// `1.5` minutes) in whole milliseconds, rounded half up. Integer
+/// arithmetic, so `12.345` s is exactly 12345 ms.
+fn decimal_ms(s: &str, unit_ms: u64) -> Option<u64> {
+    let (whole, frac) = s.split_once('.').unwrap_or((s, ""));
+    let digits = |t: &str| t.bytes().all(|b| b.is_ascii_digit());
+    if (whole.is_empty() && frac.is_empty()) || !digits(whole) || !digits(frac) {
         return None;
     }
-    Some(h * 3_600_000 + m * 60_000 + (secs * 1000.0).round() as u64)
+    let whole: u64 = if whole.is_empty() {
+        0
+    } else {
+        whole.parse().ok()?
+    };
+    // Nine digits are far finer than a millisecond.
+    let frac = &frac[..frac.len().min(9)];
+    let scale = 10u64.pow(u32::try_from(frac.len()).ok()?);
+    let frac: u64 = if frac.is_empty() {
+        0
+    } else {
+        frac.parse().ok()?
+    };
+    let frac_ms = (frac * unit_ms + scale / 2) / scale;
+    whole.checked_mul(unit_ms)?.checked_add(frac_ms)
 }
 
 const VOICE_MARKS: [(&str, &str); 8] = [
@@ -191,6 +267,7 @@ const VOICE_MARKS: [(&str, &str); 8] = [
 /// * Duets: lines starting `v1:`/`v2:` (or `M:`/`F:`/`D:`).
 /// * Background vocals: `[bg: <…>words…]` after a line, or a whole line in
 ///   parentheses with word timing.
+#[must_use]
 pub fn parse_lrc(text: &str) -> Option<Lyrics> {
     let mut offset: i64 = 0;
     let mut lines: Vec<Line> = Vec::new();
@@ -246,11 +323,11 @@ pub fn parse_lrc(text: &str) -> Option<Lyrics> {
         }
         let background = !words.is_empty() && text.starts_with('(') && text.ends_with(')');
         // Repeated stamps reuse the words, moved to that start.
-        let base = words.first().map(|w| w.start).unwrap_or(stamps[0]);
+        let base = words.first().map_or(stamps[0], |w| w.start);
         for &s in &stamps {
-            let delta = s as i64 - base as i64;
-            let shift = |t: u64| (t as i64 - offset).max(0) as u64;
-            let mv = |t: u64| shift((t as i64 + delta).max(0) as u64);
+            let delta = signed_ms(s, base);
+            let shift = |t: u64| t.saturating_add_signed(offset.saturating_neg());
+            let mv = |t: u64| shift(t.saturating_add_signed(delta));
             let words: Vec<Word> = words
                 .iter()
                 .map(|w| Word {
@@ -299,29 +376,26 @@ fn words_from(s: &str) -> (Vec<Word>, String) {
             rest = after;
             continue;
         };
-        match parse_clock(&after[..close]) {
-            Some(t) => {
-                if let Some(start) = pending {
-                    if !piece.is_empty() {
-                        words.push(Word {
-                            start,
-                            end: t.max(start),
-                            text: std::mem::take(&mut piece),
-                        });
-                    }
-                } else if !piece.trim().is_empty() {
-                    // Text before the first stamp: not timed.
-                    text.push_str(&piece);
-                    piece.clear();
-                } else {
-                    piece.clear();
+        if let Some(t) = parse_clock(&after[..close]) {
+            if let Some(start) = pending {
+                if !piece.is_empty() {
+                    words.push(Word {
+                        start,
+                        end: t.max(start),
+                        text: std::mem::take(&mut piece),
+                    });
                 }
-                pending = Some(t);
+            } else if !piece.trim().is_empty() {
+                // Text before the first stamp: not timed.
+                text.push_str(&piece);
+                piece.clear();
+            } else {
+                piece.clear();
             }
-            None => {
-                piece.push('<');
-                piece.push_str(&after[..=close]);
-            }
+            pending = Some(t);
+        } else {
+            piece.push('<');
+            piece.push_str(&after[..=close]);
         }
         rest = &after[close + 1..];
     }
@@ -351,36 +425,36 @@ fn words_from(s: &str) -> (Vec<Word>, String) {
 
 /// TTML time expressions: `12.3s`, `1500ms`, `1:02.345`, `00:01:02.345`,
 /// `12.345`.
+#[must_use]
 pub fn parse_ttml_time(s: &str) -> Option<u64> {
     let s = s.trim();
     if let Some(v) = s.strip_suffix("ms") {
-        return v.parse::<f64>().ok().map(|v| v.round() as u64);
+        return decimal_ms(v, 1);
     }
     if let Some(v) = s.strip_suffix('s') {
-        return v.parse::<f64>().ok().map(|v| (v * 1000.0).round() as u64);
+        return decimal_ms(v, 1000);
     }
     if let Some(v) = s.strip_suffix('m') {
-        return v.parse::<f64>().ok().map(|v| (v * 60_000.0).round() as u64);
+        return decimal_ms(v, 60_000);
     }
     if s.contains(':') {
         let parts: Vec<&str> = s.split(':').collect();
         let (h, m, sec) = match parts.as_slice() {
-            [m, s] => (0.0, m.parse::<f64>().ok()?, s.parse::<f64>().ok()?),
-            [h, m, s] => (
-                h.parse::<f64>().ok()?,
-                m.parse::<f64>().ok()?,
-                s.parse::<f64>().ok()?,
-            ),
+            [m, s] => ("0", *m, *s),
+            [h, m, s] => (*h, *m, *s),
             _ => return None,
         };
-        return Some(((h * 3600.0 + m * 60.0 + sec) * 1000.0).round() as u64);
+        return decimal_ms(h, 3_600_000)?
+            .checked_add(decimal_ms(m, 60_000)?)?
+            .checked_add(decimal_ms(sec, 1000)?);
     }
-    s.parse::<f64>().ok().map(|v| (v * 1000.0).round() as u64)
+    decimal_ms(s, 1000)
 }
 
 /// Apple-style TTML: `<p begin end ttm:agent>` lines of `<span begin end>`
 /// syllables, `ttm:role="x-bg"` spans for background vocals, agents of type
 /// person/group/other for duets.
+#[must_use]
 pub fn parse_ttml(text: &str) -> Option<Lyrics> {
     let doc = roxmltree::Document::parse(text).ok()?;
     let name = |n: &roxmltree::Node| n.tag_name().name().to_string();
@@ -443,11 +517,11 @@ pub fn parse_ttml(text: &str) -> Option<Lyrics> {
             voice: voice.clone(),
             background: false,
         });
-        if lines
-            .last()
-            .is_some_and(|l| l.text.is_empty() && l.words.is_empty())
+        if let Some(last) = lines
+            .last_mut()
+            .filter(|l| l.text.is_empty() && l.words.is_empty())
         {
-            lines.last_mut().unwrap().text = line_text;
+            last.text = line_text;
         }
         if !bg.is_empty() {
             let bg = trim_words(bg);
@@ -522,7 +596,7 @@ fn collect_spans(
         if let (Some(b), Some(e), false) = (begin, end, has_child_spans) {
             let t: String = c
                 .descendants()
-                .filter(|d| d.is_text())
+                .filter(roxmltree::Node::is_text)
                 .map(|d| d.text().unwrap_or(""))
                 .collect();
             if !bg_now {
@@ -555,6 +629,7 @@ fn trim_words(mut w: Vec<Word>) -> Vec<Word> {
 }
 
 /// Any lyrics text: gkl/1 JSON, TTML, LRC or plain text.
+#[must_use]
 pub fn parse_any(text: &str) -> Option<Lyrics> {
     let t = text.trim_start_matches('\u{feff}').trim();
     if t.is_empty() {
@@ -572,16 +647,18 @@ pub fn parse_any(text: &str) -> Option<Lyrics> {
 }
 
 /// Line-synced LRC from gkl/1 (for saving next to a file, say).
+#[must_use]
 pub fn to_lrc(l: &Lyrics) -> String {
     let mut out = String::new();
     for line in l.lines.iter().filter(|l| !l.background) {
         if let Some(s) = line.start {
-            out.push_str(&format!(
+            let _ = write!(
+                out,
                 "[{:02}:{:02}.{:02}]",
                 s / 60_000,
                 s / 1000 % 60,
                 s % 1000 / 10
-            ));
+            );
         }
         out.push_str(&line.text);
         out.push('\n');

@@ -4,23 +4,28 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'error.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `status_of`
 
-/// Start the core, or attach to the one Kotlin already started.
-Future<CoreStatus> startCore({required String dataDir}) =>
-    GeckoCore.instance.api.crateApiCoreStartCore(dataDir: dataDir);
+/// Start the core, or attach to the one Kotlin already started, and set
+/// the keys packages must be signed by (`trusted_keys`: hex, comma
+/// separated). The core keeps them, so a later headless start trusts the
+/// same keys.
+Future<CoreStatus> startCore({
+  required String dataDir,
+  required String trustedKeys,
+}) => GeckoCore.instance.api.crateApiCoreStartCore(
+  dataDir: dataDir,
+  trustedKeys: trustedKeys,
+);
 
 Future<CoreStatus> coreStatus() =>
     GeckoCore.instance.api.crateApiCoreCoreStatus();
 
 String ping() => GeckoCore.instance.api.crateApiCorePing();
-
-/// Debug helper: queue `n` simulated (silent) test tracks of 30 s each.
-Future<void> queueTestTracks({required int n}) =>
-    GeckoCore.instance.api.crateApiCoreQueueTestTracks(n: n);
 
 /// Write the gapless test album (three 8 s tracks of one continuous tone)
 /// into app storage and play it. A click between tracks means a gap.
@@ -40,10 +45,6 @@ Future<void> previous() => GeckoCore.instance.api.crateApiCorePrevious();
 Future<void> seek({required BigInt positionMs}) =>
     GeckoCore.instance.api.crateApiCoreSeek(positionMs: positionMs);
 
-/// Clock for simulated test tracks; real tracks follow the audio output.
-Future<void> tick({required BigInt elapsedMs}) =>
-    GeckoCore.instance.api.crateApiCoreTick(elapsedMs: elapsedMs);
-
 /// Play a 1 kHz test tone at `sample_rate` and `bits` (16, 24 or 32-bit
 /// integer): a hi-res output should switch to exactly that format. Tones
 /// above 192 kHz last 5 s (a 32-bit 768 kHz file is 6 MB a second).
@@ -60,24 +61,12 @@ AudioLevels audioLevels() => GeckoCore.instance.api.crateApiCoreAudioLevels();
 
 /// How DSD files play: "auto" (native DSD via DoP when the route is
 /// bit-perfect, else PCM), "dop" (always) or "pcm" (always convert).
+/// Anything else fails.
 Future<void> setDsdMode({required String mode}) =>
     GeckoCore.instance.api.crateApiCoreSetDsdMode(mode: mode);
 
 /// Every core event, as JSON, for as long as Dart listens.
 Stream<String> coreEvents() => GeckoCore.instance.api.crateApiCoreCoreEvents();
-
-/// Phase 0 spike: load a signed native package from app-private storage.
-Future<String> nativeSpike({
-  required String packageDir,
-  required String officialKeyHex,
-  required String method,
-  required String inputJson,
-}) => GeckoCore.instance.api.crateApiCoreNativeSpike(
-  packageDir: packageDir,
-  officialKeyHex: officialKeyHex,
-  method: method,
-  inputJson: inputJson,
-);
 
 Future<void> setShuffle({required bool enabled}) =>
     GeckoCore.instance.api.crateApiCoreSetShuffle(enabled: enabled);

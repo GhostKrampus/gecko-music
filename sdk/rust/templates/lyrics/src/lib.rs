@@ -10,6 +10,10 @@ use gko_sdk::{gko_package, opt_str, CallError, CallResult, Value};
 pub const ID: &str = "com.example.lyrics";
 const API: &str = "https://lyrics.example.com/api";
 
+/// Every call into the package lands here.
+///
+/// # Errors
+/// Unknown methods and bad input.
 pub fn handle(method: &str, input: &Value) -> CallResult {
     match method {
         "lyrics" => {
@@ -53,11 +57,12 @@ mod tests {
                 "[00:01.00]<00:01.00>Hel<00:01.30>lo <00:01.60>world<00:02.20>".into(),
             ),
             _ => (404, String::new()),
-        });
+        })
+        .unwrap();
         let l = call(
             handle,
             "lyrics",
-            json!({"api_base": srv.url(), "title": "Song", "artist": "A"}),
+            &json!({"api_base": srv.url(), "title": "Song", "artist": "A"}),
         )
         .unwrap();
         assert_eq!(l["format"], "gkl/1");
@@ -65,7 +70,7 @@ mod tests {
         let none = call(
             handle,
             "lyrics",
-            json!({"api_base": srv.url(), "title": "Other", "artist": "A"}),
+            &json!({"api_base": srv.url(), "title": "Other", "artist": "A"}),
         )
         .unwrap();
         assert!(none.is_null());

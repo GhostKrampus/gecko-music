@@ -9,7 +9,6 @@
 //! The signed manifest is one line per file, sorted by path, `/`-separated:
 //! `<blake3 hex>  <relative path>\n`. `SIGNATURE` itself is excluded.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
@@ -17,6 +16,7 @@ use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 pub const SIGNATURE_FILE: &str = "SIGNATURE";
 
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum SignatureError {
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
@@ -32,12 +32,37 @@ pub enum SignatureError {
     BadPath(PathBuf),
 }
 
+/// Trusted public keys from hex strings separated by commas (one key is
+/// fine; blanks are skipped).
+///
+/// # Errors
+/// [`SignatureError::Malformed`] if a key isn't 32 bytes of hex or isn't a
+/// valid ed25519 point.
+pub fn parse_trusted_keys(csv: &str) -> Result<Vec<VerifyingKey>, SignatureError> {
+    csv.split(',')
+        .map(str::trim)
+        .filter(|k| !k.is_empty())
+        .map(|k| {
+            let bytes: [u8; 32] = hex::decode(k).ok().and_then(|b| b.try_into().ok()).ok_or(
+                SignatureError::Malformed("a trusted key must be 32 bytes of hex"),
+            )?;
+            VerifyingKey::from_bytes(&bytes)
+                .map_err(|_| SignatureError::Malformed("a trusted key is not a valid ed25519 key"))
+        })
+        .collect()
+}
+
 /// Hash every file under `dir` (except `SIGNATURE`) into the manifest text.
+///
+/// # Errors
+/// If a file can't be read or a path isn't UTF-8.
 pub fn manifest(dir: &Path) -> Result<String, SignatureError> {
-    let mut files = BTreeMap::new();
-    collect(dir, dir, &mut files)?;
     let mut out = String::new();
-    for (rel, hash) in files {
+    for rel in relative_files(dir)? {
+        if rel == SIGNATURE_FILE {
+            continue;
+        }
+        let hash = blake3::hash(&std::fs::read(dir.join(&rel))?).to_hex();
         out.push_str(&hash);
         out.push_str("  ");
         out.push_str(&rel);
@@ -46,36 +71,38 @@ pub fn manifest(dir: &Path) -> Result<String, SignatureError> {
     Ok(out)
 }
 
-fn collect(
-    root: &Path,
-    dir: &Path,
-    out: &mut BTreeMap<String, String>,
-) -> Result<(), SignatureError> {
-    for entry in std::fs::read_dir(dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        let ft = entry.file_type()?;
-        if ft.is_dir() {
-            collect(root, &path, out)?;
-        } else if ft.is_file() {
-            let rel = path.strip_prefix(root).expect("under root");
-            let rel = rel
-                .to_str()
-                .ok_or_else(|| SignatureError::BadPath(rel.to_path_buf()))?
-                .replace('\\', "/");
-            if rel == SIGNATURE_FILE {
-                continue;
+/// Every file under `root`, as sorted `/`-separated paths relative to it.
+///
+/// # Errors
+/// If a folder can't be read or a path isn't UTF-8.
+pub(crate) fn relative_files(root: &Path) -> Result<Vec<String>, SignatureError> {
+    let mut out = Vec::new();
+    let mut dirs = vec![root.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(&dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            let ft = entry.file_type()?;
+            if ft.is_dir() {
+                dirs.push(path);
+            } else if ft.is_file() {
+                // Every path read here starts with `root`.
+                let rel = path.strip_prefix(root).unwrap_or(&path);
+                let rel = rel
+                    .to_str()
+                    .ok_or_else(|| SignatureError::BadPath(rel.to_path_buf()))?;
+                out.push(rel.replace('\\', "/"));
             }
-            let bytes = std::fs::read(&path)?;
-            out.insert(rel, blake3::hash(&bytes).to_hex().to_string());
         }
-        // Symlinks and other file types are ignored on purpose: a package
-        // archive never contains them, and following them could escape `dir`.
     }
-    Ok(())
+    out.sort();
+    Ok(out)
 }
 
 /// Sign `dir` in place, writing `dir/SIGNATURE`.
+///
+/// # Errors
+/// If the manifest can't be built or `SIGNATURE` can't be written.
 pub fn sign_dir(dir: &Path, key: &SigningKey) -> Result<(), SignatureError> {
     let manifest = manifest(dir)?;
     let sig = key.sign(manifest.as_bytes());
@@ -90,6 +117,9 @@ pub fn sign_dir(dir: &Path, key: &SigningKey) -> Result<(), SignatureError> {
 
 /// Verify `dir/SIGNATURE` against the contents and a set of trusted keys.
 /// Returns the key that signed it.
+///
+/// # Errors
+/// [`SignatureError`] if the signature is missing, malformed, untrusted or doesn't match.
 pub fn verify_dir(dir: &Path, trusted: &[VerifyingKey]) -> Result<VerifyingKey, SignatureError> {
     let text = match std::fs::read_to_string(dir.join(SIGNATURE_FILE)) {
         Ok(t) => t,

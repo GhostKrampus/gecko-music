@@ -64,7 +64,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         if (mounted) _offerStore();
         return;
       }
-      final s = await lib.libraryScan(packageDir: pkg.dir, officialKeyHex: trustedKeys, roots: roots);
+      final s = await lib.libraryScan(packageDir: pkg.dir, roots: roots);
       setState(() => _scanState = '${s.tracks} tracks · ${s.added} new, ${s.updated} changed, '
           '${s.removed} removed · ${s.files} files looked at'
           '${s.errors > BigInt.zero ? ' · ${s.errors} unreadable' : ''}');
@@ -312,7 +312,7 @@ class _SearchPageState extends State<_SearchPage> {
   void _query(String q) {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 200), () async {
-      final r = q.trim().isEmpty ? const <lib.LibraryNode>[] : await lib.librarySearch(query: q);
+      final r = q.trim().isEmpty ? const <lib.LibraryNode>[] : await lib.librarySearch(query: q, limit: 50);
       if (mounted) setState(() => _results = r);
     });
   }

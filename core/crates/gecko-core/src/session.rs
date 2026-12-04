@@ -12,8 +12,12 @@ use crate::Core;
 
 /// While playing, the position is saved at most this often.
 const POSITION_EVERY: Duration = Duration::from_secs(10);
-/// Bursts of events (a queue change is several) are saved once.
+/// Bursts of events (a queue change is several) are saved once: after
+/// this long without events...
 const SETTLE: Duration = Duration::from_millis(300);
+/// ...or this long after the first, since position events never pause
+/// while playing.
+const SETTLE_AT_MOST: Duration = Duration::from_secs(1);
 
 pub(crate) fn path(data_dir: &Path) -> PathBuf {
     data_dir.join("session.json")
@@ -21,7 +25,9 @@ pub(crate) fn path(data_dir: &Path) -> PathBuf {
 
 pub(crate) fn load(data_dir: &Path) -> Option<SavedQueue> {
     let text = std::fs::read_to_string(path(data_dir)).ok()?;
-    serde_json::from_str(&text).ok()
+    serde_json::from_str(&text)
+        .map_err(|e| log::warn!("ignoring an unreadable session file: {e}"))
+        .ok()
 }
 
 /// Write atomically: a crash mid-write keeps the previous session.
@@ -43,7 +49,7 @@ pub(crate) fn save(data_dir: &Path, saved: Option<&SavedQueue>) -> std::io::Resu
 pub(crate) fn spawn_saver(core: &Arc<Core>) {
     let sub = core.subscribe();
     let weak: Weak<Core> = Arc::downgrade(core);
-    let _ = std::thread::Builder::new()
+    let spawned = std::thread::Builder::new()
         .name("gecko-session".into())
         .spawn(move || {
             let mut last_position_save = Instant::now();
@@ -65,7 +71,8 @@ pub(crate) fn spawn_saver(core: &Arc<Core>) {
                 };
                 if !urgent {
                     // Let a burst finish, then save once.
-                    while sub.recv_timeout(SETTLE).is_some() {}
+                    let deadline = Instant::now() + SETTLE_AT_MOST;
+                    while Instant::now() < deadline && sub.recv_timeout(SETTLE).is_some() {}
                 }
                 let Some(core) = weak.upgrade() else { break };
                 let saved = core.player().saved();
@@ -75,4 +82,7 @@ pub(crate) fn spawn_saver(core: &Arc<Core>) {
                 last_position_save = Instant::now();
             }
         });
+    if let Err(e) = spawned {
+        log::error!("could not start the session saver: {e}");
+    }
 }

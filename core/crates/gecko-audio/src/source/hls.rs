@@ -6,14 +6,15 @@
 //! * Media playlists: `EXTINF`, `EXT-X-BYTERANGE`, `EXT-X-MAP` (fMP4 init),
 //!   `EXT-X-KEY` with AES-128, `EXT-X-MEDIA-SEQUENCE`, live refresh until
 //!   `EXT-X-ENDLIST`.
-//! * `SAMPLE-AES` and key systems (FairPlay and the like) are DRM: Gecko
+//! * `SAMPLE-AES` and key systems (`FairPlay` and the like) are DRM: Gecko
 //!   doesn't implement them, and says so.
 
 use std::io;
 use std::time::Duration;
 
-use crate::segments::{Key, Part, Plan};
-use crate::source::{agent, fetch, join_url};
+use super::segments::{Key, Part, Plan};
+use super::{agent, fetch, join_url};
+use crate::convert::ms_from_secs;
 
 /// `KEY=value,KEY="quoted, value"` attribute lists.
 pub(crate) fn attrs(s: &str) -> Vec<(String, String)> {
@@ -62,7 +63,7 @@ const VIDEO_CODECS: [&str; 6] = ["avc1", "avc3", "hvc1", "hev1", "vp09", "av01"]
 
 /// The playlist to play from a master playlist, or None if `text` is a
 /// media playlist already.
-pub fn pick_variant(text: &str, base: &str) -> Option<String> {
+pub(crate) fn pick_variant(text: &str, base: &str) -> Option<String> {
     let mut variants: Vec<(u64, bool, Option<String>, String)> = Vec::new();
     let mut audio: Vec<(String, bool, String)> = Vec::new(); // group, default, uri
     let mut lines = text.lines().map(str::trim).peekable();
@@ -120,13 +121,17 @@ pub fn pick_variant(text: &str, base: &str) -> Option<String> {
 
 /// A parsed media playlist.
 #[derive(Debug)]
-pub struct Media {
+pub(crate) struct Media {
     pub parts: Vec<Part>,
     pub ended: bool,
     pub target_ms: u64,
 }
 
-pub fn parse_media(text: &str, base: &str) -> io::Result<Media> {
+/// Parse a media playlist; segment URLs are resolved against `base`.
+///
+/// # Errors
+/// If the playlist is malformed or uses a refused (DRM) key method.
+pub(crate) fn parse_media(text: &str, base: &str) -> io::Result<Media> {
     if !text.trim_start().starts_with("#EXTM3U") {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -150,10 +155,10 @@ pub fn parse_media(text: &str, base: &str) -> io::Result<Media> {
         if let Some(v) = line.strip_prefix("#EXT-X-MEDIA-SEQUENCE:") {
             seq = v.trim().parse().unwrap_or(0);
         } else if let Some(v) = line.strip_prefix("#EXT-X-TARGETDURATION:") {
-            target_ms = (v.trim().parse::<f64>().unwrap_or(6.0) * 1000.0) as u64;
+            target_ms = ms_from_secs(v.trim().parse().unwrap_or(6.0));
         } else if let Some(v) = line.strip_prefix("#EXTINF:") {
             let d = v.split(',').next().unwrap_or("0").trim();
-            duration_ms = Some((d.parse::<f64>().unwrap_or(0.0) * 1000.0).round() as u64);
+            duration_ms = Some(ms_from_secs(d.parse().unwrap_or(0.0)));
         } else if let Some(v) = line.strip_prefix("#EXT-X-BYTERANGE:") {
             range = byterange(v, next_off);
         } else if let Some(v) = line.strip_prefix("#EXT-X-KEY:") {
@@ -183,7 +188,7 @@ pub fn parse_media(text: &str, base: &str) -> io::Result<Media> {
             if let Some(uri) = attr(&a, "URI") {
                 let mut p = Part::new(join_url(base, uri), 0, 0);
                 p.range = attr(&a, "BYTERANGE").and_then(|r| byterange(r, 0));
-                p.key = key.clone();
+                p.key.clone_from(&key);
                 init = Some(Box::new(p));
             }
         } else if line == "#EXT-X-ENDLIST" {
@@ -198,8 +203,8 @@ pub fn parse_media(text: &str, base: &str) -> io::Result<Media> {
                 next_off = r.1 + 1;
                 p.range = Some(r);
             }
-            p.key = key.clone();
-            p.init = init.clone();
+            p.key.clone_from(&key);
+            p.init.clone_from(&init);
             parts.push(p);
             last_uri = url;
             seq += 1;
@@ -219,7 +224,10 @@ fn get_text(url: &str, headers: &[(String, String)]) -> io::Result<String> {
 }
 
 /// Load `url` (master or media playlist) into a plan.
-pub fn plan(url: &str, headers: &[(String, String)]) -> io::Result<Plan> {
+///
+/// # Errors
+/// If a playlist can't be fetched or parsed.
+pub(crate) fn plan(url: &str, headers: &[(String, String)]) -> io::Result<Plan> {
     let mut url = url.to_string();
     let mut text = get_text(&url, headers)?;
     if let Some(v) = pick_variant(&text, &url) {
@@ -228,7 +236,7 @@ pub fn plan(url: &str, headers: &[(String, String)]) -> io::Result<Plan> {
     }
     let media = parse_media(&text, &url)?;
     let refresh_every = Duration::from_millis((media.target_ms / 2).clamp(1000, 10_000));
-    let refresh: Option<crate::segments::Refresh> = if media.ended {
+    let refresh: Option<super::segments::Refresh> = if media.ended {
         None
     } else {
         let headers = headers.to_vec();

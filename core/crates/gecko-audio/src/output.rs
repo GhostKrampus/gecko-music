@@ -1,7 +1,7 @@
 //! Output backends. The engine hands a backend a [`Renderer`] and the stream
 //! format; the backend calls `render` from its audio thread.
 //!
-//! * [`aaudio::AAudioOutput`] on Android: AAudio in the format the route
+//! * `AAudioOutput` on Android: `AAudio` in the format the route
 //!   policy picked (float, 16-, 24- or 32-bit integer) at the source's rate.
 //! * [`NullOutput`] everywhere: a timer thread that consumes audio at real
 //!   time (or faster), for tests and CI.
@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::convert::{f32_from_f64, i16_from_f32, i32_from_f64, usize_from_f64};
 use crate::decode::{SampleKind, StreamSpec};
 use crate::render::Renderer;
 
@@ -28,6 +29,7 @@ pub enum SampleFormat {
 }
 
 impl SampleFormat {
+    #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             SampleFormat::F32 => "32-bit float",
@@ -38,6 +40,7 @@ impl SampleFormat {
     }
 
     /// Parse the shell's names: "float", "i16", "i24", "i32".
+    #[must_use]
     pub fn from_shell(name: &str) -> Self {
         match name {
             "i16" => SampleFormat::I16,
@@ -47,6 +50,7 @@ impl SampleFormat {
         }
     }
 
+    #[must_use]
     pub fn bytes_per_sample(self) -> usize {
         match self {
             SampleFormat::I16 => 2,
@@ -58,6 +62,7 @@ impl SampleFormat {
 
 /// Whether `format` takes the pipeline's words unchanged, so the device
 /// buffer can be filled directly with no conversion.
+#[must_use]
 pub fn is_native(format: SampleFormat, kind: SampleKind) -> bool {
     matches!(
         (format, kind),
@@ -76,12 +81,16 @@ pub fn encode_samples(format: SampleFormat, kind: SampleKind, src: &[u32], out: 
     for (&w, o) in src.iter().zip(out.chunks_exact_mut(n)) {
         match kind {
             SampleKind::Int => {
-                let v = w as i32;
+                let v = w.cast_signed();
                 match format {
                     SampleFormat::F32 => {
-                        o.copy_from_slice(&((v as f64 / 2_147_483_648.0) as f32).to_ne_bytes())
+                        let x = f32_from_f64(f64::from(v) / 2_147_483_648.0);
+                        o.copy_from_slice(&x.to_ne_bytes());
                     }
-                    SampleFormat::I16 => o.copy_from_slice(&(narrow(v, 16) as i16).to_ne_bytes()),
+                    SampleFormat::I16 => {
+                        let x = i16::try_from(narrow(v, 16)).unwrap_or(i16::MAX);
+                        o.copy_from_slice(&x.to_ne_bytes());
+                    }
                     SampleFormat::I24 => o.copy_from_slice(&narrow(v, 8).to_le_bytes()[..3]),
                     SampleFormat::I32 => o.copy_from_slice(&v.to_ne_bytes()),
                 }
@@ -102,25 +111,33 @@ pub fn encode_samples(format: SampleFormat, kind: SampleKind, src: &[u32], out: 
 /// A left-justified `i32` shifted down by `shift` bits, rounded to nearest
 /// and clamped. Exact (no rounding needed) when the low bits are zero.
 fn narrow(v: i32, shift: u32) -> i32 {
-    let max = (i32::MAX >> shift) as i64;
-    ((v as i64 + (1 << (shift - 1))) >> shift).min(max) as i32
+    let max = i64::from(i32::MAX >> shift);
+    // Always in range: at most `max`, at least `i32::MIN >> shift`.
+    i32::try_from(((i64::from(v) + (1 << (shift - 1))) >> shift).min(max)).unwrap_or(i32::MAX)
 }
 
 /// Exact inverse of the decoder's 24-bit scaling (x / 2^23).
+#[must_use]
 pub fn f32_to_i24(s: f32) -> i32 {
-    (s * 8_388_608.0).round().clamp(-8_388_608.0, 8_388_607.0) as i32
+    i32_from_f64(f64::from(
+        (s * 8_388_608.0).round().clamp(-8_388_608.0, 8_388_607.0),
+    ))
 }
 
 /// Exact inverse of the decoder's 32-bit scaling (x / 2^31) for every value
 /// an f32 can hold.
+#[must_use]
 pub fn f32_to_i32(s: f32) -> i32 {
-    (f64::from(s) * 2_147_483_648.0)
-        .round()
-        .clamp(-2_147_483_648.0, 2_147_483_647.0) as i32
+    i32_from_f64(
+        (f64::from(s) * 2_147_483_648.0)
+            .round()
+            .clamp(-2_147_483_648.0, 2_147_483_647.0),
+    )
 }
 
 /// How the shell routes a stream, decided before each output opens.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct RouteDecision {
     /// "speaker", "wired", "bluetooth", "usb", ...
     pub route: String,
@@ -133,6 +150,21 @@ pub struct RouteDecision {
     pub device: String,
 }
 
+impl RouteDecision {
+    /// A route through the device mixer (not bit-perfect, no reason given
+    /// yet); set [`RouteDecision::bit_perfect`] and
+    /// [`RouteDecision::reason`] as they apply.
+    pub fn new(route: impl Into<String>, format: SampleFormat, device: impl Into<String>) -> Self {
+        RouteDecision {
+            route: route.into(),
+            bit_perfect: false,
+            reason: None,
+            format,
+            device: device.into(),
+        }
+    }
+}
+
 /// Implemented by the platform shell (Android: USB mixer attributes).
 pub trait RoutePolicy: Send + Sync {
     /// Called on the engine thread right before a stream for `spec` opens.
@@ -141,6 +173,7 @@ pub trait RoutePolicy: Send + Sync {
 
 /// What the device actually opened with.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct OutputInfo {
     pub backend: &'static str,
     pub sample_rate: u32,
@@ -150,8 +183,30 @@ pub struct OutputInfo {
     pub format: SampleFormat,
 }
 
+impl OutputInfo {
+    /// An open stream's facts; `burst_frames` starts unknown.
+    #[must_use]
+    pub fn new(
+        backend: &'static str,
+        sample_rate: u32,
+        channels: u16,
+        format: SampleFormat,
+    ) -> Self {
+        OutputInfo {
+            backend,
+            sample_rate,
+            channels,
+            burst_frames: None,
+            format,
+        }
+    }
+}
+
 pub trait Output: Send {
     /// Open a stream for `spec` in `format` and start calling `renderer`.
+    ///
+    /// # Errors
+    /// If the device refuses the format or can't be opened.
     fn open(
         &mut self,
         spec: StreamSpec,
@@ -163,11 +218,13 @@ pub trait Output: Send {
 }
 
 /// Exact inverse of the decoder's i16 -> f32 scaling, for tests and hosts.
+#[must_use]
 pub fn f32_to_i16(s: f32) -> i16 {
-    (s * 32768.0).round().clamp(-32768.0, 32767.0) as i16
+    i16_from_f32((s * 32768.0).round().clamp(-32768.0, 32767.0))
 }
 
 /// The default output for this platform.
+#[must_use]
 pub fn platform_output() -> Box<dyn Output> {
     #[cfg(target_os = "android")]
     {
@@ -188,11 +245,13 @@ pub struct NullOutput {
 }
 
 impl NullOutput {
+    #[must_use]
     pub fn realtime() -> Self {
         Self::with_speed(1.0)
     }
 
     /// `speed` > 1 plays faster than real time (tests).
+    #[must_use]
     pub fn with_speed(speed: f64) -> Self {
         NullOutput {
             speed,
@@ -213,9 +272,9 @@ impl Output for NullOutput {
         self.close();
         let stop = Arc::new(AtomicBool::new(false));
         self.stop = stop.clone();
-        let frames = ((f64::from(spec.sample_rate) * self.period.as_secs_f64() * self.speed)
-            as usize)
-            .max(1);
+        let frames =
+            usize_from_f64(f64::from(spec.sample_rate) * self.period.as_secs_f64() * self.speed)
+                .max(1);
         let period = self.period;
         let mut buf = vec![0u32; frames * spec.channels as usize];
         self.thread = Some(
@@ -236,7 +295,7 @@ impl Output for NullOutput {
             backend: "null",
             sample_rate: spec.sample_rate,
             channels: spec.channels,
-            burst_frames: Some(frames as u32),
+            burst_frames: Some(u32::try_from(frames).unwrap_or(u32::MAX)),
             format,
         })
     }
@@ -276,8 +335,17 @@ pub mod aaudio {
         stream: Option<AudioStream>,
     }
 
-    // The stream handle is only used from the engine thread.
+    // SAFETY: `AudioStream` holds a raw AAudio handle, which AAudio allows
+    // to be used from any thread as long as calls are not concurrent. The
+    // engine owns its output and only touches it from the engine thread;
+    // the data callback gets its own `Renderer`, not this handle.
     unsafe impl Send for AAudioOutput {}
+
+    // The engine moves its output into its thread.
+    const _: fn() = || {
+        fn assert_send<T: Send>() {}
+        assert_send::<AAudioOutput>();
+    };
 
     impl Output for AAudioOutput {
         fn open(
@@ -302,23 +370,33 @@ pub mod aaudio {
                     SampleFormat::I24 => AudioFormat::from(3),
                     SampleFormat::I32 => AudioFormat::from(4),
                 })
-                .channel_count(spec.channels as i32)
-                .sample_rate(spec.sample_rate as i32)
+                .channel_count(i32::from(spec.channels))
+                .sample_rate(i32::try_from(spec.sample_rate)?)
                 .sharing_mode(AudioSharingMode::Shared)
                 .performance_mode(AudioPerformanceMode::PowerSaving)
                 .data_callback(Box::new(move |_stream, data, num_frames| {
-                    let len = num_frames.max(0) as usize * channels;
+                    let len = usize::try_from(num_frames).unwrap_or(0) * channels;
                     if native {
                         // The device format is the pipeline's own (f32 bits
                         // or i32): fill the buffer directly, untouched.
-                        // SAFETY: AAudio gives num_frames frames of 4-byte
-                        // samples, suitably aligned.
-                        let out = unsafe { std::slice::from_raw_parts_mut(data as *mut u32, len) };
+                        debug_assert!(!data.is_null() && data.cast::<u32>().is_aligned());
+                        // SAFETY: AAudio hands the callback a buffer of
+                        // `num_frames` frames of `channels` 4-byte samples
+                        // (the stream was opened as f32 or i32), aligned for
+                        // them, valid and unaliased until the callback returns.
+                        let samples = data.cast::<u32>();
+                        // SAFETY: see above.
+                        let out = unsafe { std::slice::from_raw_parts_mut(samples, len) };
                         renderer.render(out);
                     } else {
-                        // SAFETY: AAudio gives num_frames frames of `bytes`-byte samples.
-                        let out =
-                            unsafe { std::slice::from_raw_parts_mut(data as *mut u8, len * bytes) };
+                        debug_assert!(!data.is_null());
+                        // SAFETY: AAudio hands the callback a buffer of
+                        // `num_frames` frames of `channels` samples of
+                        // `bytes` bytes each (the format the stream was
+                        // opened in), valid and unaliased until it returns.
+                        let out = unsafe {
+                            std::slice::from_raw_parts_mut(data.cast::<u8>(), len * bytes)
+                        };
                         for block in out.chunks_mut(scratch.len() * bytes) {
                             let tmp = &mut scratch[..block.len() / bytes];
                             renderer.render(tmp);

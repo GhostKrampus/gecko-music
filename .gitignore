@@ -3,3 +3,4 @@
 *.jks
 *.keystore
 /.idea/
+.desloppify/

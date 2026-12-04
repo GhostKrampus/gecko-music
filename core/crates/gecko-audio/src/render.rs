@@ -7,20 +7,21 @@
 //! `assert_no_alloc`, so an allocation aborts with a clear message when the
 //! global allocator is `assert_no_alloc::AllocDisabler` (the tests set it).
 
+use crate::convert::{f32_from_f64, f32_from_u32, u32_from_f32, usize_from, usize_from_f64};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 
 /// A track boundary inside the ring: once `at_sample` samples (counted
 /// since the last flush) have been played, track `token` is audible.
 #[derive(Debug, Clone, Copy)]
-pub struct Marker {
+pub(crate) struct Marker {
     pub at_sample: u64,
     pub token: u64,
 }
 
 /// State shared between the engine thread and the audio thread.
 #[derive(Debug, Default)]
-pub struct Shared {
+pub(crate) struct Shared {
     /// Frames actually handed to the device since the output opened.
     pub frames_played: AtomicU64,
     /// `frames_played` when the current track became audible.
@@ -58,6 +59,7 @@ pub struct Levels {
 
 /// One reading of [`Levels`].
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[non_exhaustive]
 pub struct LevelSnapshot {
     pub peak: [f32; 2],
     pub rms: [f32; 2],
@@ -116,7 +118,7 @@ struct Meter {
 
 impl Meter {
     fn new(kind: MeterKind, rate: u32, levels: Arc<Levels>) -> Self {
-        let rate = rate.max(1) as f32;
+        let rate = f32_from_u32(rate.max(1));
         let coef = |fc: f32| 1.0 - (-2.0 * std::f32::consts::PI * fc / rate).exp();
         Meter {
             kind,
@@ -125,7 +127,7 @@ impl Meter {
             a_hi: coef(2500.0),
             lp_lo: 0.0,
             lp_hi: 0.0,
-            window: (rate / 30.0).max(64.0) as u32,
+            window: u32_from_f32((rate / 30.0).max(64.0)),
             n: 0,
             peak: [0.0; 2],
             sq: [0.0; 2],
@@ -138,7 +140,7 @@ impl Meter {
     fn sample(&self, w: u32) -> f32 {
         match self.kind {
             MeterKind::Float => f32::from_bits(w),
-            MeterKind::Int => (w as i32) as f32 / 2_147_483_648.0,
+            MeterKind::Int => f32_from_f64(f64::from(w.cast_signed()) / 2_147_483_648.0),
             MeterKind::Off => 0.0,
         }
     }
@@ -175,7 +177,7 @@ impl Meter {
             self.band_sq[2] += hi * hi;
             self.n += 1;
             if self.n >= self.window {
-                let n = self.n as f32;
+                let n = f32_from_u32(self.n);
                 self.levels.publish(
                     [self.peak[0].min(1.0), self.peak[1].min(1.0)],
                     [(self.sq[0] / n).sqrt(), (self.sq[1] / n).sqrt()],
@@ -208,13 +210,13 @@ pub struct Renderer {
 }
 
 /// The engine-side ends of the ring.
-pub struct RingWriter {
+pub(crate) struct RingWriter {
     pub samples: rtrb::Producer<u32>,
     pub markers: rtrb::Producer<Marker>,
 }
 
 /// Create a ring holding `seconds` of audio for `channels` at `rate`.
-pub fn ring(
+pub(crate) fn ring(
     rate: u32,
     channels: u16,
     seconds: f32,
@@ -222,7 +224,7 @@ pub fn ring(
     meter: MeterKind,
     levels: Arc<Levels>,
 ) -> (RingWriter, Renderer) {
-    let cap = (rate as f32 * seconds) as usize * channels as usize;
+    let cap = usize_from_f64(f64::from(rate) * f64::from(seconds)) * usize::from(channels);
     let (sp, sc) = rtrb::RingBuffer::new(cap.max(4096));
     let (mp, mc) = rtrb::RingBuffer::new(64);
     let gen = shared.flush_gen.load(Ordering::Acquire);
@@ -297,7 +299,7 @@ impl Renderer {
                     s.current_token.store(m.token, Ordering::Release);
                     continue;
                 }
-                limit = limit.min((m.at_sample - self.consumed) as usize);
+                limit = limit.min(usize_from(m.at_sample - self.consumed));
             }
             let (got, _) = self
                 .samples
@@ -332,14 +334,15 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::convert::i32_from_f64;
 
     fn run(kind: MeterKind, word: impl Fn(f32) -> u32) -> LevelSnapshot {
         let levels = Arc::new(Levels::default());
         let shared = Arc::new(Shared::default());
         let (mut w, mut r) = ring(48_000, 2, 0.5, shared, kind, levels.clone());
         // 0.5 amplitude 100 Hz sine on the left, silence on the right.
-        for i in 0..9600 {
-            let x = 0.5 * (2.0 * std::f32::consts::PI * 100.0 * i as f32 / 48_000.0).sin();
+        for i in 0..9600u16 {
+            let x = 0.5 * (2.0 * std::f32::consts::PI * 100.0 * f32::from(i) / 48_000.0).sin();
             w.samples.push(word(x)).unwrap();
             w.samples.push(word(0.0)).unwrap();
         }
@@ -354,7 +357,9 @@ mod tests {
             (MeterKind::Float, run(MeterKind::Float, f32::to_bits)),
             (
                 MeterKind::Int,
-                run(MeterKind::Int, |x| ((x * 2_147_483_647.0) as i32) as u32),
+                run(MeterKind::Int, |x| {
+                    i32_from_f64(f64::from(x) * 2_147_483_647.0).cast_unsigned()
+                }),
             ),
         ] {
             assert!(s.seq > 0, "{kind:?}");
@@ -365,6 +370,6 @@ mod tests {
             assert!(s.bands[0] > s.bands[1] && s.bands[0] > s.bands[2], "{s:?}");
         }
         let off = run(MeterKind::Off, f32::to_bits);
-        assert_eq!(off.peak, [0.0; 2]);
+        assert!(off.peak.iter().all(|p| p.abs() < f32::EPSILON));
     }
 }
