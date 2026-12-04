@@ -16,13 +16,11 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 Future<void> packageRegister({
   required String id,
   required String dir,
-  required String trustedKeys,
   required String settingsJson,
   required String secretsJson,
 }) => GeckoCore.instance.api.crateApiPackagesPackageRegister(
   id: id,
   dir: dir,
-  trustedKeys: trustedKeys,
   settingsJson: settingsJson,
   secretsJson: secretsJson,
 );
@@ -32,12 +30,10 @@ Future<void> packageRegister({
 /// `settings` unless the input has its own.
 Future<String> packageCall({
   required String dir,
-  required String trustedKeys,
   required String method,
   required String inputJson,
 }) => GeckoCore.instance.api.crateApiPackagesPackageCall(
   dir: dir,
-  trustedKeys: trustedKeys,
   method: method,
   inputJson: inputJson,
 );
@@ -47,11 +43,9 @@ Future<String> packageCall({
 /// `{"roots": [...]}` for file sources.
 Future<SyncSummary> sourceSync({
   required String dir,
-  required String trustedKeys,
   required String extraJson,
 }) => GeckoCore.instance.api.crateApiPackagesSourceSync(
   dir: dir,
-  trustedKeys: trustedKeys,
   extraJson: extraJson,
 );
 

@@ -4,9 +4,14 @@
 //!
 //! It lives in the core, not in a binding, so a headless start (Android
 //! Auto resuming a Navidrome track) can play package tracks with no Flutter
-//! engine. Registrations (folder, trusted keys, plain settings) are kept in
+//! engine. Registrations (folder, plain settings) are kept in
 //! `packages/registered.json`; secrets never touch the disk here: the app
 //! hands them over after each start ([`PackageHost::set_secrets`]).
+//!
+//! The host owns the trust root: the keys a package must be signed by to
+//! install, load or run code. The app sets them once at start
+//! ([`PackageHost::set_trusted_keys`]); they are kept so a headless start
+//! trusts the same keys.
 //!
 //! Loaded packages stay loaded for the life of the process: unloading a
 //! mapped library that may still run code is not safe.
@@ -32,6 +37,7 @@ const ANDROID_DIR: &str = "android";
 const CRASH_DIR: &str = "crash";
 const STORE_DIR: &str = "store";
 const REGISTRY_FILE: &str = "registered.json";
+const TRUST_FILE: &str = "trusted-keys.json";
 
 /// Tracks asked for per `scan_next`.
 const SYNC_BATCH: u64 = 250;
@@ -46,6 +52,8 @@ pub enum PackageError {
     Call(#[from] CallError),
     #[error(transparent)]
     Keys(#[from] SignatureError),
+    #[error(transparent)]
+    Archive(#[from] gko_loader::archive::ArchiveError),
     #[error("package error: {0} is signed by a key that is not trusted")]
     Untrusted(String),
     #[error("package error: {0} is not installed")]
@@ -66,8 +74,6 @@ pub enum PackageError {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Registration {
     pub dir: PathBuf,
-    /// Hex public keys, any of which may have signed it.
-    pub trusted_keys: Vec<String>,
     /// Plain settings (never secrets).
     #[serde(default)]
     pub settings: Map<String, Value>,
@@ -92,7 +98,17 @@ pub struct PackageHost {
     loaded: Mutex<HashMap<PathBuf, Arc<NativePackage>>>,
     registry: RwLock<HashMap<String, Registration>>,
     secrets: RwLock<HashMap<String, Map<String, Value>>>,
+    trusted: RwLock<Vec<VerifyingKey>>,
     crash: OnceLock<Arc<CrashGuard>>,
+}
+
+/// Write `bytes` to `root/name` through a temporary file.
+fn write_atomic(root: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
+    std::fs::create_dir_all(root)?;
+    let target = root.join(name);
+    let tmp = target.with_extension("json.tmp");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(tmp, target)
 }
 
 impl PackageHost {
@@ -107,13 +123,55 @@ impl PackageHost {
                     .ok()
             })
             .unwrap_or_default();
+        let trusted = std::fs::read_to_string(root.join(TRUST_FILE))
+            .ok()
+            .and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok())
+            .and_then(|keys| gko_loader::parse_trusted_keys(&keys.join(",")).ok())
+            .unwrap_or_default();
         PackageHost {
             root,
             loaded: Mutex::new(HashMap::new()),
             registry: RwLock::new(registry),
             secrets: RwLock::new(HashMap::new()),
+            trusted: RwLock::new(trusted),
             crash: OnceLock::new(),
         }
+    }
+
+    /// Set the keys packages must be signed by, and keep them for the next
+    /// (possibly headless) start.
+    ///
+    /// # Errors
+    /// If the keys can't be saved.
+    pub fn set_trusted_keys(&self, keys: Vec<VerifyingKey>) -> std::io::Result<()> {
+        let hex: Vec<String> = keys.iter().map(|k| hex::encode(k.to_bytes())).collect();
+        *self.trusted.write() = keys;
+        write_atomic(&self.root, TRUST_FILE, &serde_json::to_vec_pretty(&hex)?)
+    }
+
+    /// The keys packages must be signed by.
+    #[must_use]
+    pub fn trusted_keys(&self) -> Vec<VerifyingKey> {
+        self.trusted.read().clone()
+    }
+
+    /// Verify the `.gko` at `file` and install it into the store (replacing
+    /// an older version).
+    ///
+    /// # Errors
+    /// If it isn't signed by a trusted key or can't be unpacked.
+    pub fn install(&self, file: &Path) -> Result<gko_loader::archive::Installed, PackageError> {
+        Ok(gko_loader::archive::install(
+            file,
+            &self.store_dir(),
+            &self.trusted_keys(),
+        )?)
+    }
+
+    /// Installed packages whose signature still checks out.
+    #[must_use]
+    pub fn installed(&self) -> Vec<gko_loader::archive::Installed> {
+        gko_loader::archive::list(&self.store_dir(), &self.trusted_keys())
     }
 
     /// Where installed `.gko` packages are unpacked.
@@ -146,11 +204,7 @@ impl PackageHost {
             reg.insert(id.to_string(), registration);
             serde_json::to_vec_pretty(&*reg)?
         };
-        std::fs::create_dir_all(&self.root)?;
-        let target = self.root.join(REGISTRY_FILE);
-        let tmp = target.with_extension("json.tmp");
-        std::fs::write(&tmp, snapshot)?;
-        std::fs::rename(tmp, target)
+        write_atomic(&self.root, REGISTRY_FILE, &snapshot)
     }
 
     /// Package `id`'s secrets (passwords, tokens) for this run only.
@@ -165,17 +219,14 @@ impl PackageHost {
     }
 
     /// Load (once) the native package unpacked in `dir`. A package already
-    /// loaded is only handed out if the key that signed it is in `trusted`:
-    /// every caller's trust is checked, not just the first.
+    /// loaded is only handed out while the key that signed it is still
+    /// trusted.
     ///
     /// # Errors
-    /// [`PackageError::Untrusted`] for a loaded package signed by another
-    /// key, or the loader's error.
-    pub fn load(
-        &self,
-        dir: &Path,
-        trusted: &[VerifyingKey],
-    ) -> Result<Arc<NativePackage>, PackageError> {
+    /// [`PackageError::Untrusted`] for a loaded package whose key is no
+    /// longer trusted, or the loader's error.
+    pub fn load(&self, dir: &Path) -> Result<Arc<NativePackage>, PackageError> {
+        let trusted = &self.trusted_keys()[..];
         let mut loaded = self.loaded.lock();
         if let Some(p) = loaded.get(dir) {
             if !trusted.contains(&p.signer) {
@@ -198,12 +249,12 @@ impl PackageHost {
     ///
     /// # Errors
     /// If the signature check or the copy fails, or the package is disabled.
-    pub fn install_android(
-        &self,
-        dir: &Path,
-        trusted: &[VerifyingKey],
-    ) -> Result<AndroidCode, PackageError> {
-        let code = gko_loader::install_android_code(dir, &self.root.join(ANDROID_DIR), trusted)?;
+    pub fn install_android(&self, dir: &Path) -> Result<AndroidCode, PackageError> {
+        let code = gko_loader::install_android_code(
+            dir,
+            &self.root.join(ANDROID_DIR),
+            &self.trusted_keys(),
+        )?;
         if self.crash_guard()?.is_disabled(&code.id) {
             return Err(PackageError::Load(LoadError::Disabled(code.id)));
         }
@@ -239,14 +290,13 @@ impl PackageHost {
         method: &str,
         input: Value,
     ) -> Result<Value, PackageError> {
-        let (dir, keys) = {
-            let reg = self.registry.read();
-            let r = reg
-                .get(id)
-                .ok_or_else(|| PackageError::NotRegistered(id.to_string()))?;
-            (r.dir.clone(), r.trusted_keys.join(","))
-        };
-        let pkg = self.load(&dir, &gko_loader::parse_trusted_keys(&keys)?)?;
+        let dir = self
+            .registry
+            .read()
+            .get(id)
+            .map(|r| r.dir.clone())
+            .ok_or_else(|| PackageError::NotRegistered(id.to_string()))?;
+        let pkg = self.load(&dir)?;
         self.call(&pkg, method, input)
     }
 
@@ -466,6 +516,18 @@ mod tests {
     }
 
     #[test]
+    fn trusted_keys_survive_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let host = PackageHost::open(dir.path());
+        assert!(host.trusted_keys().is_empty());
+        let key = ed25519_dalek::SigningKey::from_bytes(&[3; 32]).verifying_key();
+        host.set_trusted_keys(vec![key]).unwrap();
+        assert_eq!(PackageHost::open(dir.path()).trusted_keys(), [key]);
+        host.set_trusted_keys(Vec::new()).unwrap();
+        assert!(PackageHost::open(dir.path()).trusted_keys().is_empty());
+    }
+
+    #[test]
     fn registrations_survive_a_restart_without_secrets() {
         let dir = tempfile::tempdir().unwrap();
         let host = PackageHost::open(dir.path());
@@ -475,7 +537,6 @@ mod tests {
             "com.example.music",
             Registration {
                 dir: "/pkgs/music".into(),
-                trusted_keys: vec!["ab".into()],
                 settings,
             },
         )

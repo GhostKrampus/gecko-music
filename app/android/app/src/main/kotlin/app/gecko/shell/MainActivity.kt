@@ -129,7 +129,6 @@ class MainActivity : FlutterActivity() {
                             "load" -> PackageHost.load(
                                 applicationContext,
                                 call.argument<String>("dir")!!,
-                                call.argument<String>("key")!!,
                             ).let { mapOf("id" to it.id, "version" to it.version, "entry" to it.entry) }
                             "call" -> PackageHost.call(
                                 call.argument<String>("id")!!,

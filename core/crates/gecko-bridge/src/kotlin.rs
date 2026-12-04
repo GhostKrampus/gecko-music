@@ -438,18 +438,14 @@ pub struct AndroidCodeInfo {
     pub entry: String,
 }
 
-/// Verify a package's signature against `trusted_keys` (hex, comma
-/// separated) and install its dex files read-only. Kotlin then loads them
-/// with `PackageClassLoader`.
+/// Verify a package's signature against the core's trusted keys and
+/// install its dex files read-only. Kotlin then loads them with
+/// `PackageClassLoader`.
 #[uniffi::export]
-pub fn shell_install_android_code(
-    package_dir: String,
-    trusted_keys: String,
-) -> Result<AndroidCodeInfo, GeckoError> {
-    let keys = gko_loader::parse_trusted_keys(&trusted_keys).map_err(anyhow::Error::from)?;
+pub fn shell_install_android_code(package_dir: String) -> Result<AndroidCodeInfo, GeckoError> {
     let code = Core::get()?
         .packages()
-        .install_android(std::path::Path::new(&package_dir), &keys)
+        .install_android(std::path::Path::new(&package_dir))
         .map_err(anyhow::Error::from)?;
     Ok(AndroidCodeInfo {
         id: code.id,
@@ -520,7 +516,7 @@ mod tests {
         let k = start_test_core();
         assert_eq!(k.started_by, "kotlin-headless");
         let dir = std::env::temp_dir().join(format!("gecko-bridge-test-{}", std::process::id()));
-        let d = crate::api::core::start_core(dir.to_string_lossy().into()).unwrap();
+        let d = crate::api::core::start_core(dir.to_string_lossy().into(), String::new()).unwrap();
         assert_eq!(d.started_by, "kotlin-headless");
         assert_eq!(shell_ping(), crate::api::core::ping());
     }

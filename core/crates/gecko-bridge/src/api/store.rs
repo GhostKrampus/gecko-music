@@ -38,17 +38,20 @@ impl From<archive::Installed> for StorePackage {
     }
 }
 
-/// Verify the `.gko` at `file` and install it (replacing an older version).
-pub fn store_install(file: String, trusted_keys: String) -> anyhow::Result<StorePackage> {
-    let keys = gko_loader::parse_trusted_keys(&trusted_keys)?;
-    let inst = archive::install(std::path::Path::new(&file), &store_path()?, &keys)?;
+/// Verify the `.gko` at `file` against the core's trusted keys and install
+/// it (replacing an older version).
+pub fn store_install(file: String) -> anyhow::Result<StorePackage> {
+    let inst = Core::get()?
+        .packages()
+        .install(std::path::Path::new(&file))?;
     Ok(inst.into())
 }
 
 /// Installed packages whose signature still checks out.
-pub fn store_installed(trusted_keys: String) -> anyhow::Result<Vec<StorePackage>> {
-    let keys = gko_loader::parse_trusted_keys(&trusted_keys)?;
-    Ok(archive::list(&store_path()?, &keys)
+pub fn store_installed() -> anyhow::Result<Vec<StorePackage>> {
+    Ok(Core::get()?
+        .packages()
+        .installed()
         .into_iter()
         .map(Into::into)
         .collect())

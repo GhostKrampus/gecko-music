@@ -156,7 +156,6 @@ class Packages extends ChangeNotifier {
       await rs.packageRegister(
         id: p.id,
         dir: p.dir,
-        trustedKeys: trustedKeys,
         settingsJson: jsonEncode(await settings(p)),
         secretsJson: jsonEncode(await _secrets(p)),
       );
@@ -174,7 +173,6 @@ class Packages extends ChangeNotifier {
     try {
       final out = await rs.packageCall(
         dir: p.dir,
-        trustedKeys: trustedKeys,
         method: method,
         inputJson: jsonEncode(input),
       );
@@ -191,7 +189,7 @@ class Packages extends ChangeNotifier {
   Future<rs.SyncSummary> sync(PackageManifest p, {Map<String, Object?> extra = const {}}) async {
     await register(p);
     try {
-      return await rs.sourceSync(dir: p.dir, trustedKeys: trustedKeys, extraJson: jsonEncode(extra));
+      return await rs.sourceSync(dir: p.dir, extraJson: jsonEncode(extra));
     } catch (e) {
       throw PackageError.from(e);
     }

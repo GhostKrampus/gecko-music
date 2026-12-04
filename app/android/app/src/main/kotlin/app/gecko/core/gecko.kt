@@ -962,7 +962,7 @@ fun uniffi_gecko_bridge_fn_func_shell_artwork_dir(uniffi_out_err: UniffiRustCall
 ): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_browse(`nodeId`: RustBuffer.ByValue,`offset`: Long,`limit`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
-fun uniffi_gecko_bridge_fn_func_shell_install_android_code(`packageDir`: RustBuffer.ByValue,`trustedKeys`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+fun uniffi_gecko_bridge_fn_func_shell_install_android_code(`packageDir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 fun uniffi_gecko_bridge_fn_func_shell_listen(`listener`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
@@ -1146,7 +1146,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_gecko_bridge_checksum_func_shell_browse() != 9006.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_gecko_bridge_checksum_func_shell_install_android_code() != 20046.toShort()) {
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_install_android_code() != 23479.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_listen() != 16686.toShort()) {
@@ -2835,15 +2835,15 @@ public object FfiConverterSequenceTypeShellSong: FfiConverterRustBuffer<List<She
     
 
         /**
-         * Verify a package's signature against `trusted_keys` (hex, comma
-         * separated) and install its dex files read-only. Kotlin then loads them
-         * with `PackageClassLoader`.
+         * Verify a package's signature against the core's trusted keys and
+         * install its dex files read-only. Kotlin then loads them with
+         * `PackageClassLoader`.
          */
-    @Throws(GeckoException::class) fun `shellInstallAndroidCode`(`packageDir`: kotlin.String, `trustedKeys`: kotlin.String): AndroidCodeInfo {
+    @Throws(GeckoException::class) fun `shellInstallAndroidCode`(`packageDir`: kotlin.String): AndroidCodeInfo {
             return FfiConverterTypeAndroidCodeInfo.lift(
     uniffiRustCallWithError(GeckoException) { _status ->
     UniffiLib.INSTANCE.uniffi_gecko_bridge_fn_func_shell_install_android_code(
-        FfiConverterString.lower(`packageDir`),FfiConverterString.lower(`trustedKeys`),_status)
+        FfiConverterString.lower(`packageDir`),_status)
 }
     )
     }

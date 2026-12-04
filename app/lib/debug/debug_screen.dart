@@ -134,7 +134,6 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
       final dir = await _stagePackage('hello-native');
       final result = await rs_packages.packageCall(
         dir: dir,
-        trustedKeys: spikeKey,
         method: 'hello',
         inputJson: jsonEncode({'name': 'Gecko'}),
       );
@@ -152,7 +151,7 @@ class _DebugPlayerScreenState extends State<DebugPlayerScreen> {
       final dir = await _stagePackage('hello-dex');
       final info = await _packages.invokeMapMethod<String, Object?>(
         'load',
-        {'dir': dir, 'key': spikeKey},
+        {'dir': dir},
       );
       Future<Object?> call(String method) async => jsonDecode((await _packages
           .invokeMethod<String>('call', {'id': 'hello-dex', 'method': method, 'input': '{}'}))!);

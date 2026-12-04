@@ -55,7 +55,7 @@ class _GeckoHomeState extends State<GeckoHome> {
   Future<void> _start() async {
     try {
       final dir = await getApplicationSupportDirectory();
-      await core.startCore(dataDir: '${dir.path}/core');
+      await core.startCore(dataDir: '${dir.path}/core', trustedKeys: trustedKeys);
       // Tell the core where packages are (the player asks them for their
       // streams), and let them supply lyrics.
       LyricsService.instance.fetcher = packageLyrics;

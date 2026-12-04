@@ -9,9 +9,17 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `status_of`
 
-/// Start the core, or attach to the one Kotlin already started.
-Future<CoreStatus> startCore({required String dataDir}) =>
-    GeckoCore.instance.api.crateApiCoreStartCore(dataDir: dataDir);
+/// Start the core, or attach to the one Kotlin already started, and set
+/// the keys packages must be signed by (`trusted_keys`: hex, comma
+/// separated). The core keeps them, so a later headless start trusts the
+/// same keys.
+Future<CoreStatus> startCore({
+  required String dataDir,
+  required String trustedKeys,
+}) => GeckoCore.instance.api.crateApiCoreStartCore(
+  dataDir: dataDir,
+  trustedKeys: trustedKeys,
+);
 
 Future<CoreStatus> coreStatus() =>
     GeckoCore.instance.api.crateApiCoreCoreStatus();

@@ -14,7 +14,10 @@ SIGNATURE     ed25519 signature over every other file
 …             the package's own files (player.json, pictures, a native .so…)
 ```
 
-The app installs a package only if a trusted key signed it. It unpacks into
+The app installs a package only if a trusted key signed it. The core holds
+the trusted keys (the app sets them at start and the core keeps them, so a
+headless start trusts the same ones); every install, load and code call
+checks against that one set. It unpacks into
 a staging folder (no absolute paths, no `..`, no links, size limits), checks
 the signature, and only then swaps it in, so a bad download never replaces a
 working package.

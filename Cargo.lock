@@ -871,6 +871,7 @@ dependencies = [
  "gecko-audio",
  "gko-loader",
  "gko-sdk",
+ "hex",
  "log",
  "parking_lot",
  "rusqlite",

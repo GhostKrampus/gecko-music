@@ -17,6 +17,7 @@ gecko-audio.workspace = true
 gko-loader.workspace = true
 gko-sdk.workspace = true
 ed25519-dalek.workspace = true
+hex.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -12,13 +12,11 @@ pub const LOCAL_LIBRARY: &str = "app.gecko.local-library";
 /// Scan `roots` with the Local Library package (an unpacked, signed .gko
 /// in `package_dir`). Tracks land in the library batch by batch, with a
 /// library-changed event after each, so screens fill in while it runs.
-/// `trusted_keys`: hex, comma separated.
 pub fn library_scan(
     package_dir: String,
-    trusted_keys: String,
     roots: Vec<String>,
 ) -> Result<SyncSummary, PackageCallError> {
-    let pkg = crate::api::packages::load(&package_dir, &trusted_keys)?;
+    let pkg = crate::api::packages::load(&package_dir)?;
     let mut start = serde_json::Map::new();
     start.insert("roots".into(), roots.into());
     Ok(Core::get()?.sync_source(&pkg, start)?.into())

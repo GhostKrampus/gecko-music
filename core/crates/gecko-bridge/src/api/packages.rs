@@ -91,14 +91,10 @@ fn bad_input(e: anyhow::Error) -> PackageCallError {
     }
 }
 
-/// Load (once) the native package in `dir`, if one of `trusted_keys` (hex,
-/// comma separated) signed it.
-pub(crate) fn load(
-    dir: &str,
-    trusted_keys: &str,
-) -> Result<std::sync::Arc<NativePackage>, PackageCallError> {
-    let keys = gko_loader::parse_trusted_keys(trusted_keys).map_err(PackageCallError::failed)?;
-    Ok(Core::get()?.packages().load(Path::new(dir), &keys)?)
+/// Load (once) the native package in `dir`, if a key the core trusts
+/// signed it.
+pub(crate) fn load(dir: &str) -> Result<std::sync::Arc<NativePackage>, PackageCallError> {
+    Ok(Core::get()?.packages().load(Path::new(dir))?)
 }
 
 /// Tell the core where package `id` lives, its plain settings and its
@@ -107,7 +103,6 @@ pub(crate) fn load(
 pub fn package_register(
     id: String,
     dir: String,
-    trusted_keys: String,
     settings_json: String,
     secrets_json: String,
 ) -> anyhow::Result<()> {
@@ -117,12 +112,6 @@ pub fn package_register(
         &id,
         Registration {
             dir: dir.into(),
-            trusted_keys: trusted_keys
-                .split(',')
-                .map(str::trim)
-                .filter(|k| !k.is_empty())
-                .map(str::to_string)
-                .collect(),
             settings: json_object(&settings_json)?,
         },
     )?;
@@ -135,11 +124,10 @@ pub fn package_register(
 /// `settings` unless the input has its own.
 pub fn package_call(
     dir: String,
-    trusted_keys: String,
     method: String,
     input_json: String,
 ) -> Result<String, PackageCallError> {
-    let pkg = load(&dir, &trusted_keys)?;
+    let pkg = load(&dir)?;
     let input = serde_json::Value::Object(json_object(&input_json).map_err(bad_input)?);
     Ok(Core::get()?
         .packages()
@@ -175,12 +163,8 @@ impl From<gecko_core::packages::SyncSummary> for SyncSummary {
 /// Sync a `library.source` package into the library (see
 /// [`Core::sync_source`]). `extra_json`: more `scan_start` input, such as
 /// `{"roots": [...]}` for file sources.
-pub fn source_sync(
-    dir: String,
-    trusted_keys: String,
-    extra_json: String,
-) -> Result<SyncSummary, PackageCallError> {
-    let pkg = load(&dir, &trusted_keys)?;
+pub fn source_sync(dir: String, extra_json: String) -> Result<SyncSummary, PackageCallError> {
+    let pkg = load(&dir)?;
     let extra = json_object(&extra_json).map_err(bad_input)?;
     Ok(Core::get()?.sync_source(&pkg, extra)?.into())
 }

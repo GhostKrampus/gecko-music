@@ -46,12 +46,17 @@ pub fn init_app() {
     flutter_rust_bridge::setup_default_user_utils();
 }
 
-/// Start the core, or attach to the one Kotlin already started.
-pub fn start_core(data_dir: String) -> anyhow::Result<CoreStatus> {
+/// Start the core, or attach to the one Kotlin already started, and set
+/// the keys packages must be signed by (`trusted_keys`: hex, comma
+/// separated). The core keeps them, so a later headless start trusts the
+/// same keys.
+pub fn start_core(data_dir: String, trusted_keys: String) -> anyhow::Result<CoreStatus> {
     let core = Core::start(CoreConfig {
         data_dir: data_dir.into(),
         started_by: "flutter".into(),
     })?;
+    core.packages()
+        .set_trusted_keys(gko_loader::parse_trusted_keys(&trusted_keys)?)?;
     status_of(&core)
 }
 

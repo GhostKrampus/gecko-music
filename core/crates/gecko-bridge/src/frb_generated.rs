@@ -421,16 +421,11 @@ fn wire__crate__api__library__library_scan_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_package_dir = <String>::sse_decode(&mut deserializer);
-            let api_trusted_keys = <String>::sse_decode(&mut deserializer);
             let api_roots = <Vec<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::packages::PackageCallError>((move || {
-                    let output_ok = crate::api::library::library_scan(
-                        api_package_dir,
-                        api_trusted_keys,
-                        api_roots,
-                    )?;
+                    let output_ok = crate::api::library::library_scan(api_package_dir, api_roots)?;
                     std::result::Result::Ok(output_ok)
                 })(
                 ))
@@ -600,18 +595,13 @@ fn wire__crate__api__packages__package_call_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_dir = <String>::sse_decode(&mut deserializer);
-            let api_trusted_keys = <String>::sse_decode(&mut deserializer);
             let api_method = <String>::sse_decode(&mut deserializer);
             let api_input_json = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::packages::PackageCallError>((move || {
-                    let output_ok = crate::api::packages::package_call(
-                        api_dir,
-                        api_trusted_keys,
-                        api_method,
-                        api_input_json,
-                    )?;
+                    let output_ok =
+                        crate::api::packages::package_call(api_dir, api_method, api_input_json)?;
                     std::result::Result::Ok(output_ok)
                 })(
                 ))
@@ -643,7 +633,6 @@ fn wire__crate__api__packages__package_register_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_id = <String>::sse_decode(&mut deserializer);
             let api_dir = <String>::sse_decode(&mut deserializer);
-            let api_trusted_keys = <String>::sse_decode(&mut deserializer);
             let api_settings_json = <String>::sse_decode(&mut deserializer);
             let api_secrets_json = <String>::sse_decode(&mut deserializer);
             deserializer.end();
@@ -653,7 +642,6 @@ fn wire__crate__api__packages__package_register_impl(
                         let output_ok = crate::api::packages::package_register(
                             api_id,
                             api_dir,
-                            api_trusted_keys,
                             api_settings_json,
                             api_secrets_json,
                         )?;
@@ -1031,16 +1019,11 @@ fn wire__crate__api__packages__source_sync_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_dir = <String>::sse_decode(&mut deserializer);
-            let api_trusted_keys = <String>::sse_decode(&mut deserializer);
             let api_extra_json = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::packages::PackageCallError>((move || {
-                    let output_ok = crate::api::packages::source_sync(
-                        api_dir,
-                        api_trusted_keys,
-                        api_extra_json,
-                    )?;
+                    let output_ok = crate::api::packages::source_sync(api_dir, api_extra_json)?;
                     std::result::Result::Ok(output_ok)
                 })(
                 ))
@@ -1071,11 +1054,13 @@ fn wire__crate__api__core__start_core_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_data_dir = <String>::sse_decode(&mut deserializer);
+            let api_trusted_keys = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
-                        let output_ok = crate::api::core::start_core(api_data_dir)?;
+                        let output_ok =
+                            crate::api::core::start_core(api_data_dir, api_trusted_keys)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -1106,13 +1091,11 @@ fn wire__crate__api__store__store_install_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_file = <String>::sse_decode(&mut deserializer);
-            let api_trusted_keys = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
-                        let output_ok =
-                            crate::api::store::store_install(api_file, api_trusted_keys)?;
+                        let output_ok = crate::api::store::store_install(api_file)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -1142,12 +1125,11 @@ fn wire__crate__api__store__store_installed_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_trusted_keys = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
-                        let output_ok = crate::api::store::store_installed(api_trusted_keys)?;
+                        let output_ok = crate::api::store::store_installed()?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )

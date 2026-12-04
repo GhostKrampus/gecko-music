@@ -114,7 +114,6 @@ abstract class GeckoCoreApi extends BaseApi {
 
   Future<SyncSummary> crateApiLibraryLibraryScan({
     required String packageDir,
-    required String trustedKeys,
     required List<String> roots,
   });
 
@@ -131,7 +130,6 @@ abstract class GeckoCoreApi extends BaseApi {
 
   Future<String> crateApiPackagesPackageCall({
     required String dir,
-    required String trustedKeys,
     required String method,
     required String inputJson,
   });
@@ -139,7 +137,6 @@ abstract class GeckoCoreApi extends BaseApi {
   Future<void> crateApiPackagesPackageRegister({
     required String id,
     required String dir,
-    required String trustedKeys,
     required String settingsJson,
     required String secretsJson,
   });
@@ -169,20 +166,17 @@ abstract class GeckoCoreApi extends BaseApi {
 
   Future<SyncSummary> crateApiPackagesSourceSync({
     required String dir,
-    required String trustedKeys,
     required String extraJson,
   });
 
-  Future<CoreStatus> crateApiCoreStartCore({required String dataDir});
-
-  Future<StorePackage> crateApiStoreStoreInstall({
-    required String file,
+  Future<CoreStatus> crateApiCoreStartCore({
+    required String dataDir,
     required String trustedKeys,
   });
 
-  Future<List<StorePackage>> crateApiStoreStoreInstalled({
-    required String trustedKeys,
-  });
+  Future<StorePackage> crateApiStoreStoreInstall({required String file});
+
+  Future<List<StorePackage>> crateApiStoreStoreInstalled();
 
   Future<void> crateApiStoreStoreRemove({required String id});
 
@@ -492,7 +486,6 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   @override
   Future<SyncSummary> crateApiLibraryLibraryScan({
     required String packageDir,
-    required String trustedKeys,
     required List<String> roots,
   }) {
     return handler.executeNormal(
@@ -500,7 +493,6 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(packageDir, serializer);
-          sse_encode_String(trustedKeys, serializer);
           sse_encode_list_String(roots, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -514,7 +506,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           decodeErrorData: sse_decode_package_call_error,
         ),
         constMeta: kCrateApiLibraryLibraryScanConstMeta,
-        argValues: [packageDir, trustedKeys, roots],
+        argValues: [packageDir, roots],
         apiImpl: this,
       ),
     );
@@ -522,7 +514,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
 
   TaskConstMeta get kCrateApiLibraryLibraryScanConstMeta => const TaskConstMeta(
     debugName: "library_scan",
-    argNames: ["packageDir", "trustedKeys", "roots"],
+    argNames: ["packageDir", "roots"],
   );
 
   @override
@@ -645,7 +637,6 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   @override
   Future<String> crateApiPackagesPackageCall({
     required String dir,
-    required String trustedKeys,
     required String method,
     required String inputJson,
   }) {
@@ -654,7 +645,6 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(dir, serializer);
-          sse_encode_String(trustedKeys, serializer);
           sse_encode_String(method, serializer);
           sse_encode_String(inputJson, serializer);
           pdeCallFfi(
@@ -669,7 +659,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           decodeErrorData: sse_decode_package_call_error,
         ),
         constMeta: kCrateApiPackagesPackageCallConstMeta,
-        argValues: [dir, trustedKeys, method, inputJson],
+        argValues: [dir, method, inputJson],
         apiImpl: this,
       ),
     );
@@ -678,14 +668,13 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   TaskConstMeta get kCrateApiPackagesPackageCallConstMeta =>
       const TaskConstMeta(
         debugName: "package_call",
-        argNames: ["dir", "trustedKeys", "method", "inputJson"],
+        argNames: ["dir", "method", "inputJson"],
       );
 
   @override
   Future<void> crateApiPackagesPackageRegister({
     required String id,
     required String dir,
-    required String trustedKeys,
     required String settingsJson,
     required String secretsJson,
   }) {
@@ -695,7 +684,6 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(id, serializer);
           sse_encode_String(dir, serializer);
-          sse_encode_String(trustedKeys, serializer);
           sse_encode_String(settingsJson, serializer);
           sse_encode_String(secretsJson, serializer);
           pdeCallFfi(
@@ -710,7 +698,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiPackagesPackageRegisterConstMeta,
-        argValues: [id, dir, trustedKeys, settingsJson, secretsJson],
+        argValues: [id, dir, settingsJson, secretsJson],
         apiImpl: this,
       ),
     );
@@ -719,7 +707,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   TaskConstMeta get kCrateApiPackagesPackageRegisterConstMeta =>
       const TaskConstMeta(
         debugName: "package_register",
-        argNames: ["id", "dir", "trustedKeys", "settingsJson", "secretsJson"],
+        argNames: ["id", "dir", "settingsJson", "secretsJson"],
       );
 
   @override
@@ -1003,7 +991,6 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   @override
   Future<SyncSummary> crateApiPackagesSourceSync({
     required String dir,
-    required String trustedKeys,
     required String extraJson,
   }) {
     return handler.executeNormal(
@@ -1011,7 +998,6 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(dir, serializer);
-          sse_encode_String(trustedKeys, serializer);
           sse_encode_String(extraJson, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -1025,7 +1011,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           decodeErrorData: sse_decode_package_call_error,
         ),
         constMeta: kCrateApiPackagesSourceSyncConstMeta,
-        argValues: [dir, trustedKeys, extraJson],
+        argValues: [dir, extraJson],
         apiImpl: this,
       ),
     );
@@ -1033,16 +1019,20 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
 
   TaskConstMeta get kCrateApiPackagesSourceSyncConstMeta => const TaskConstMeta(
     debugName: "source_sync",
-    argNames: ["dir", "trustedKeys", "extraJson"],
+    argNames: ["dir", "extraJson"],
   );
 
   @override
-  Future<CoreStatus> crateApiCoreStartCore({required String dataDir}) {
+  Future<CoreStatus> crateApiCoreStartCore({
+    required String dataDir,
+    required String trustedKeys,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(dataDir, serializer);
+          sse_encode_String(trustedKeys, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -1055,26 +1045,24 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiCoreStartCoreConstMeta,
-        argValues: [dataDir],
+        argValues: [dataDir, trustedKeys],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiCoreStartCoreConstMeta =>
-      const TaskConstMeta(debugName: "start_core", argNames: ["dataDir"]);
+  TaskConstMeta get kCrateApiCoreStartCoreConstMeta => const TaskConstMeta(
+    debugName: "start_core",
+    argNames: ["dataDir", "trustedKeys"],
+  );
 
   @override
-  Future<StorePackage> crateApiStoreStoreInstall({
-    required String file,
-    required String trustedKeys,
-  }) {
+  Future<StorePackage> crateApiStoreStoreInstall({required String file}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(file, serializer);
-          sse_encode_String(trustedKeys, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -1087,26 +1075,21 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiStoreStoreInstallConstMeta,
-        argValues: [file, trustedKeys],
+        argValues: [file],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiStoreStoreInstallConstMeta => const TaskConstMeta(
-    debugName: "store_install",
-    argNames: ["file", "trustedKeys"],
-  );
+  TaskConstMeta get kCrateApiStoreStoreInstallConstMeta =>
+      const TaskConstMeta(debugName: "store_install", argNames: ["file"]);
 
   @override
-  Future<List<StorePackage>> crateApiStoreStoreInstalled({
-    required String trustedKeys,
-  }) {
+  Future<List<StorePackage>> crateApiStoreStoreInstalled() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(trustedKeys, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -1119,17 +1102,14 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiStoreStoreInstalledConstMeta,
-        argValues: [trustedKeys],
+        argValues: [],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiStoreStoreInstalledConstMeta =>
-      const TaskConstMeta(
-        debugName: "store_installed",
-        argNames: ["trustedKeys"],
-      );
+      const TaskConstMeta(debugName: "store_installed", argNames: []);
 
   @override
   Future<void> crateApiStoreStoreRemove({required String id}) {

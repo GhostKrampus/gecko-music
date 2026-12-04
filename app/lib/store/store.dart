@@ -128,11 +128,11 @@ class GkoStore {
     }
   }
 
-  static Future<rs.StorePackage> installFile(String path) => rs.storeInstall(file: path, trustedKeys: trustedKeys);
+  static Future<rs.StorePackage> installFile(String path) => rs.storeInstall(file: path);
 
   static Future<List<rs.StorePackage>> installed() async {
     if (trustedKeys.isEmpty) return const [];
-    return rs.storeInstalled(trustedKeys: trustedKeys);
+    return rs.storeInstalled();
   }
 
   static Future<void> remove(String id) => rs.storeRemove(id: id);

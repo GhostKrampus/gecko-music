@@ -15,14 +15,11 @@ import 'packages.dart';
 /// Scan `roots` with the Local Library package (an unpacked, signed .gko
 /// in `package_dir`). Tracks land in the library batch by batch, with a
 /// library-changed event after each, so screens fill in while it runs.
-/// `trusted_keys`: hex, comma separated.
 Future<SyncSummary> libraryScan({
   required String packageDir,
-  required String trustedKeys,
   required List<String> roots,
 }) => GeckoCore.instance.api.crateApiLibraryLibraryScan(
   packageDir: packageDir,
-  trustedKeys: trustedKeys,
   roots: roots,
 );
 
