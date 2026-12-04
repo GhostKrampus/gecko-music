@@ -23,7 +23,7 @@ pub mod testalbum;
 pub mod ts;
 
 pub use decode::{DecodeError, Decoder, DsdOutput, SampleKind, StreamSpec};
-pub use engine::{dsd_name, AudioEngine, DsdMode, EngineEvent, OutputStatus};
+pub use engine::{dsd_name, AudioEngine, DsdMode, EngineEvent, OutputStatus, UnknownDsdMode};
 pub use output::{
     platform_output, NullOutput, Output, OutputInfo, RouteDecision, RoutePolicy, SampleFormat,
 };

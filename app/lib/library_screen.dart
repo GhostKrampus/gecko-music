@@ -64,7 +64,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         if (mounted) _offerStore();
         return;
       }
-      final s = await lib.libraryScan(packageDir: pkg.dir, officialKeyHex: trustedKeys, roots: roots);
+      final s = await lib.libraryScan(packageDir: pkg.dir, trustedKeys: trustedKeys, roots: roots);
       setState(() => _scanState = '${s.tracks} tracks · ${s.added} new, ${s.updated} changed, '
           '${s.removed} removed · ${s.files} files looked at'
           '${s.errors > BigInt.zero ? ' · ${s.errors} unreadable' : ''}');

@@ -31,19 +31,13 @@ fn status_of(core: &Core) -> anyhow::Result<CoreStatus> {
         started_by: s.started_by,
         library_schema: s.library_schema,
         track_count: s.track_count,
-        state: serde_json::to_value(s.state)?
-            .as_str()
-            .unwrap_or("unknown")
-            .to_string(),
+        state: s.state.as_str().to_string(),
         queue_len: s.queue_len as u32,
         index: s.index.map(|i| i as u32),
         position_ms: s.position_ms,
         duration_ms: s.duration_ms,
         shuffle: s.shuffle,
-        repeat: serde_json::to_value(s.repeat)?
-            .as_str()
-            .unwrap_or("off")
-            .to_string(),
+        repeat: s.repeat.as_str().to_string(),
     })
 }
 
@@ -213,8 +207,9 @@ pub fn audio_levels() -> anyhow::Result<AudioLevels> {
 
 /// How DSD files play: "auto" (native DSD via DoP when the route is
 /// bit-perfect, else PCM), "dop" (always) or "pcm" (always convert).
+/// Anything else fails.
 pub fn set_dsd_mode(mode: String) -> anyhow::Result<()> {
-    Core::get()?.set_dsd_mode(&mode);
+    Core::get()?.set_dsd_mode(mode.parse()?);
     Ok(())
 }
 
@@ -243,12 +238,7 @@ pub fn set_shuffle(enabled: bool) -> anyhow::Result<()> {
 
 /// `mode` is "off", "one" or "all".
 pub fn set_repeat(mode: String) -> anyhow::Result<()> {
-    let mode = match mode.as_str() {
-        "off" => RepeatMode::Off,
-        "one" => RepeatMode::One,
-        "all" => RepeatMode::All,
-        other => anyhow::bail!("unknown repeat mode {other:?}"),
-    };
+    let mode: RepeatMode = mode.parse()?;
     Ok(Core::get()?.command(|p| {
         p.set_repeat(mode);
         Ok(())

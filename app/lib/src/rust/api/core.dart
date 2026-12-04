@@ -60,6 +60,7 @@ AudioLevels audioLevels() => GeckoCore.instance.api.crateApiCoreAudioLevels();
 
 /// How DSD files play: "auto" (native DSD via DoP when the route is
 /// bit-perfect, else PCM), "dop" (always) or "pcm" (always convert).
+/// Anything else fails.
 Future<void> setDsdMode({required String mode}) =>
     GeckoCore.instance.api.crateApiCoreSetDsdMode(mode: mode);
 

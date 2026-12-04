@@ -1188,7 +1188,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_gecko_bridge_checksum_func_shell_seek() != 8691.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_gecko_bridge_checksum_func_shell_set_repeat() != 55069.toShort()) {
+    if (lib.uniffi_gecko_bridge_checksum_func_shell_set_repeat() != 18839.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_gecko_bridge_checksum_func_shell_set_route_provider() != 40681.toShort()) {
@@ -2903,7 +2903,7 @@ public object FfiConverterSequenceTypeShellSong: FfiConverterRustBuffer<List<She
     
 
         /**
-         * "off", "one" or "all".
+         * "off", "one" or "all"; anything else fails.
          */
     @Throws(GeckoException::class) fun `shellSetRepeat`(`mode`: kotlin.String)
         = 

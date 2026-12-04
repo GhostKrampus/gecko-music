@@ -112,9 +112,9 @@ abstract class GeckoCoreApi extends BaseApi {
 
   Future<QueueInfo> crateApiLibraryLibraryQueue();
 
-  Future<ScanSummary> crateApiLibraryLibraryScan({
+  Future<SyncSummary> crateApiLibraryLibraryScan({
     required String packageDir,
-    required String officialKeyHex,
+    required String trustedKeys,
     required List<String> roots,
   });
 
@@ -492,9 +492,9 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
       const TaskConstMeta(debugName: "library_queue", argNames: []);
 
   @override
-  Future<ScanSummary> crateApiLibraryLibraryScan({
+  Future<SyncSummary> crateApiLibraryLibraryScan({
     required String packageDir,
-    required String officialKeyHex,
+    required String trustedKeys,
     required List<String> roots,
   }) {
     return handler.executeNormal(
@@ -502,7 +502,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(packageDir, serializer);
-          sse_encode_String(officialKeyHex, serializer);
+          sse_encode_String(trustedKeys, serializer);
           sse_encode_list_String(roots, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -512,11 +512,11 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_scan_summary,
+          decodeSuccessData: sse_decode_sync_summary,
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiLibraryLibraryScanConstMeta,
-        argValues: [packageDir, officialKeyHex, roots],
+        argValues: [packageDir, trustedKeys, roots],
         apiImpl: this,
       ),
     );
@@ -524,7 +524,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
 
   TaskConstMeta get kCrateApiLibraryLibraryScanConstMeta => const TaskConstMeta(
     debugName: "library_scan",
-    argNames: ["packageDir", "officialKeyHex", "roots"],
+    argNames: ["packageDir", "trustedKeys", "roots"],
   );
 
   @override
@@ -1473,23 +1473,6 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
-  ScanSummary dco_decode_scan_summary(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
-    return ScanSummary(
-      added: dco_decode_u_64(arr[0]),
-      updated: dco_decode_u_64(arr[1]),
-      unchanged: dco_decode_u_64(arr[2]),
-      removed: dco_decode_u_64(arr[3]),
-      files: dco_decode_u_64(arr[4]),
-      errors: dco_decode_u_64(arr[5]),
-      tracks: dco_decode_u_64(arr[6]),
-    );
-  }
-
-  @protected
   SongInfo dco_decode_song_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -1890,27 +1873,6 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
-  ScanSummary sse_decode_scan_summary(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_added = sse_decode_u_64(deserializer);
-    var var_updated = sse_decode_u_64(deserializer);
-    var var_unchanged = sse_decode_u_64(deserializer);
-    var var_removed = sse_decode_u_64(deserializer);
-    var var_files = sse_decode_u_64(deserializer);
-    var var_errors = sse_decode_u_64(deserializer);
-    var var_tracks = sse_decode_u_64(deserializer);
-    return ScanSummary(
-      added: var_added,
-      updated: var_updated,
-      unchanged: var_unchanged,
-      removed: var_removed,
-      files: var_files,
-      errors: var_errors,
-      tracks: var_tracks,
-    );
-  }
-
-  @protected
   SongInfo sse_decode_song_info(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_String(deserializer);
@@ -2276,18 +2238,6 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_song_info(self.songs, serializer);
     sse_encode_opt_box_autoadd_u_32(self.index, serializer);
-  }
-
-  @protected
-  void sse_encode_scan_summary(ScanSummary self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_64(self.added, serializer);
-    sse_encode_u_64(self.updated, serializer);
-    sse_encode_u_64(self.unchanged, serializer);
-    sse_encode_u_64(self.removed, serializer);
-    sse_encode_u_64(self.files, serializer);
-    sse_encode_u_64(self.errors, serializer);
-    sse_encode_u_64(self.tracks, serializer);
   }
 
   @protected

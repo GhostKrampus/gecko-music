@@ -249,7 +249,9 @@ impl Request {
     /// Send, and read the whole answer.
     ///
     /// # Errors
-    /// If the request can't be sent or times out. HTTP error statuses are not errors here; see [`status_error`].
+    /// If the request can't be sent or times out, or the server answers 4xx
+    /// or 5xx: then the error from [`status_error`] (401 and 403 ask for a
+    /// login, 429 is rate limited).
     pub fn send(self) -> CallResult<Response> {
         let r = self.call()?;
         let status = r.status();
@@ -271,6 +273,9 @@ impl Request {
     }
 
     /// Send and parse a JSON answer.
+    ///
+    /// # Errors
+    /// As [`Request::send`], or if the answer isn't the JSON `T` expects.
     pub fn json<T: DeserializeOwned>(self) -> CallResult<T> {
         self.send()?.json()
     }
@@ -278,7 +283,7 @@ impl Request {
     /// Send and read the answer as text.
     ///
     /// # Errors
-    /// send`], plus [`status_error`] for 4xx and 5xx answers.
+    /// As [`Request::send`].
     pub fn text(self) -> CallResult<String> {
         Ok(self.send()?.text())
     }
@@ -286,7 +291,7 @@ impl Request {
     /// Send and stream the answer (big downloads).
     ///
     /// # Errors
-    /// As [`Request::send`], plus [`status_error`] for 4xx and 5xx answers.
+    /// As [`Request::send`].
     pub fn reader(self) -> CallResult<Box<dyn Read + Send + Sync>> {
         Ok(self.call()?.into_reader())
     }
@@ -316,6 +321,10 @@ impl Response {
         String::from_utf8_lossy(&self.body).into_owned()
     }
 
+    /// Parse the body as JSON.
+    ///
+    /// # Errors
+    /// If the body isn't the JSON `T` expects.
     pub fn json<T: DeserializeOwned>(&self) -> CallResult<T> {
         serde_json::from_slice(&self.body)
             .map_err(|e| CallError::failed(format!("The server's answer was not understood: {e}")))

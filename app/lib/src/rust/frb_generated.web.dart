@@ -102,9 +102,6 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   QueueInfo dco_decode_queue_info(dynamic raw);
 
   @protected
-  ScanSummary dco_decode_scan_summary(dynamic raw);
-
-  @protected
   SongInfo dco_decode_song_info(dynamic raw);
 
   @protected
@@ -206,9 +203,6 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   QueueInfo sse_decode_queue_info(SseDeserializer deserializer);
-
-  @protected
-  ScanSummary sse_decode_scan_summary(SseDeserializer deserializer);
 
   @protected
   SongInfo sse_decode_song_info(SseDeserializer deserializer);
@@ -332,9 +326,6 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   void sse_encode_queue_info(QueueInfo self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_scan_summary(ScanSummary self, SseSerializer serializer);
 
   @protected
   void sse_encode_song_info(SongInfo self, SseSerializer serializer);

@@ -7,20 +7,22 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'packages.dart';
+
 // These functions are ignored because they are not marked as `pub`: `artwork_dir_path`, `song_info`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
 
 /// Scan `roots` with the Local Library package (an unpacked, signed .gko
 /// in `package_dir`). Tracks land in the library batch by batch, with a
 /// library-changed event after each, so screens fill in while it runs.
-/// `official_key_hex`: trusted keys, hex, comma separated.
-Future<ScanSummary> libraryScan({
+/// `trusted_keys`: hex, comma separated.
+Future<SyncSummary> libraryScan({
   required String packageDir,
-  required String officialKeyHex,
+  required String trustedKeys,
   required List<String> roots,
 }) => GeckoCore.instance.api.crateApiLibraryLibraryScan(
   packageDir: packageDir,
-  officialKeyHex: officialKeyHex,
+  trustedKeys: trustedKeys,
   roots: roots,
 );
 
@@ -203,49 +205,6 @@ class QueueInfo {
           runtimeType == other.runtimeType &&
           songs == other.songs &&
           index == other.index;
-}
-
-class ScanSummary {
-  final BigInt added;
-  final BigInt updated;
-  final BigInt unchanged;
-  final BigInt removed;
-  final BigInt files;
-  final BigInt errors;
-  final BigInt tracks;
-
-  const ScanSummary({
-    required this.added,
-    required this.updated,
-    required this.unchanged,
-    required this.removed,
-    required this.files,
-    required this.errors,
-    required this.tracks,
-  });
-
-  @override
-  int get hashCode =>
-      added.hashCode ^
-      updated.hashCode ^
-      unchanged.hashCode ^
-      removed.hashCode ^
-      files.hashCode ^
-      errors.hashCode ^
-      tracks.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ScanSummary &&
-          runtimeType == other.runtimeType &&
-          added == other.added &&
-          updated == other.updated &&
-          unchanged == other.unchanged &&
-          removed == other.removed &&
-          files == other.files &&
-          errors == other.errors &&
-          tracks == other.tracks;
 }
 
 /// One song as the player screens show it.

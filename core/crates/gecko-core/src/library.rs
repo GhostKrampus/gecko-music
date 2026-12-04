@@ -549,6 +549,11 @@ impl Library {
                 .query_map([], track_row)?
                 .collect::<Result<Vec<_>, _>>()?,
         };
+        // An album, artist or track that exists always has tracks (empty
+        // ones are pruned after each scan), so none means no such node.
+        if rows.is_empty() && arg.is_some() {
+            return Err(LibraryError::NoNode(node_id.into()));
+        }
         Ok(rows)
     }
 

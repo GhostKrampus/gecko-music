@@ -68,13 +68,20 @@ pub enum DsdMode {
     Pcm,
 }
 
-impl DsdMode {
-    #[must_use]
-    pub fn from_name(name: &str) -> Self {
-        match name {
-            "dop" => DsdMode::Dop,
-            "pcm" => DsdMode::Pcm,
-            _ => DsdMode::Auto,
+/// A DSD mode name that isn't "auto", "dop" or "pcm".
+#[derive(Debug, thiserror::Error)]
+#[error("unknown DSD mode {0:?}")]
+pub struct UnknownDsdMode(pub String);
+
+impl std::str::FromStr for DsdMode {
+    type Err = UnknownDsdMode;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "auto" => Ok(DsdMode::Auto),
+            "dop" => Ok(DsdMode::Dop),
+            "pcm" => Ok(DsdMode::Pcm),
+            other => Err(UnknownDsdMode(other.to_string())),
         }
     }
 }

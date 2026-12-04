@@ -1,9 +1,10 @@
-//! Player state machine and queue (phase 0/1 groundwork).
+//! Player state machine and queue.
 //!
-//! No audio is produced yet: this is the single source of truth for state,
-//! queue and position that the decode pipeline (phase 1) will drive. Every
-//! change goes out on the event bus so Flutter and the Kotlin shell stay in
-//! step with one event.
+//! The single source of truth for state, queue, shuffle/repeat and position.
+//! It produces no audio itself: [`crate::Core::command`] brings the audio
+//! engine in line after every change, and the engine reports back (ready,
+//! frames played, track finished). Every change goes out on the event bus so
+//! Flutter and the Kotlin shell stay in step.
 
 use crate::events::{CoreEvent, EventBus};
 
@@ -32,6 +33,51 @@ pub enum RepeatMode {
     All,
 }
 
+impl PlaybackState {
+    /// The name clients see: "idle", "loading", "playing", "paused" or
+    /// "ended" (the same as in events).
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            PlaybackState::Idle => "idle",
+            PlaybackState::Loading => "loading",
+            PlaybackState::Playing => "playing",
+            PlaybackState::Paused => "paused",
+            PlaybackState::Ended => "ended",
+        }
+    }
+}
+
+impl RepeatMode {
+    /// "off", "one" or "all" (the same as in events).
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            RepeatMode::Off => "off",
+            RepeatMode::One => "one",
+            RepeatMode::All => "all",
+        }
+    }
+}
+
+/// A repeat mode name that isn't "off", "one" or "all".
+#[derive(Debug, thiserror::Error)]
+#[error("unknown repeat mode {0:?}")]
+pub struct UnknownRepeatMode(pub String);
+
+impl std::str::FromStr for RepeatMode {
+    type Err = UnknownRepeatMode;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "off" => Ok(RepeatMode::Off),
+            "one" => Ok(RepeatMode::One),
+            "all" => Ok(RepeatMode::All),
+            other => Err(UnknownRepeatMode(other.to_string())),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TrackRef {
     pub id: String,
@@ -54,7 +100,27 @@ impl TrackRef {
         self.uri = Some(uri.into());
         self
     }
+
+    /// The queue entry for library track `id` (its id is `lib:<id>`).
+    #[must_use]
+    pub fn library(id: i64, duration_ms: Option<u64>, uri: impl Into<String>) -> Self {
+        TrackRef::new(format!("{LIBRARY_PREFIX}{id}"), duration_ms).with_uri(uri)
+    }
+
+    /// The library track id, for entries made by [`TrackRef::library`].
+    #[must_use]
+    pub fn library_id(&self) -> Option<i64> {
+        self.id.strip_prefix(LIBRARY_PREFIX)?.parse().ok()
+    }
+
+    /// A name to show when nothing better is known: the last part of the id.
+    #[must_use]
+    pub fn fallback_title(&self) -> &str {
+        self.id.rsplit(['/', ':']).next().unwrap_or(&self.id)
+    }
 }
+
+const LIBRARY_PREFIX: &str = "lib:";
 
 /// The queue as saved between runs, so the lockscreen, a Bluetooth play
 /// button or Android Auto can resume after the process was killed.
@@ -265,7 +331,8 @@ impl Player {
     /// plays first and the rest is shuffled.
     ///
     /// # Errors
-    /// [`PlayerError::OutOfRange`] if `start` is not an index of a non-empty `tracks`.
+    /// [`PlayerError::EmptyQueue`] if `tracks` is empty, or
+    /// [`PlayerError::OutOfRange`] if `start` is not one of its indexes.
     pub fn set_queue(&mut self, tracks: Vec<TrackRef>, start: usize) -> Result<(), PlayerError> {
         if tracks.is_empty() {
             return Err(PlayerError::EmptyQueue);
@@ -592,12 +659,6 @@ impl Player {
         }
     }
 
-    /// The audio engine finished the current track (a gapless boundary or
-    /// the end of the stream). Moves on like a natural track end.
-    pub fn on_track_finished(&mut self) {
-        self.on_track_end();
-    }
-
     /// The output clock: the audio device reports how many frames it has
     /// actually played. Position follows what was heard, not what was
     /// decoded, so it stays right across buffering and device latency.
@@ -625,7 +686,7 @@ impl Player {
                     // from containers can be a few ms off.
                     self.position_ms = d;
                 } else {
-                    self.on_track_end();
+                    self.on_track_finished();
                     return;
                 }
             }
@@ -704,7 +765,10 @@ impl Player {
         self.set_state(PlaybackState::Idle);
     }
 
-    fn on_track_end(&mut self) {
+    /// The current track ended: the audio engine finished it (a gapless
+    /// boundary or the end of the stream), or a simulated track ran out.
+    /// Moves on per repeat mode, or ends the queue.
+    pub fn on_track_finished(&mut self) {
         let Some(i) = self.index else { return };
         if self.repeat == RepeatMode::One {
             self.position_ms = 0;
@@ -741,6 +805,36 @@ impl Player {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_match_events_and_parse_back() {
+        for st in [
+            PlaybackState::Idle,
+            PlaybackState::Loading,
+            PlaybackState::Playing,
+            PlaybackState::Paused,
+            PlaybackState::Ended,
+        ] {
+            assert_eq!(serde_json::to_value(st).unwrap(), st.as_str());
+        }
+        for m in [RepeatMode::Off, RepeatMode::One, RepeatMode::All] {
+            assert_eq!(serde_json::to_value(m).unwrap(), m.as_str());
+            assert_eq!(m.as_str().parse::<RepeatMode>().unwrap(), m);
+        }
+        assert!("sometimes".parse::<RepeatMode>().is_err());
+    }
+
+    #[test]
+    fn library_entries_round_trip() {
+        let t = TrackRef::library(42, Some(1000), "/music/a.flac");
+        assert_eq!(t.id, "lib:42");
+        assert_eq!(t.library_id(), Some(42));
+        assert_eq!(TrackRef::new("http://x/song.mp3", None).library_id(), None);
+        assert_eq!(
+            TrackRef::new("http://x/song.mp3", None).fallback_title(),
+            "song.mp3"
+        );
+    }
 
     fn player_with(n: usize) -> (Player, crate::events::Subscription) {
         let bus = EventBus::default();

@@ -4,48 +4,28 @@
 use gecko_core::library::BrowseNode;
 use gecko_core::Core;
 
+use crate::api::packages::SyncSummary;
+
 /// The Local Library package's id.
 pub const LOCAL_LIBRARY: &str = "app.gecko.local-library";
-
-pub struct ScanSummary {
-    pub added: u64,
-    pub updated: u64,
-    pub unchanged: u64,
-    pub removed: u64,
-    pub files: u64,
-    pub errors: u64,
-    pub tracks: u64,
-}
 
 /// Scan `roots` with the Local Library package (an unpacked, signed .gko
 /// in `package_dir`). Tracks land in the library batch by batch, with a
 /// library-changed event after each, so screens fill in while it runs.
-/// `official_key_hex`: trusted keys, hex, comma separated.
+/// `trusted_keys`: hex, comma separated.
 pub fn library_scan(
     package_dir: String,
-    official_key_hex: String,
+    trusted_keys: String,
     roots: Vec<String>,
-) -> anyhow::Result<ScanSummary> {
-    let pkg = crate::api::packages::load(&package_dir, &official_key_hex)?;
+) -> anyhow::Result<SyncSummary> {
+    let pkg = crate::api::packages::load(&package_dir, &trusted_keys)?;
     let mut start = serde_json::Map::new();
     start.insert("roots".into(), roots.into());
-    let s = crate::api::packages::sync_package(&pkg, start)?;
-    Ok(ScanSummary {
-        added: s.added,
-        updated: s.updated,
-        unchanged: s.unchanged,
-        removed: s.removed,
-        files: s.files,
-        errors: s.errors,
-        tracks: s.tracks,
-    })
+    crate::api::packages::sync_package(&pkg, start)
 }
 
 fn artwork_dir_path(core: &Core) -> String {
-    core.data_dir()
-        .join("artwork")
-        .to_string_lossy()
-        .into_owned()
+    core.artwork_dir().to_string_lossy().into_owned()
 }
 
 /// Folder holding cover images; a node's `artwork` is a file name in it.
@@ -137,11 +117,7 @@ pub struct NowPlaying {
 }
 
 fn song_info(core: &Core, art_dir: &str, t: &gecko_core::TrackRef) -> SongInfo {
-    let row =
-        t.id.strip_prefix("lib:")
-            .and_then(|id| id.parse::<i64>().ok())
-            .and_then(|id| core.library().track(id).ok().flatten());
-    match row {
+    match core.library_row(t) {
         Some(r) => SongInfo {
             id: t.id.clone(),
             quality: r.quality(),
@@ -160,7 +136,7 @@ fn song_info(core: &Core, art_dir: &str, t: &gecko_core::TrackRef) -> SongInfo {
         },
         None => SongInfo {
             id: t.id.clone(),
-            title: t.id.rsplit(['/', ':']).next().unwrap_or(&t.id).to_string(),
+            title: t.fallback_title().to_string(),
             artist: None,
             album: None,
             artwork: None,
@@ -205,7 +181,7 @@ pub fn library_now_playing(ahead: u32) -> anyhow::Result<NowPlaying> {
 
 /// Play a node shuffled, from a random track ("Shuffle all").
 pub fn library_shuffle(node_id: String) -> anyhow::Result<()> {
-    crate::kotlin::shell_play_node(node_id, 0, true).map_err(|e| anyhow::anyhow!("{e}"))
+    Ok(Core::get()?.shuffle_node(&node_id)?)
 }
 
 /// The whole queue in play order and the playing entry's place in it.

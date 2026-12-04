@@ -93,6 +93,12 @@ impl<'a> Settings<'a> {
         if !u.contains("://") {
             u = format!("https://{u}");
         }
+        let lower = u.to_ascii_lowercase();
+        if !(lower.starts_with("http://") || lower.starts_with("https://")) {
+            return Err(CallError::bad_input(format!(
+                "Enter an http:// or https:// address for your {label}"
+            )));
+        }
         Ok(u)
     }
 }
@@ -111,6 +117,10 @@ mod tests {
             s.url("server", "server address").unwrap(),
             "https://music.example.com"
         );
+        let other = json!({"settings": {"a": "file:///etc/passwd", "b": "HTTP://x"}});
+        let o = Settings::of(&other);
+        assert!(o.url("a", "server").is_err());
+        assert_eq!(o.url("b", "server").unwrap(), "HTTP://x");
         assert!(s.bool("on", false));
         assert!(s.bool("missing", true));
         assert_eq!(s.num("n", 0.0), 3.0);

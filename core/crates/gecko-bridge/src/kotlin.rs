@@ -82,20 +82,14 @@ fn shell_status(core: &Core) -> Result<ShellStatus, GeckoError> {
         version: s.version,
         started_by: s.started_by,
         track_count: s.track_count,
-        state: serde_json::to_value(s.state)
-            .ok()
-            .and_then(|v| v.as_str().map(str::to_string))
-            .unwrap_or_default(),
+        state: s.state.as_str().to_string(),
         queue_len: s.queue_len as u32,
         position_ms: s.position_ms,
         duration_ms: s.duration_ms,
         index: s.index.map(|i| i as u32),
         track_id,
         shuffle: s.shuffle,
-        repeat: serde_json::to_value(s.repeat)
-            .ok()
-            .and_then(|v| v.as_str().map(str::to_string))
-            .unwrap_or_default(),
+        repeat: s.repeat.as_str().to_string(),
     })
 }
 
@@ -222,23 +216,10 @@ pub fn shell_search(query: String, limit: u32) -> Result<Vec<ShellNode>, GeckoEr
 pub fn shell_play_node(node_id: String, start: u32, shuffle: bool) -> Result<(), GeckoError> {
     let core = Core::get()?;
     if shuffle {
-        core.command(|p| {
-            p.set_shuffle(true);
-            Ok(())
-        })?;
-    }
-    let start = if shuffle {
-        // A random first track, so "shuffle all" doesn't always open the same way.
-        let n = core.library().tracks_for(&node_id)?.len().max(1);
-        (std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.subsec_nanos() as usize)
-            .unwrap_or(0))
-            % n
+        Ok(core.shuffle_node(&node_id)?)
     } else {
-        start as usize
-    };
-    Ok(core.play_node(&node_id, start)?)
+        Ok(core.play_node(&node_id, start as usize)?)
+    }
 }
 
 /// One queue entry as the media session shows it.
@@ -260,34 +241,27 @@ pub struct ShellSong {
 pub fn shell_queue_songs() -> Result<Vec<ShellSong>, GeckoError> {
     let core = Core::get()?;
     let queue: Vec<gecko_core::TrackRef> = core.player().queue().to_vec();
-    let lib = core.library();
     Ok(queue
         .into_iter()
-        .map(|t| {
-            let row =
-                t.id.strip_prefix("lib:")
-                    .and_then(|id| id.parse::<i64>().ok())
-                    .and_then(|id| lib.track(id).ok().flatten());
-            match row {
-                Some(r) => ShellSong {
-                    id: t.id.clone(),
-                    quality: r.quality(),
-                    title: r.title,
-                    artist: r.artist,
-                    album: r.album,
-                    artwork: r.artwork,
-                    duration_ms: t.duration_ms.or(r.duration_ms),
-                },
-                None => ShellSong {
-                    title: t.id.rsplit(['/', ':']).next().unwrap_or(&t.id).to_string(),
-                    id: t.id,
-                    artist: None,
-                    album: None,
-                    artwork: None,
-                    quality: String::new(),
-                    duration_ms: t.duration_ms,
-                },
-            }
+        .map(|t| match core.library_row(&t) {
+            Some(r) => ShellSong {
+                id: t.id.clone(),
+                quality: r.quality(),
+                title: r.title,
+                artist: r.artist,
+                album: r.album,
+                artwork: r.artwork,
+                duration_ms: t.duration_ms.or(r.duration_ms),
+            },
+            None => ShellSong {
+                title: t.fallback_title().to_string(),
+                id: t.id,
+                artist: None,
+                album: None,
+                artwork: None,
+                quality: String::new(),
+                duration_ms: t.duration_ms,
+            },
         })
         .collect())
 }
@@ -295,11 +269,7 @@ pub fn shell_queue_songs() -> Result<Vec<ShellSong>, GeckoError> {
 /// Folder holding cover images.
 #[uniffi::export]
 pub fn shell_artwork_dir() -> Result<String, GeckoError> {
-    Ok(Core::get()?
-        .data_dir()
-        .join("artwork")
-        .to_string_lossy()
-        .into_owned())
+    Ok(Core::get()?.artwork_dir().to_string_lossy().into_owned())
 }
 
 #[uniffi::export]
@@ -310,14 +280,14 @@ pub fn shell_set_shuffle(on: bool) -> Result<(), GeckoError> {
     })?)
 }
 
-/// "off", "one" or "all".
+/// "off", "one" or "all"; anything else fails.
 #[uniffi::export]
 pub fn shell_set_repeat(mode: String) -> Result<(), GeckoError> {
-    let mode = match mode.as_str() {
-        "one" => gecko_core::RepeatMode::One,
-        "all" => gecko_core::RepeatMode::All,
-        _ => gecko_core::RepeatMode::Off,
-    };
+    let mode: gecko_core::RepeatMode =
+        mode.parse()
+            .map_err(|e: gecko_core::UnknownRepeatMode| GeckoError::Failed {
+                reason: e.to_string(),
+            })?;
     Ok(Core::get()?.command(|p| {
         p.set_repeat(mode);
         Ok(())

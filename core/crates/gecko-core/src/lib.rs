@@ -19,7 +19,9 @@ use parking_lot::Mutex;
 pub use events::{CoreEvent, EventBus, Subscription};
 pub use gecko_audio::OutputStatus;
 pub use library::Library;
-pub use player::{PlaybackState, Player, PlayerError, RepeatMode, SavedQueue, TrackRef};
+pub use player::{
+    PlaybackState, Player, PlayerError, RepeatMode, SavedQueue, TrackRef, UnknownRepeatMode,
+};
 
 use gecko_audio::AudioEngine;
 use playback::Link;
@@ -76,6 +78,17 @@ pub enum CoreError {
     Player(#[from] PlayerError),
     #[error(transparent)]
     Browse(#[from] library::LibraryError),
+}
+
+/// A locked, read-only view of the player (see [`Core::player`]). Changes
+/// go through [`Core::command`] so the audio engine follows them.
+pub struct PlayerRef<'a>(parking_lot::MutexGuard<'a, Player>);
+
+impl std::ops::Deref for PlayerRef<'_> {
+    type Target = Player;
+    fn deref(&self) -> &Player {
+        &self.0
+    }
 }
 
 impl Core {
@@ -185,8 +198,8 @@ impl Core {
 
     /// Read-only access to the player. Use [`Core::command`] to change it,
     /// so the audio engine follows.
-    pub fn player(&self) -> parking_lot::MutexGuard<'_, Player> {
-        self.player.lock()
+    pub fn player(&self) -> PlayerRef<'_> {
+        PlayerRef(self.player.lock())
     }
 
     /// Run a player command, then bring the audio engine in line with it.
@@ -255,17 +268,15 @@ impl Core {
         let rows = self.library.lock().tracks_for(node_id)?;
         let queue: Vec<TrackRef> = rows
             .into_iter()
-            .map(|t| TrackRef::new(format!("lib:{}", t.id), t.duration_ms).with_uri(t.uri))
+            .map(|t| TrackRef::library(t.id, t.duration_ms, t.uri))
             .collect();
         let start = start.min(queue.len().saturating_sub(1));
         Ok(self.command(|p| p.set_queue(queue, start))?)
     }
 
-    /// How DSD files play: "auto" (`DoP` when bit-perfect, else PCM), "dop"
-    /// or "pcm".
-    pub fn set_dsd_mode(&self, mode: &str) {
-        self.engine
-            .set_dsd_mode(gecko_audio::DsdMode::from_name(mode));
+    /// How DSD files play (see [`gecko_audio::DsdMode`]).
+    pub fn set_dsd_mode(&self, mode: gecko_audio::DsdMode) {
+        self.engine.set_dsd_mode(mode);
     }
 
     /// Bring back the queue saved by the last run, paused where it was.
@@ -293,6 +304,49 @@ impl Core {
 
     pub fn data_dir(&self) -> &std::path::Path {
         &self.config.data_dir
+    }
+
+    /// The folder holding cover images; a track's `artwork` is a file name
+    /// in it.
+    #[must_use]
+    pub fn artwork_dir(&self) -> PathBuf {
+        self.config.data_dir.join("artwork")
+    }
+
+    /// The library row behind a queue entry, if it came from the library and
+    /// is still there.
+    #[must_use]
+    pub fn library_row(&self, track: &TrackRef) -> Option<library::TrackRow> {
+        let id = track.library_id()?;
+        self.library.lock().track(id).ok().flatten()
+    }
+
+    /// Play a library node shuffled, starting from a random track ("shuffle
+    /// all", voice requests).
+    ///
+    /// # Errors
+    /// [`CoreError`] if the node doesn't exist, has no tracks, or the library
+    /// can't be read. Shuffle is left as it was then.
+    pub fn shuffle_node(&self, node_id: &str) -> Result<(), CoreError> {
+        let queue: Vec<TrackRef> = self
+            .library
+            .lock()
+            .tracks_for(node_id)?
+            .into_iter()
+            .map(|t| TrackRef::library(t.id, t.duration_ms, t.uri))
+            .collect();
+        if queue.is_empty() {
+            return Err(PlayerError::EmptyQueue.into());
+        }
+        // A random first track, so "shuffle all" doesn't always open the same way.
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.subsec_nanos());
+        let start = usize::try_from(nanos).unwrap_or(0) % queue.len();
+        Ok(self.command(|p| {
+            p.set_shuffle(true);
+            p.set_queue(queue, start)
+        })?)
     }
 }
 

@@ -421,7 +421,7 @@ fn wire__crate__api__library__library_scan_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_package_dir = <String>::sse_decode(&mut deserializer);
-            let api_official_key_hex = <String>::sse_decode(&mut deserializer);
+            let api_trusted_keys = <String>::sse_decode(&mut deserializer);
             let api_roots = <Vec<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
@@ -429,7 +429,7 @@ fn wire__crate__api__library__library_scan_impl(
                     (move || {
                         let output_ok = crate::api::library::library_scan(
                             api_package_dir,
-                            api_official_key_hex,
+                            api_trusted_keys,
                             api_roots,
                         )?;
                         std::result::Result::Ok(output_ok)
@@ -1609,28 +1609,6 @@ impl SseDecode for crate::api::library::QueueInfo {
     }
 }
 
-impl SseDecode for crate::api::library::ScanSummary {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_added = <u64>::sse_decode(deserializer);
-        let mut var_updated = <u64>::sse_decode(deserializer);
-        let mut var_unchanged = <u64>::sse_decode(deserializer);
-        let mut var_removed = <u64>::sse_decode(deserializer);
-        let mut var_files = <u64>::sse_decode(deserializer);
-        let mut var_errors = <u64>::sse_decode(deserializer);
-        let mut var_tracks = <u64>::sse_decode(deserializer);
-        return crate::api::library::ScanSummary {
-            added: var_added,
-            updated: var_updated,
-            unchanged: var_unchanged,
-            removed: var_removed,
-            files: var_files,
-            errors: var_errors,
-            tracks: var_tracks,
-        };
-    }
-}
-
 impl SseDecode for crate::api::library::SongInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2010,32 +1988,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::library::QueueInfo>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::library::ScanSummary {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.added.into_into_dart().into_dart(),
-            self.updated.into_into_dart().into_dart(),
-            self.unchanged.into_into_dart().into_dart(),
-            self.removed.into_into_dart().into_dart(),
-            self.files.into_into_dart().into_dart(),
-            self.errors.into_into_dart().into_dart(),
-            self.tracks.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::library::ScanSummary
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::library::ScanSummary>
-    for crate::api::library::ScanSummary
-{
-    fn into_into_dart(self) -> crate::api::library::ScanSummary {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::library::SongInfo {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -2341,19 +2293,6 @@ impl SseEncode for crate::api::library::QueueInfo {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<crate::api::library::SongInfo>>::sse_encode(self.songs, serializer);
         <Option<u32>>::sse_encode(self.index, serializer);
-    }
-}
-
-impl SseEncode for crate::api::library::ScanSummary {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <u64>::sse_encode(self.added, serializer);
-        <u64>::sse_encode(self.updated, serializer);
-        <u64>::sse_encode(self.unchanged, serializer);
-        <u64>::sse_encode(self.removed, serializer);
-        <u64>::sse_encode(self.files, serializer);
-        <u64>::sse_encode(self.errors, serializer);
-        <u64>::sse_encode(self.tracks, serializer);
     }
 }
 
