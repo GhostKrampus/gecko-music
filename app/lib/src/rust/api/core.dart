@@ -59,7 +59,7 @@ Future<OutputInfo> outputInfo() =>
 
 AudioLevels audioLevels() => GeckoCore.instance.api.crateApiCoreAudioLevels();
 
-/// How DSD files play: "auto" (native DSD via DoP when the route is
+/// How DSD files play: "auto" (native DSD via `DoP` when the route is
 /// bit-perfect, else PCM), "dop" (always) or "pcm" (always convert).
 /// Anything else fails.
 Future<void> setDsdMode({required String mode}) =>
@@ -80,7 +80,7 @@ Future<void> playIndex({required int index}) =>
     GeckoCore.instance.api.crateApiCorePlayIndex(index: index);
 
 /// Live levels of what is audible, linear 0..1 full scale. Zero while
-/// paused and for DSD sent as DoP.
+/// paused and for DSD sent as `DoP`.
 class AudioLevels {
   final double peakLeft;
   final double peakRight;
@@ -205,7 +205,7 @@ class OutputInfo {
   final int sourceRate;
   final int sourceBits;
 
-  /// "DSD64 as DoP", "DSD128 converted to PCM", or empty for PCM sources.
+  /// "DSD64 as `DoP`", "DSD128 converted to PCM", or empty for PCM sources.
   final String dsd;
   final int sampleRate;
   final int channels;
