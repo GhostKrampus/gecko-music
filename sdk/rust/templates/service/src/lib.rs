@@ -43,8 +43,8 @@ pub fn handle(method: &str, input: &Value) -> CallResult {
             let pkce = Pkce::new();
             let redirect =
                 opt_str(input, "redirect_uri").unwrap_or("gecko://auth/com.example.service");
-            to_value(LoginStart {
-                url: authorize_url(
+            to_value(LoginStart::new(
+                authorize_url(
                     AUTH,
                     CLIENT_ID,
                     redirect,
@@ -52,8 +52,8 @@ pub fn handle(method: &str, input: &Value) -> CallResult {
                     &pkce,
                     "gecko",
                 ),
-                state: json!({ "verifier": pkce.verifier }),
-            })
+                json!({ "verifier": pkce.verifier }),
+            ))
         }
         "login_finish" => {
             let callback = opt_str(input, "callback_url").unwrap_or("");
@@ -98,10 +98,7 @@ pub fn handle(method: &str, input: &Value) -> CallResult {
                 .as_array()
                 .map(|a| a.iter().filter_map(track).collect())
                 .unwrap_or_default();
-            to_value(Page {
-                items,
-                ..Default::default()
-            })
+            to_value(Page::list(items))
         }
         "browse" => {
             let b: BrowseInput = from_input(input)?;
@@ -115,11 +112,7 @@ pub fn handle(method: &str, input: &Value) -> CallResult {
                 .as_array()
                 .map(|a| a.iter().filter_map(track).collect())
                 .unwrap_or_default();
-            to_value(Page {
-                header: Some(header),
-                items,
-                ..Default::default()
-            })
+            to_value(Page::list(items).with_header(header))
         }
         "resolve" => {
             let id = opt_str(input, "id").ok_or_else(|| CallError::bad_input("no track id"))?;

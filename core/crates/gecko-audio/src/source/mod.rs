@@ -10,8 +10,8 @@
 //!   the host installs: it asks the package that owns the track for the real
 //!   stream, with any headers it needs.
 
-pub mod dash;
-pub mod hls;
+pub(crate) mod dash;
+pub(crate) mod hls;
 pub(crate) mod segments;
 mod ts;
 
@@ -53,6 +53,7 @@ impl StreamKind {
 /// A playable stream: where it is, how it's delivered and the request
 /// headers it needs (a package's `resolve` answer).
 #[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
 pub struct Stream {
     pub url: String,
     pub kind: StreamKind,
@@ -60,11 +61,25 @@ pub struct Stream {
 }
 
 impl Stream {
+    /// A stream at `url`, of a kind told by its extension or content.
     pub fn new(url: impl Into<String>) -> Stream {
         Stream {
             url: url.into(),
             ..Default::default()
         }
+    }
+
+    #[must_use]
+    pub fn with_kind(mut self, kind: StreamKind) -> Stream {
+        self.kind = kind;
+        self
+    }
+
+    /// Request headers every fetch of it sends (a package's auth, say).
+    #[must_use]
+    pub fn with_headers(mut self, headers: Vec<(String, String)>) -> Stream {
+        self.headers = headers;
+        self
     }
 }
 
@@ -74,7 +89,7 @@ impl Stream {
 pub type Resolver = dyn Fn(&str) -> io::Result<Stream> + Send + Sync;
 
 /// An opened source.
-pub struct Opened {
+pub(crate) struct Opened {
     pub source: Box<dyn MediaSource>,
     /// File-extension hint for the format probe.
     pub hint: Option<String>,
@@ -91,7 +106,7 @@ pub struct Opened {
 ///
 /// # Errors
 /// If the file or URL can't be opened, or a `gko://` URI can't be resolved.
-pub fn open_at(uri: &str, start_ms: u64, resolver: Option<&Resolver>) -> io::Result<Opened> {
+pub(crate) fn open_at(uri: &str, start_ms: u64, resolver: Option<&Resolver>) -> io::Result<Opened> {
     if is_http(uri) {
         return open_stream(&Stream::new(uri), start_ms);
     }
@@ -146,7 +161,7 @@ fn local_path(uri: &str) -> Option<&str> {
 ///
 /// # Errors
 /// If the stream or its playlist can't be fetched or parsed.
-pub fn open_stream(stream: &Stream, start_ms: u64) -> io::Result<Opened> {
+pub(crate) fn open_stream(stream: &Stream, start_ms: u64) -> io::Result<Opened> {
     let kind = match stream.kind {
         StreamKind::Auto => match extension(&stream.url).as_deref() {
             Some("m3u8" | "m3u") => StreamKind::Hls,

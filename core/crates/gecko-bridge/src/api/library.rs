@@ -1,10 +1,11 @@
 //! The music library for Flutter: scanning through the official Local
 //! Library package, browsing and playing.
 
+use crate::api::error::BridgeError;
 use gecko_core::library::BrowseNode;
 use gecko_core::Core;
 
-use crate::api::packages::{PackageCallError, SyncSummary};
+use crate::api::packages::SyncSummary;
 
 /// The Local Library package's id.
 pub const LOCAL_LIBRARY: &str = "app.gecko.local-library";
@@ -12,10 +13,7 @@ pub const LOCAL_LIBRARY: &str = "app.gecko.local-library";
 /// Scan `roots` with the Local Library package (an unpacked, signed .gko
 /// in `package_dir`). Tracks land in the library batch by batch, with a
 /// library-changed event after each, so screens fill in while it runs.
-pub fn library_scan(
-    package_dir: String,
-    roots: Vec<String>,
-) -> Result<SyncSummary, PackageCallError> {
+pub fn library_scan(package_dir: String, roots: Vec<String>) -> Result<SyncSummary, BridgeError> {
     let pkg = crate::api::packages::load(&package_dir)?;
     let mut start = serde_json::Map::new();
     start.insert("roots".into(), roots.into());
@@ -27,10 +25,11 @@ fn artwork_dir_path(core: &Core) -> String {
 }
 
 /// Folder holding cover images; a node's `artwork` is a file name in it.
-pub fn library_artwork_dir() -> anyhow::Result<String> {
+pub fn library_artwork_dir() -> Result<String, BridgeError> {
     Ok(artwork_dir_path(&*Core::get()?))
 }
 
+#[non_exhaustive]
 pub struct LibraryNode {
     pub id: String,
     pub title: String,
@@ -57,6 +56,7 @@ impl From<BrowseNode> for LibraryNode {
     }
 }
 
+#[non_exhaustive]
 pub struct LibraryPage {
     pub node: LibraryNode,
     pub children: Vec<LibraryNode>,
@@ -65,7 +65,11 @@ pub struct LibraryPage {
 
 /// Browse a node: `root`, `recent`, `albums`, `artists`, `tracks`,
 /// `album:<id>`, `artist:<id>`, `track:<id>`.
-pub fn library_browse(node_id: String, offset: u64, limit: u64) -> anyhow::Result<LibraryPage> {
+pub fn library_browse(
+    node_id: String,
+    offset: u64,
+    limit: u64,
+) -> Result<LibraryPage, BridgeError> {
     let page = Core::get()?.library().browse(&node_id, offset, limit)?;
     Ok(LibraryPage {
         node: page.node.into(),
@@ -75,17 +79,18 @@ pub fn library_browse(node_id: String, offset: u64, limit: u64) -> anyhow::Resul
 }
 
 /// Artists, albums and tracks matching `query`, up to `limit` of each.
-pub fn library_search(query: String, limit: u32) -> anyhow::Result<Vec<LibraryNode>> {
+pub fn library_search(query: String, limit: u32) -> Result<Vec<LibraryNode>, BridgeError> {
     let found = Core::get()?.library().search(&query, u64::from(limit))?;
     Ok(found.into_iter().map(Into::into).collect())
 }
 
 /// Play an album, artist or track node from its `start`-th track.
-pub fn library_play(node_id: String, start: u32) -> anyhow::Result<()> {
+pub fn library_play(node_id: String, start: u32) -> Result<(), BridgeError> {
     Ok(Core::get()?.play_node(&node_id, start as usize)?)
 }
 
 /// One song as the player screens show it.
+#[non_exhaustive]
 pub struct SongInfo {
     /// The queue entry's id (`lib:<id>` for library tracks).
     pub id: String,
@@ -110,6 +115,7 @@ pub struct SongInfo {
 }
 
 /// The song playing, the one before it and the next `ahead` in play order.
+#[non_exhaustive]
 pub struct NowPlaying {
     pub current: Option<SongInfo>,
     pub previous: Option<SongInfo>,
@@ -153,7 +159,7 @@ fn song_info(core: &Core, art_dir: &str, t: &gecko_core::TrackRef) -> SongInfo {
     }
 }
 
-pub fn library_now_playing(ahead: u32) -> anyhow::Result<NowPlaying> {
+pub fn library_now_playing(ahead: u32) -> Result<NowPlaying, BridgeError> {
     Ok(now_playing(&*Core::get()?, ahead))
 }
 
@@ -183,17 +189,18 @@ fn now_playing(core: &Core, ahead: u32) -> NowPlaying {
 }
 
 /// Play a node shuffled, from a random track ("Shuffle all").
-pub fn library_shuffle(node_id: String) -> anyhow::Result<()> {
+pub fn library_shuffle(node_id: String) -> Result<(), BridgeError> {
     Ok(Core::get()?.shuffle_node(&node_id)?)
 }
 
 /// The whole queue in play order and the playing entry's place in it.
+#[non_exhaustive]
 pub struct QueueInfo {
     pub songs: Vec<SongInfo>,
     pub index: Option<u32>,
 }
 
-pub fn library_queue() -> anyhow::Result<QueueInfo> {
+pub fn library_queue() -> Result<QueueInfo, BridgeError> {
     let core = Core::get()?;
     let art_dir = artwork_dir_path(&core);
     let (queue, index) = {
@@ -210,6 +217,7 @@ pub fn library_queue() -> anyhow::Result<QueueInfo> {
 }
 
 /// How big the library is, for headers and stats.
+#[non_exhaustive]
 pub struct LibraryCounts {
     pub tracks: u64,
     pub albums: u64,
@@ -218,7 +226,7 @@ pub struct LibraryCounts {
     pub hires: u64,
 }
 
-pub fn library_counts() -> anyhow::Result<LibraryCounts> {
+pub fn library_counts() -> Result<LibraryCounts, BridgeError> {
     let core = Core::get()?;
     let lib = core.library();
     Ok(LibraryCounts {
@@ -239,10 +247,7 @@ mod tests {
     fn now_playing_maps_library_and_plain_entries() {
         let dir = tempfile::tempdir().unwrap();
         let core = Core::open_with_output(
-            CoreConfig {
-                data_dir: dir.path().into(),
-                started_by: "test".into(),
-            },
+            CoreConfig::new(dir.path(), "test"),
             Box::new(gecko_audio::NullOutput::with_speed(1.0)),
         )
         .unwrap();
@@ -252,18 +257,16 @@ mod tests {
             lib.upsert_tracks(
                 "pkg",
                 gen,
-                &[TrackInput {
-                    source_id: "a.flac".into(),
-                    uri: "/music/a.flac".into(),
-                    title: "Song A".into(),
-                    artist: Some("Artist".into()),
-                    album: Some("Album".into()),
-                    codec: Some("FLAC".into()),
-                    sample_rate: Some(96_000),
-                    bits_per_sample: Some(24),
-                    duration_ms: Some(200_000),
-                    artwork: Some("cover.jpg".into()),
-                    ..Default::default()
+                &[{
+                    let mut t = TrackInput::new("a.flac", "/music/a.flac", "Song A");
+                    t.artist = Some("Artist".into());
+                    t.album = Some("Album".into());
+                    t.codec = Some("FLAC".into());
+                    t.sample_rate = Some(96_000);
+                    t.bits_per_sample = Some(24);
+                    t.duration_ms = Some(200_000);
+                    t.artwork = Some("cover.jpg".into());
+                    t
                 }],
             )
             .unwrap();

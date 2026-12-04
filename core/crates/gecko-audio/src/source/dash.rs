@@ -18,7 +18,7 @@ use super::{agent, fetch, join_url};
 
 /// What a manifest turns into.
 #[derive(Debug)]
-pub enum Plan {
+pub(crate) enum Plan {
     Segments(SegPlan),
     /// One file: play it with ranged HTTP.
     Single(String),
@@ -30,7 +30,7 @@ fn bad(msg: impl Into<String>) -> io::Error {
 
 /// ISO 8601 durations as DASH writes them (`PT4M3.5S`, `P1DT2H`).
 #[must_use]
-pub fn iso_duration_ms(s: &str) -> Option<u64> {
+pub(crate) fn iso_duration_ms(s: &str) -> Option<u64> {
     let s = s.trim().strip_prefix('P')?;
     let (date, time) = s.split_once('T').unwrap_or((s, ""));
     let mut secs = 0f64;
@@ -338,7 +338,7 @@ fn segments(parts: Vec<Part>) -> Plan {
 ///
 /// # Errors
 /// If the MPD isn't valid XML or has no playable audio representation.
-pub fn parse(text: &str, url: &str) -> io::Result<Plan> {
+pub(crate) fn parse(text: &str, url: &str) -> io::Result<Plan> {
     parse_mpd(text, url).map(|(plan, _)| plan)
 }
 
@@ -399,7 +399,7 @@ fn range(s: &str) -> Option<(u64, u64)> {
 ///
 /// # Errors
 /// If the MPD can't be fetched or parsed.
-pub fn plan(url: &str, headers: &[(String, String)]) -> io::Result<Plan> {
+pub(crate) fn plan(url: &str, headers: &[(String, String)]) -> io::Result<Plan> {
     let text = String::from_utf8(fetch(&agent(), url, headers, None)?)
         .map_err(|_| bad("manifest is not text"))?;
     let (mut plan, live) = parse_mpd(&text, url)?;

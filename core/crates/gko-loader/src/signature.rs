@@ -17,6 +17,7 @@ use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 pub const SIGNATURE_FILE: &str = "SIGNATURE";
 
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum SignatureError {
     #[error("io: {0}")]
     Io(#[from] std::io::Error),

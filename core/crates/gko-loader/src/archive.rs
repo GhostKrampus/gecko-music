@@ -20,6 +20,7 @@ pub const MAX_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
 pub const MAX_FILE_BYTES: u64 = 128 * 1024 * 1024;
 
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum ArchiveError {
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
@@ -39,6 +40,7 @@ pub enum ArchiveError {
 
 /// The parts of `gko.json` the store needs.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[non_exhaustive]
 pub struct PackageInfo {
     pub id: String,
     pub name: String,
@@ -197,6 +199,7 @@ pub fn unpack(archive: &Path, dest: &Path) -> Result<(), ArchiveError> {
 
 /// An installed package.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Installed {
     pub info: PackageInfo,
     pub dir: PathBuf,

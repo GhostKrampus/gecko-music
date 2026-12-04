@@ -4,6 +4,7 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/core.dart';
+import 'api/error.dart';
 import 'api/library.dart';
 import 'api/packages.dart';
 import 'api/store.dart';
@@ -202,7 +203,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_audio_levels,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiCoreAudioLevelsConstMeta,
         argValues: [],
@@ -232,7 +233,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
           },
           codec: SseCodec(
             decodeSuccessData: sse_decode_unit,
-            decodeErrorData: sse_decode_AnyhowException,
+            decodeErrorData: sse_decode_bridge_error,
           ),
           constMeta: kCrateApiCoreCoreEventsConstMeta,
           argValues: [sink],
@@ -261,7 +262,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_core_status,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiCoreCoreStatusConstMeta,
         argValues: [],
@@ -315,7 +316,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiLibraryLibraryArtworkDirConstMeta,
         argValues: [],
@@ -349,7 +350,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_library_page,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiLibraryLibraryBrowseConstMeta,
         argValues: [nodeId, offset, limit],
@@ -379,7 +380,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_library_counts,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiLibraryLibraryCountsConstMeta,
         argValues: [],
@@ -407,7 +408,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_now_playing,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiLibraryLibraryNowPlayingConstMeta,
         argValues: [ahead],
@@ -442,7 +443,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiLibraryLibraryPlayConstMeta,
         argValues: [nodeId, start],
@@ -471,7 +472,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_queue_info,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiLibraryLibraryQueueConstMeta,
         argValues: [],
@@ -503,7 +504,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_sync_summary,
-          decodeErrorData: sse_decode_package_call_error,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiLibraryLibraryScanConstMeta,
         argValues: [packageDir, roots],
@@ -537,7 +538,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_library_node,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiLibraryLibrarySearchConstMeta,
         argValues: [query, limit],
@@ -568,7 +569,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiLibraryLibraryShuffleConstMeta,
         argValues: [nodeId],
@@ -595,7 +596,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiCoreNextConstMeta,
         argValues: [],
@@ -622,7 +623,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_output_info,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiCoreOutputInfoConstMeta,
         argValues: [],
@@ -656,7 +657,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_package_call_error,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiPackagesPackageCallConstMeta,
         argValues: [dir, method, inputJson],
@@ -695,7 +696,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiPackagesPackageRegisterConstMeta,
         argValues: [id, dir, settingsJson, secretsJson],
@@ -748,7 +749,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiCorePlayIndexConstMeta,
         argValues: [index],
@@ -775,7 +776,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiCorePlayTestAlbumConstMeta,
         argValues: [],
@@ -807,7 +808,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiCorePlayTestToneConstMeta,
         argValues: [sampleRate, bits],
@@ -837,7 +838,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiCorePlayUriConstMeta,
         argValues: [uri],
@@ -864,7 +865,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiCorePreviousConstMeta,
         argValues: [],
@@ -892,7 +893,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiCoreSeekConstMeta,
         argValues: [positionMs],
@@ -920,7 +921,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiCoreSetDsdModeConstMeta,
         argValues: [mode],
@@ -948,7 +949,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiCoreSetRepeatConstMeta,
         argValues: [mode],
@@ -976,7 +977,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiCoreSetShuffleConstMeta,
         argValues: [enabled],
@@ -1008,7 +1009,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_sync_summary,
-          decodeErrorData: sse_decode_package_call_error,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiPackagesSourceSyncConstMeta,
         argValues: [dir, extraJson],
@@ -1042,7 +1043,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_core_status,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiCoreStartCoreConstMeta,
         argValues: [dataDir, trustedKeys],
@@ -1072,7 +1073,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_store_package,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiStoreStoreInstallConstMeta,
         argValues: [file],
@@ -1099,7 +1100,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_store_package,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiStoreStoreInstalledConstMeta,
         argValues: [],
@@ -1127,7 +1128,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiStoreStoreRemoveConstMeta,
         argValues: [id],
@@ -1154,7 +1155,7 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
+          decodeErrorData: sse_decode_bridge_error,
         ),
         constMeta: kCrateApiCoreToggleConstMeta,
         argValues: [],
@@ -1227,6 +1228,18 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
+  BridgeError dco_decode_bridge_error(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BridgeError(
+      kind: dco_decode_error_kind(arr[0]),
+      message: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
   CoreStatus dco_decode_core_status(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -1245,6 +1258,12 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
       shuffle: dco_decode_bool(arr[9]),
       repeat: dco_decode_String(arr[10]),
     );
+  }
+
+  @protected
+  ErrorKind dco_decode_error_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return ErrorKind.values[raw as int];
   }
 
   @protected
@@ -1393,24 +1412,6 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
       underruns: dco_decode_u_64(arr[12]),
       bufferedMs: dco_decode_u_64(arr[13]),
     );
-  }
-
-  @protected
-  PackageCallError dco_decode_package_call_error(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
-    return PackageCallError(
-      kind: dco_decode_package_error_kind(arr[0]),
-      message: dco_decode_String(arr[1]),
-    );
-  }
-
-  @protected
-  PackageErrorKind dco_decode_package_error_kind(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return PackageErrorKind.values[raw as int];
   }
 
   @protected
@@ -1583,6 +1584,14 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
+  BridgeError sse_decode_bridge_error(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_error_kind(deserializer);
+    var var_message = sse_decode_String(deserializer);
+    return BridgeError(kind: var_kind, message: var_message);
+  }
+
+  @protected
   CoreStatus sse_decode_core_status(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_version = sse_decode_String(deserializer);
@@ -1609,6 +1618,13 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
       shuffle: var_shuffle,
       repeat: var_repeat,
     );
+  }
+
+  @protected
+  ErrorKind sse_decode_error_kind(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return ErrorKind.values[inner];
   }
 
   @protected
@@ -1824,21 +1840,6 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
-  PackageCallError sse_decode_package_call_error(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_kind = sse_decode_package_error_kind(deserializer);
-    var var_message = sse_decode_String(deserializer);
-    return PackageCallError(kind: var_kind, message: var_message);
-  }
-
-  @protected
-  PackageErrorKind sse_decode_package_error_kind(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return PackageErrorKind.values[inner];
-  }
-
-  @protected
   QueueInfo sse_decode_queue_info(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_songs = sse_decode_list_song_info(deserializer);
@@ -2025,6 +2026,13 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
   }
 
   @protected
+  void sse_encode_bridge_error(BridgeError self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_error_kind(self.kind, serializer);
+    sse_encode_String(self.message, serializer);
+  }
+
+  @protected
   void sse_encode_core_status(CoreStatus self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.version, serializer);
@@ -2038,6 +2046,12 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
     sse_encode_opt_box_autoadd_u_64(self.durationMs, serializer);
     sse_encode_bool(self.shuffle, serializer);
     sse_encode_String(self.repeat, serializer);
+  }
+
+  @protected
+  void sse_encode_error_kind(ErrorKind self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -2205,25 +2219,6 @@ class GeckoCoreApiImpl extends GeckoCoreApiImplPlatform
     sse_encode_opt_box_autoadd_u_32(self.burstFrames, serializer);
     sse_encode_u_64(self.underruns, serializer);
     sse_encode_u_64(self.bufferedMs, serializer);
-  }
-
-  @protected
-  void sse_encode_package_call_error(
-    PackageCallError self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_package_error_kind(self.kind, serializer);
-    sse_encode_String(self.message, serializer);
-  }
-
-  @protected
-  void sse_encode_package_error_kind(
-    PackageErrorKind self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
   }
 
   @protected

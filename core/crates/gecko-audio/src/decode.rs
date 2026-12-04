@@ -24,6 +24,7 @@ use symphonia::core::units::Time;
 use crate::source;
 
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum DecodeError {
     #[error("could not open {uri}: {source}")]
     Open { uri: String, source: std::io::Error },
@@ -52,6 +53,7 @@ pub enum SampleKind {
 
 /// Sample format of a decoded stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct StreamSpec {
     pub sample_rate: u32,
     pub channels: u16,

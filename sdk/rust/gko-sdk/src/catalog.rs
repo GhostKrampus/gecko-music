@@ -33,6 +33,7 @@ pub enum ItemKind {
 
 /// One thing in a list.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Item {
     pub id: String,
     pub kind: ItemKind,
@@ -96,6 +97,7 @@ impl Item {
 
 /// A row of items with a title ("Made for you", "New releases").
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Shelf {
     pub title: String,
     pub items: Vec<Item>,
@@ -106,6 +108,7 @@ pub struct Shelf {
 
 /// A page: a header item, shelves and/or a flat list, and paging.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Page {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub header: Option<Item>,
@@ -118,8 +121,53 @@ pub struct Page {
     pub next: Option<u64>,
 }
 
+impl Shelf {
+    #[must_use]
+    pub fn new(title: impl Into<String>, items: Vec<Item>) -> Shelf {
+        Shelf {
+            title: title.into(),
+            items,
+            more: None,
+        }
+    }
+}
+
+impl Page {
+    /// A flat list of items.
+    #[must_use]
+    pub fn list(items: Vec<Item>) -> Page {
+        Page {
+            items,
+            ..Page::default()
+        }
+    }
+
+    /// Shelves, as on a home page.
+    #[must_use]
+    pub fn shelves(shelves: Vec<Shelf>) -> Page {
+        Page {
+            shelves,
+            ..Page::default()
+        }
+    }
+
+    #[must_use]
+    pub fn with_header(mut self, header: Item) -> Page {
+        self.header = Some(header);
+        self
+    }
+
+    /// More items start at `offset`.
+    #[must_use]
+    pub fn with_next(mut self, offset: Option<u64>) -> Page {
+        self.next = offset;
+        self
+    }
+}
+
 /// What `search` gets.
 #[derive(Debug, Clone, Default, Deserialize)]
+#[non_exhaustive]
 pub struct SearchInput {
     #[serde(default)]
     pub settings: serde_json::Value,
@@ -134,6 +182,7 @@ pub struct SearchInput {
 
 /// What `browse` gets.
 #[derive(Debug, Clone, Default, Deserialize)]
+#[non_exhaustive]
 pub struct BrowseInput {
     #[serde(default)]
     pub settings: serde_json::Value,

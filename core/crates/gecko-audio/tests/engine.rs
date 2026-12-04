@@ -57,13 +57,9 @@ impl Output for CaptureOutput {
                 std::thread::sleep(Duration::from_micros(300));
             }
         }));
-        Ok(OutputInfo {
-            backend: "capture",
-            sample_rate: spec.sample_rate,
-            channels: spec.channels,
-            burst_frames: Some(512),
-            format,
-        })
+        let mut info = OutputInfo::new("capture", spec.sample_rate, spec.channels, format);
+        info.burst_frames = Some(512);
+        Ok(info)
     }
     fn close(&mut self) {
         self.stop.store(true, Ordering::Release);
@@ -235,13 +231,10 @@ struct UsbPolicy;
 
 impl RoutePolicy for UsbPolicy {
     fn prepare(&self, spec: StreamSpec) -> RouteDecision {
-        RouteDecision {
-            route: "usb".into(),
-            bit_perfect: spec.sample_rate == 44_100,
-            reason: (spec.sample_rate != 44_100).then(|| "no mode at this rate".into()),
-            format: SampleFormat::I16,
-            device: "Test DAC".into(),
-        }
+        let mut d = RouteDecision::new("usb", SampleFormat::I16, "Test DAC");
+        d.bit_perfect = spec.sample_rate == 44_100;
+        d.reason = (spec.sample_rate != 44_100).then(|| "no mode at this rate".into());
+        d
     }
 }
 
@@ -365,13 +358,10 @@ struct I32Policy;
 
 impl RoutePolicy for I32Policy {
     fn prepare(&self, _spec: StreamSpec) -> RouteDecision {
-        RouteDecision {
-            route: "usb".into(),
-            bit_perfect: true,
-            reason: None,
-            format: SampleFormat::I32,
-            device: "Test DAC (up to 768 kHz, 32-bit)".into(),
-        }
+        let mut d =
+            RouteDecision::new("usb", SampleFormat::I32, "Test DAC (up to 768 kHz, 32-bit)");
+        d.bit_perfect = true;
+        d
     }
 }
 

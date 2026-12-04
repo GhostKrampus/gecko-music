@@ -40,6 +40,7 @@ struct AndroidSection {
 
 /// Android code that passed verification and sits read-only on disk.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AndroidCode {
     pub id: String,
     pub version: String,

@@ -62,7 +62,7 @@ const VIDEO_CODECS: [&str; 6] = ["avc1", "avc3", "hvc1", "hev1", "vp09", "av01"]
 
 /// The playlist to play from a master playlist, or None if `text` is a
 /// media playlist already.
-pub fn pick_variant(text: &str, base: &str) -> Option<String> {
+pub(crate) fn pick_variant(text: &str, base: &str) -> Option<String> {
     let mut variants: Vec<(u64, bool, Option<String>, String)> = Vec::new();
     let mut audio: Vec<(String, bool, String)> = Vec::new(); // group, default, uri
     let mut lines = text.lines().map(str::trim).peekable();
@@ -120,7 +120,7 @@ pub fn pick_variant(text: &str, base: &str) -> Option<String> {
 
 /// A parsed media playlist.
 #[derive(Debug)]
-pub struct Media {
+pub(crate) struct Media {
     pub parts: Vec<Part>,
     pub ended: bool,
     pub target_ms: u64,
@@ -130,7 +130,7 @@ pub struct Media {
 ///
 /// # Errors
 /// If the playlist is malformed or uses a refused (DRM) key method.
-pub fn parse_media(text: &str, base: &str) -> io::Result<Media> {
+pub(crate) fn parse_media(text: &str, base: &str) -> io::Result<Media> {
     if !text.trim_start().starts_with("#EXTM3U") {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -226,7 +226,7 @@ fn get_text(url: &str, headers: &[(String, String)]) -> io::Result<String> {
 ///
 /// # Errors
 /// If a playlist can't be fetched or parsed.
-pub fn plan(url: &str, headers: &[(String, String)]) -> io::Result<Plan> {
+pub(crate) fn plan(url: &str, headers: &[(String, String)]) -> io::Result<Plan> {
     let mut url = url.to_string();
     let mut text = get_text(&url, headers)?;
     if let Some(v) = pick_variant(&text, &url) {

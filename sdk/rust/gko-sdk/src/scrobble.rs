@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 /// A play, as the host sends it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Play {
     pub title: String,
     #[serde(default)]

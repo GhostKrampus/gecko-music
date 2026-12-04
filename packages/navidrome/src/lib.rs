@@ -169,27 +169,26 @@ pub fn track_from(server: &Server, s: &Value, artwork: Option<String>) -> Option
     }
     let text = |k: &str| opt_str(s, k).map(str::to_string);
     let num = |k: &str| s[k].as_u64();
-    let mut t = Track {
-        source_id: id.to_string(),
-        uri: package_uri(ID, id),
-        title: text("title").unwrap_or_else(|| "Untitled".into()),
-        artist: text("displayArtist").or_else(|| text("artist")),
-        album: text("album"),
-        album_artist: text("displayAlbumArtist").or_else(|| text("albumArtist")),
-        track_no: num("track").map(|n| n as u32),
-        disc_no: num("discNumber").map(|n| n as u32),
-        year: num("year").map(|n| n as i32),
-        genre: text("genre"),
-        duration_ms: num("duration").map(|d| d * 1000),
-        codec: text("suffix").as_deref().map(codec_name),
-        sample_rate: num("samplingRate").map(|n| n as u32),
-        bits_per_sample: num("bitDepth").map(|n| n as u32).filter(|b| *b > 0),
-        channels: num("channelCount").map(|n| n as u32),
-        bitrate_kbps: num("bitRate").map(|n| n as u32),
-        file_size: num("size"),
-        artwork,
-        ..Default::default()
-    };
+    let mut t = Track::new(
+        id,
+        package_uri(ID, id),
+        text("title").unwrap_or_else(|| "Untitled".into()),
+    );
+    t.artist = text("displayArtist").or_else(|| text("artist"));
+    t.album = text("album");
+    t.album_artist = text("displayAlbumArtist").or_else(|| text("albumArtist"));
+    t.track_no = num("track").map(|n| n as u32);
+    t.disc_no = num("discNumber").map(|n| n as u32);
+    t.year = num("year").map(|n| n as i32);
+    t.genre = text("genre");
+    t.duration_ms = num("duration").map(|d| d * 1000);
+    t.codec = text("suffix").as_deref().map(codec_name);
+    t.sample_rate = num("samplingRate").map(|n| n as u32);
+    t.bits_per_sample = num("bitDepth").map(|n| n as u32).filter(|b| *b > 0);
+    t.channels = num("channelCount").map(|n| n as u32);
+    t.bitrate_kbps = num("bitRate").map(|n| n as u32);
+    t.file_size = num("size");
+    t.artwork = artwork;
     if server.quality != "original" {
         // The server transcodes to MP3 at the chosen bitrate.
         t.codec = Some("MP3".into());
@@ -233,10 +232,11 @@ pub fn lyrics_from(r: &Value) -> Option<Lyrics> {
         let lines: Vec<Line> = pick["line"]
             .as_array()?
             .iter()
-            .map(|l| Line {
-                start: synced.then(|| (l["start"].as_i64().unwrap_or(0) - offset).max(0) as u64),
-                text: l["value"].as_str().unwrap_or("").to_string(),
-                ..Default::default()
+            .map(|l| {
+                let mut line = Line::new(l["value"].as_str().unwrap_or(""));
+                line.start =
+                    synced.then(|| (l["start"].as_i64().unwrap_or(0) - offset).max(0) as u64);
+                line
             })
             .collect();
         if lines.is_empty() {
@@ -418,13 +418,10 @@ pub fn handle(method: &str, input: &Value) -> CallResult {
                 scan.done = !scan.fill()?;
             }
             let n = scan.ready.len().min(max);
-            let batch = Batch {
-                tracks: scan.ready.drain(..n).collect(),
-                unchanged: Vec::new(),
-                done: scan.done && scan.ready.is_empty(),
-                files: scan.files,
-                errors: scan.errors,
-            };
+            let tracks = scan.ready.drain(..n).collect();
+            let mut batch = Batch::new(tracks, scan.done && scan.ready.is_empty());
+            batch.files = scan.files;
+            batch.errors = scan.errors;
             if batch.done {
                 info(&format!("server sync done: {} songs", scan.files));
             } else {

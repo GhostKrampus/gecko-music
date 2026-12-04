@@ -127,6 +127,7 @@ pub fn f32_to_i32(s: f32) -> i32 {
 
 /// How the shell routes a stream, decided before each output opens.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct RouteDecision {
     /// "speaker", "wired", "bluetooth", "usb", ...
     pub route: String,
@@ -139,6 +140,21 @@ pub struct RouteDecision {
     pub device: String,
 }
 
+impl RouteDecision {
+    /// A route through the device mixer (not bit-perfect, no reason given
+    /// yet); set [`RouteDecision::bit_perfect`] and
+    /// [`RouteDecision::reason`] as they apply.
+    pub fn new(route: impl Into<String>, format: SampleFormat, device: impl Into<String>) -> Self {
+        RouteDecision {
+            route: route.into(),
+            bit_perfect: false,
+            reason: None,
+            format,
+            device: device.into(),
+        }
+    }
+}
+
 /// Implemented by the platform shell (Android: USB mixer attributes).
 pub trait RoutePolicy: Send + Sync {
     /// Called on the engine thread right before a stream for `spec` opens.
@@ -147,6 +163,7 @@ pub trait RoutePolicy: Send + Sync {
 
 /// What the device actually opened with.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct OutputInfo {
     pub backend: &'static str,
     pub sample_rate: u32,
@@ -154,6 +171,25 @@ pub struct OutputInfo {
     /// Frames per device callback, if known.
     pub burst_frames: Option<u32>,
     pub format: SampleFormat,
+}
+
+impl OutputInfo {
+    /// An open stream's facts; `burst_frames` starts unknown.
+    #[must_use]
+    pub fn new(
+        backend: &'static str,
+        sample_rate: u32,
+        channels: u16,
+        format: SampleFormat,
+    ) -> Self {
+        OutputInfo {
+            backend,
+            sample_rate,
+            channels,
+            burst_frames: None,
+            format,
+        }
+    }
 }
 
 pub trait Output: Send {

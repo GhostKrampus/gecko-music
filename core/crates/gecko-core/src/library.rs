@@ -29,6 +29,7 @@ pub use gko_sdk::source::Track as TrackInput;
 
 /// One stored track.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[non_exhaustive]
 pub struct TrackRow {
     pub id: i64,
     pub source_package: String,
@@ -82,6 +83,7 @@ pub struct UpsertStats {
 
 /// A node of the browse tree.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[non_exhaustive]
 pub struct BrowseNode {
     /// "root", "albums", "artists", "tracks", "album:<id>", "artist:<id>",
     /// "track:<id>".
@@ -99,6 +101,7 @@ pub struct BrowseNode {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[non_exhaustive]
 pub struct BrowsePage {
     pub node: BrowseNode,
     pub children: Vec<BrowseNode>,
@@ -931,21 +934,17 @@ mod tests {
     use super::*;
 
     fn track(path: &str, title: &str, artist: &str, album: &str, no: u32) -> TrackInput {
-        TrackInput {
-            source_id: path.into(),
-            uri: path.into(),
-            title: title.into(),
-            artist: Some(artist.into()),
-            album: Some(album.into()),
-            track_no: Some(no),
-            codec: Some("FLAC".into()),
-            sample_rate: Some(96_000),
-            bits_per_sample: Some(24),
-            mtime: Some(1),
-            file_size: Some(100),
-            artwork: Some("c.jpg".into()),
-            ..Default::default()
-        }
+        let mut t = TrackInput::new(path, path, title);
+        t.artist = Some(artist.into());
+        t.album = Some(album.into());
+        t.track_no = Some(no);
+        t.codec = Some("FLAC".into());
+        t.sample_rate = Some(96_000);
+        t.bits_per_sample = Some(24);
+        t.mtime = Some(1);
+        t.file_size = Some(100);
+        t.artwork = Some("c.jpg".into());
+        t
     }
 
     #[test]

@@ -28,6 +28,7 @@ use crate::url_encode;
 
 /// Answer to `login_start`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct LoginStart {
     /// Where to send the person.
     pub url: String,
@@ -39,6 +40,7 @@ pub struct LoginStart {
 
 /// Answer to `login_finish`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct LoginDone {
     /// Shown as "Logged in as …".
     #[serde(default)]
@@ -47,6 +49,17 @@ pub struct LoginDone {
     /// go to the keystore).
     #[serde(default)]
     pub store: Map<String, Value>,
+}
+
+impl LoginStart {
+    /// Send the person to `url`; `state` comes back to `login_finish`.
+    #[must_use]
+    pub fn new(url: impl Into<String>, state: Value) -> LoginStart {
+        LoginStart {
+            url: url.into(),
+            state,
+        }
+    }
 }
 
 impl LoginDone {
@@ -65,6 +78,7 @@ impl LoginDone {
 
 /// PKCE (RFC 7636) verifier and S256 challenge.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Pkce {
     pub verifier: String,
     pub challenge: String,

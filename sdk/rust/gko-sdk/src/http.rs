@@ -299,6 +299,7 @@ impl Request {
 
 /// A finished response.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Response {
     pub status: u16,
     /// Header names are lower case.

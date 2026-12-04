@@ -79,6 +79,7 @@ impl std::str::FromStr for RepeatMode {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[non_exhaustive]
 pub struct TrackRef {
     pub id: String,
     pub duration_ms: Option<u64>,
@@ -125,6 +126,7 @@ const LIBRARY_PREFIX: &str = "lib:";
 /// The queue as saved between runs, so the lockscreen, a Bluetooth play
 /// button or Android Auto can resume after the process was killed.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[non_exhaustive]
 pub struct SavedQueue {
     /// Tracks in play order.
     pub tracks: Vec<TrackRef>,

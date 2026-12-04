@@ -2,12 +2,14 @@
 //! Dart downloads; Rust checks the signature before anything is unpacked
 //! into the store.
 
+use crate::api::error::BridgeError;
 use std::path::PathBuf;
 
 use gecko_core::Core;
 use gko_loader::archive;
 
 /// One installed package.
+#[non_exhaustive]
 pub struct StorePackage {
     pub id: String,
     pub name: String,
@@ -20,7 +22,7 @@ pub struct StorePackage {
     pub signer: String,
 }
 
-fn store_path() -> anyhow::Result<PathBuf> {
+fn store_path() -> Result<PathBuf, BridgeError> {
     Ok(Core::get()?.packages().store_dir())
 }
 
@@ -40,7 +42,7 @@ impl From<archive::Installed> for StorePackage {
 
 /// Verify the `.gko` at `file` against the core's trusted keys and install
 /// it (replacing an older version).
-pub fn store_install(file: String) -> anyhow::Result<StorePackage> {
+pub fn store_install(file: String) -> Result<StorePackage, BridgeError> {
     let inst = Core::get()?
         .packages()
         .install(std::path::Path::new(&file))?;
@@ -48,7 +50,7 @@ pub fn store_install(file: String) -> anyhow::Result<StorePackage> {
 }
 
 /// Installed packages whose signature still checks out.
-pub fn store_installed() -> anyhow::Result<Vec<StorePackage>> {
+pub fn store_installed() -> Result<Vec<StorePackage>, BridgeError> {
     Ok(Core::get()?
         .packages()
         .installed()
@@ -57,6 +59,6 @@ pub fn store_installed() -> anyhow::Result<Vec<StorePackage>> {
         .collect())
 }
 
-pub fn store_remove(id: String) -> anyhow::Result<()> {
+pub fn store_remove(id: String) -> Result<(), BridgeError> {
     Ok(archive::remove(&store_path()?, &id)?)
 }

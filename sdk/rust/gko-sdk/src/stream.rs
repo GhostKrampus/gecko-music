@@ -40,6 +40,7 @@ pub enum Kind {
 
 /// A `resolve` answer.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Resolved {
     pub url: String,
     #[serde(default)]
@@ -160,6 +161,7 @@ pub fn url_decode(s: &str) -> String {
 
 /// What `resolve` gets.
 #[derive(Debug, Clone, Default, Deserialize)]
+#[non_exhaustive]
 pub struct ResolveInput {
     #[serde(default)]
     pub settings: Value,

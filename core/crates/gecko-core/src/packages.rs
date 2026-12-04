@@ -43,6 +43,7 @@ const TRUST_FILE: &str = "trusted-keys.json";
 const SYNC_BATCH: u64 = 250;
 
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum PackageError {
     #[error(transparent)]
     Load(#[from] LoadError),
@@ -72,6 +73,7 @@ pub enum PackageError {
 
 /// Where a package lives and what it was set up with.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Registration {
     pub dir: PathBuf,
     /// Plain settings (never secrets).
@@ -79,8 +81,20 @@ pub struct Registration {
     pub settings: Map<String, Value>,
 }
 
+impl Registration {
+    /// Package in `dir` with its plain `settings`.
+    #[must_use]
+    pub fn new(dir: impl Into<PathBuf>, settings: Map<String, Value>) -> Self {
+        Registration {
+            dir: dir.into(),
+            settings,
+        }
+    }
+}
+
 /// What one library sync did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SyncSummary {
     pub added: u64,
     pub updated: u64,
@@ -477,11 +491,11 @@ pub(crate) fn stream_from(v: &Value) -> std::io::Result<gecko_audio::Stream> {
         Some(Headers::Map(m)) => m.into_iter().collect(),
         None => Vec::new(),
     };
-    Ok(gecko_audio::Stream {
-        url: r.url,
-        kind: gecko_audio::StreamKind::parse(r.kind.as_deref().unwrap_or("auto")),
-        headers,
-    })
+    Ok(gecko_audio::Stream::new(r.url)
+        .with_kind(gecko_audio::StreamKind::parse(
+            r.kind.as_deref().unwrap_or("auto"),
+        ))
+        .with_headers(headers))
 }
 
 #[cfg(test)]

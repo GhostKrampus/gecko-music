@@ -7,6 +7,7 @@
 // ignore_for_file: argument_type_not_assignable
 
 import 'api/core.dart';
+import 'api/error.dart';
 import 'api/library.dart';
 import 'api/packages.dart';
 import 'api/store.dart';
@@ -51,7 +52,13 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
 
   @protected
+  BridgeError dco_decode_bridge_error(dynamic raw);
+
+  @protected
   CoreStatus dco_decode_core_status(dynamic raw);
+
+  @protected
+  ErrorKind dco_decode_error_kind(dynamic raw);
 
   @protected
   double dco_decode_f_32(dynamic raw);
@@ -100,12 +107,6 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   OutputInfo dco_decode_output_info(dynamic raw);
-
-  @protected
-  PackageCallError dco_decode_package_call_error(dynamic raw);
-
-  @protected
-  PackageErrorKind dco_decode_package_error_kind(dynamic raw);
 
   @protected
   QueueInfo dco_decode_queue_info(dynamic raw);
@@ -161,7 +162,13 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
+  BridgeError sse_decode_bridge_error(SseDeserializer deserializer);
+
+  @protected
   CoreStatus sse_decode_core_status(SseDeserializer deserializer);
+
+  @protected
+  ErrorKind sse_decode_error_kind(SseDeserializer deserializer);
 
   @protected
   double sse_decode_f_32(SseDeserializer deserializer);
@@ -212,12 +219,6 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   OutputInfo sse_decode_output_info(SseDeserializer deserializer);
-
-  @protected
-  PackageCallError sse_decode_package_call_error(SseDeserializer deserializer);
-
-  @protected
-  PackageErrorKind sse_decode_package_error_kind(SseDeserializer deserializer);
 
   @protected
   QueueInfo sse_decode_queue_info(SseDeserializer deserializer);
@@ -280,7 +281,13 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bridge_error(BridgeError self, SseSerializer serializer);
+
+  @protected
   void sse_encode_core_status(CoreStatus self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_error_kind(ErrorKind self, SseSerializer serializer);
 
   @protected
   void sse_encode_f_32(double self, SseSerializer serializer);
@@ -341,18 +348,6 @@ abstract class GeckoCoreApiImplPlatform extends BaseApiImpl<GeckoCoreWire> {
 
   @protected
   void sse_encode_output_info(OutputInfo self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_package_call_error(
-    PackageCallError self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_package_error_kind(
-    PackageErrorKind self,
-    SseSerializer serializer,
-  );
 
   @protected
   void sse_encode_queue_info(QueueInfo self, SseSerializer serializer);

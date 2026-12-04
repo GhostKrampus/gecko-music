@@ -41,6 +41,7 @@ type BytesHandler = Arc<dyn Fn(&MockRequest) -> (u16, Vec<u8>) + Send + Sync>;
 
 /// A request the mock server got.
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct MockRequest {
     pub method: String,
     /// Path without the query.

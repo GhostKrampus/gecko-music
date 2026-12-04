@@ -3,8 +3,8 @@
 //! syncing, `gko://` streams) is in [`gecko_core::packages`], so it works
 //! the same from a headless Kotlin start.
 //!
-//! Calls into a package fail with a [`PackageCallError`], whose kind tells
-//! the app to show a login or back off.
+//! A failed package call's [`BridgeError`] kind tells the app to show a
+//! login or back off.
 
 use std::path::Path;
 
@@ -12,88 +12,23 @@ use gecko_core::packages::Registration;
 use gecko_core::Core;
 use gko_loader::NativePackage;
 
-/// What kind of failure a package call had, so the app can react (show a
-/// login, back off) without reading the message.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PackageErrorKind {
-    /// The person has to log in (again).
-    LoginNeeded,
-    /// The service is limiting requests; try again later.
-    RateLimited,
-    /// The app sent input the package couldn't use.
-    BadInput,
-    Failed,
-}
+use crate::api::error::BridgeError;
 
-/// A failed package call: its kind and a readable message.
-#[derive(Debug)]
-pub struct PackageCallError {
-    pub kind: PackageErrorKind,
-    pub message: String,
-}
-
-impl PackageCallError {
-    fn failed(e: impl std::fmt::Display) -> Self {
-        PackageCallError {
-            kind: PackageErrorKind::Failed,
-            message: e.to_string(),
-        }
-    }
-}
-
-impl std::fmt::Display for PackageCallError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.message)
-    }
-}
-
-impl From<gecko_core::packages::PackageError> for PackageCallError {
-    fn from(e: gecko_core::packages::PackageError) -> Self {
-        use gecko_core::packages::PackageError as P;
-        use gko_loader::CallError as C;
-        let (kind, message) = match e {
-            P::Call(C::AuthRequired(m)) => (PackageErrorKind::LoginNeeded, m),
-            P::Call(C::RateLimited(m)) => (PackageErrorKind::RateLimited, m),
-            P::Call(C::BadInput(m)) => (PackageErrorKind::BadInput, m),
-            P::Call(C::Failed(m)) => (PackageErrorKind::Failed, m),
-            other => (PackageErrorKind::Failed, other.to_string()),
-        };
-        PackageCallError { kind, message }
-    }
-}
-
-impl From<gecko_core::CoreError> for PackageCallError {
-    fn from(e: gecko_core::CoreError) -> Self {
-        PackageCallError::failed(e)
-    }
-}
-
-impl From<anyhow::Error> for PackageCallError {
-    fn from(e: anyhow::Error) -> Self {
-        PackageCallError::failed(format!("{e:#}"))
-    }
-}
-
-fn json_object(text: &str) -> anyhow::Result<serde_json::Map<String, serde_json::Value>> {
+fn json_object(text: &str) -> Result<serde_json::Map<String, serde_json::Value>, BridgeError> {
     if text.trim().is_empty() {
         return Ok(serde_json::Map::new());
     }
-    match serde_json::from_str(text)? {
+    match serde_json::from_str(text).map_err(BridgeError::bad_input)? {
         serde_json::Value::Object(o) => Ok(o),
-        other => anyhow::bail!("bad input: expected a JSON object, got {other}"),
-    }
-}
-
-fn bad_input(e: anyhow::Error) -> PackageCallError {
-    PackageCallError {
-        kind: PackageErrorKind::BadInput,
-        message: format!("{e:#}"),
+        other => Err(BridgeError::bad_input(format!(
+            "expected a JSON object, got {other}"
+        ))),
     }
 }
 
 /// Load (once) the native package in `dir`, if a key the core trusts
 /// signed it.
-pub(crate) fn load(dir: &str) -> Result<std::sync::Arc<NativePackage>, PackageCallError> {
+pub(crate) fn load(dir: &str) -> Result<std::sync::Arc<NativePackage>, BridgeError> {
     Ok(Core::get()?.packages().load(Path::new(dir))?)
 }
 
@@ -105,16 +40,10 @@ pub fn package_register(
     dir: String,
     settings_json: String,
     secrets_json: String,
-) -> anyhow::Result<()> {
+) -> Result<(), BridgeError> {
     let host_core = Core::get()?;
     let host = host_core.packages();
-    host.register(
-        &id,
-        Registration {
-            dir: dir.into(),
-            settings: json_object(&settings_json)?,
-        },
-    )?;
+    host.register(&id, Registration::new(dir, json_object(&settings_json)?))?;
     host.set_secrets(&id, json_object(&secrets_json)?);
     Ok(())
 }
@@ -126,9 +55,9 @@ pub fn package_call(
     dir: String,
     method: String,
     input_json: String,
-) -> Result<String, PackageCallError> {
+) -> Result<String, BridgeError> {
     let pkg = load(&dir)?;
-    let input = serde_json::Value::Object(json_object(&input_json).map_err(bad_input)?);
+    let input = serde_json::Value::Object(json_object(&input_json)?);
     Ok(Core::get()?
         .packages()
         .call(&pkg, &method, input)?
@@ -136,6 +65,7 @@ pub fn package_call(
 }
 
 /// What one library sync did.
+#[non_exhaustive]
 pub struct SyncSummary {
     pub added: u64,
     pub updated: u64,
@@ -163,31 +93,15 @@ impl From<gecko_core::packages::SyncSummary> for SyncSummary {
 /// Sync a `library.source` package into the library (see
 /// [`Core::sync_source`]). `extra_json`: more `scan_start` input, such as
 /// `{"roots": [...]}` for file sources.
-pub fn source_sync(dir: String, extra_json: String) -> Result<SyncSummary, PackageCallError> {
+pub fn source_sync(dir: String, extra_json: String) -> Result<SyncSummary, BridgeError> {
     let pkg = load(&dir)?;
-    let extra = json_object(&extra_json).map_err(bad_input)?;
+    let extra = json_object(&extra_json)?;
     Ok(Core::get()?.sync_source(&pkg, extra)?.into())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn call_errors_keep_their_kind() {
-        use gecko_core::packages::PackageError as P;
-        use gko_loader::CallError as C;
-        let e: PackageCallError = P::Call(C::AuthRequired("Wrong password".into())).into();
-        assert_eq!(
-            (e.kind, e.message.as_str()),
-            (PackageErrorKind::LoginNeeded, "Wrong password")
-        );
-        let e: PackageCallError = P::Call(C::RateLimited("slow down".into())).into();
-        assert_eq!(e.kind, PackageErrorKind::RateLimited);
-        let e: PackageCallError = P::NotRegistered("x.y".into()).into();
-        assert_eq!(e.kind, PackageErrorKind::Failed);
-        assert!(e.message.contains("x.y"));
-    }
 
     #[test]
     fn input_objects() {

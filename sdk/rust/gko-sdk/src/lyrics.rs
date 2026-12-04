@@ -33,6 +33,7 @@ use serde::{Deserialize, Serialize};
 pub const FORMAT: &str = "gkl/1";
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Word {
     pub start: u64,
     pub end: u64,
@@ -40,6 +41,7 @@ pub struct Word {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Line {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start: Option<u64>,
@@ -54,7 +56,39 @@ pub struct Line {
     pub background: bool,
 }
 
+impl Word {
+    #[must_use]
+    pub fn new(start: u64, end: u64, text: impl Into<String>) -> Word {
+        Word {
+            start,
+            end,
+            text: text.into(),
+        }
+    }
+}
+
+impl Line {
+    /// An unsynced line.
+    #[must_use]
+    pub fn new(text: impl Into<String>) -> Line {
+        Line {
+            text: text.into(),
+            ..Line::default()
+        }
+    }
+
+    /// A line that starts at `start` ms.
+    #[must_use]
+    pub fn at(start: u64, text: impl Into<String>) -> Line {
+        Line {
+            start: Some(start),
+            ..Line::new(text)
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Lyrics {
     pub format: String,
     pub synced: bool,

@@ -140,11 +140,9 @@ impl Scan {
     fn read_track(&mut self, path: &Path, (mtime, size): Known) -> Option<Track> {
         let key = path.to_string_lossy().into_owned();
         let ext = ext_of(path);
-        let mut t = Track {
-            file_size: Some(size),
-            mtime: Some(mtime),
-            ..Track::new(key.clone(), key, String::new())
-        };
+        let mut t = Track::new(key.clone(), key, String::new());
+        t.file_size = Some(size);
+        t.mtime = Some(mtime);
         let embedded = match ext.as_str() {
             "dsf" | "dff" => read_dsd(path, &mut t)?,
             _ => read_lofty(path, &mut t)?,

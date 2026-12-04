@@ -11,7 +11,7 @@ import 'package:gecko/player/lyrics.dart';
 import 'package:gecko/player/screen.dart';
 
 import 'player_test.dart' show FakeSource, demo;
-import 'package:gecko/src/rust/api/packages.dart' show PackageCallError, PackageErrorKind;
+import 'package:gecko/src/rust/api/error.dart';
 
 /// Word-synced around the demo song's position (64 s), with a duet and
 /// background vocals.
@@ -78,10 +78,10 @@ void main() {
     });
 
     test('package errors read cleanly', () {
-      final e = PackageError.from(const PackageCallError(kind: PackageErrorKind.loginNeeded, message: 'Wrong user name or password'));
+      final e = PackageError.from(const BridgeError(kind: ErrorKind.loginNeeded, message: 'Wrong user name or password'));
       expect(e.loginNeeded, isTrue);
       expect(e.message, 'Wrong user name or password');
-      final r = PackageError.from(const PackageCallError(kind: PackageErrorKind.rateLimited, message: 'Slow down'));
+      final r = PackageError.from(const BridgeError(kind: ErrorKind.rateLimited, message: 'Slow down'));
       expect((r.rateLimited, r.loginNeeded), (true, false));
       expect(PackageError.from(StateError('boom')).message, contains('boom'));
     });

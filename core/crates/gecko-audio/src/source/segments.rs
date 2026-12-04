@@ -20,7 +20,7 @@ use super::{agent, fetch, redact};
 
 /// AES-128 (CBC, PKCS#7) as HLS uses it. Keys are fetched from `uri`.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Key {
+pub(crate) struct Key {
     pub uri: String,
     /// Explicit IV; otherwise the segment's sequence number.
     pub iv: Option<[u8; 16]>,
@@ -28,7 +28,7 @@ pub struct Key {
 
 /// One piece of the stream.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Part {
+pub(crate) struct Part {
     pub url: String,
     /// Inclusive byte range of `url`, if only part of it.
     pub range: Option<(u64, u64)>,
@@ -59,7 +59,7 @@ impl Part {
 pub type Refresh = Box<dyn FnMut() -> io::Result<Vec<Part>> + Send>;
 
 /// What to play.
-pub struct Plan {
+pub(crate) struct Plan {
     pub parts: Vec<Part>,
     /// Live: called every `refresh_every` for the playlist's newer parts.
     pub refresh: Option<Refresh>,
@@ -76,8 +76,9 @@ impl std::fmt::Debug for Plan {
 }
 
 impl Plan {
-    #[must_use]
-    pub fn total_ms(&self) -> u64 {
+    /// The length of every part together (tests check plans with it).
+    #[cfg(test)]
+    pub(crate) fn total_ms(&self) -> u64 {
         self.parts.iter().map(|p| p.duration_ms).sum()
     }
 

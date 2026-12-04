@@ -169,11 +169,9 @@ fn package_streams_with_headers() {
         let id = uri
             .strip_prefix("gko://com.example.service/")
             .ok_or_else(|| std::io::Error::other("unknown"))?;
-        Ok(Stream {
-            url: format!("{b}/private/{id}/index.m3u8"),
-            kind: StreamKind::Hls,
-            headers: vec![("X-Token".into(), "sesame".into())],
-        })
+        Ok(Stream::new(format!("{b}/private/{id}/index.m3u8"))
+            .with_kind(StreamKind::Hls)
+            .with_headers(vec![("X-Token".into(), "sesame".into())]))
     });
     let mut d =
         Decoder::open_with("gko://com.example.service/hls_fmp4", Some(resolver.clone())).unwrap();

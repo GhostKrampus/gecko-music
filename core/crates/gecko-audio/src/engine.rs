@@ -99,6 +99,7 @@ pub fn dsd_name(rate: u32) -> String {
 
 /// Snapshot for the output panel.
 #[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
 pub struct OutputStatus {
     pub backend: String,
     /// "speaker", "wired", "bluetooth", "usb", ... as the shell reports it.
@@ -533,13 +534,11 @@ impl EngineThread {
         let policy = self.knobs.policy.lock().clone();
         let decision = match policy {
             Some(p) => p.prepare(spec),
-            None => RouteDecision {
-                route: "default".into(),
-                bit_perfect: false,
-                reason: Some("no route policy (tests or desktop)".into()),
-                format: SampleFormat::F32,
-                device: String::new(),
-            },
+            None => {
+                let mut d = RouteDecision::new("default", SampleFormat::F32, "");
+                d.reason = Some("no route policy (tests or desktop)".into());
+                d
+            }
         };
         let info: OutputInfo = self.output.open(spec, decision.format, renderer)?;
         log::info!("audio output open: {info:?} route {decision:?}");

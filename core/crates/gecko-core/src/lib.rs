@@ -32,6 +32,7 @@ pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Settings the host passes when it starts the core.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct CoreConfig {
     /// App-private folder for the library database and package storage.
     pub data_dir: PathBuf,
@@ -39,8 +40,19 @@ pub struct CoreConfig {
     pub started_by: String,
 }
 
+impl CoreConfig {
+    #[must_use]
+    pub fn new(data_dir: impl Into<PathBuf>, started_by: impl Into<String>) -> Self {
+        CoreConfig {
+            data_dir: data_dir.into(),
+            started_by: started_by.into(),
+        }
+    }
+}
+
 /// A snapshot of the core that any client can render.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[non_exhaustive]
 pub struct CoreStatus {
     pub version: String,
     pub started_by: String,

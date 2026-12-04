@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../src/rust/api/error.dart';
 import '../src/rust/api/packages.dart' as rs;
 import '../store/store.dart';
 import 'schema.dart';
@@ -25,10 +26,10 @@ class PackageError implements Exception {
 
   /// The app-side error for anything a package call threw.
   static PackageError from(Object e) => switch (e) {
-        rs.PackageCallError(:final kind, :final message) => PackageError(
+        BridgeError(:final kind, :final message) => PackageError(
             message,
-            loginNeeded: kind == rs.PackageErrorKind.loginNeeded,
-            rateLimited: kind == rs.PackageErrorKind.rateLimited,
+            loginNeeded: kind == ErrorKind.loginNeeded,
+            rateLimited: kind == ErrorKind.rateLimited,
           ),
         PackageError() => e,
         _ => PackageError('$e'),

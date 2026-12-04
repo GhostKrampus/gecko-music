@@ -18,6 +18,7 @@ use crate::crash::CrashGuard;
 use crate::signature::{verify_dir, SignatureError};
 
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum LoadError {
     #[error(transparent)]
     Signature(#[from] SignatureError),
@@ -40,6 +41,7 @@ pub enum LoadError {
 }
 
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum CallError {
     #[error("unknown method {0}")]
     UnknownMethod(String),
@@ -74,6 +76,7 @@ pub fn device_key() -> String {
     format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
 }
 
+#[non_exhaustive]
 pub struct NativePackage {
     pub id: String,
     pub version: String,

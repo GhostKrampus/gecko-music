@@ -25,6 +25,7 @@ use crate::{CallError, CallResult};
 
 /// One track, in the shape the library stores.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Track {
     /// Your id for the track; stable across syncs.
     pub source_id: String,
@@ -90,6 +91,7 @@ impl Track {
 /// refuses an answer without them rather than guess (a wrong guess could
 /// end a sync early and remove tracks).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Batch {
     pub tracks: Vec<Track>,
     /// Source ids from `known` that are still there, unchanged.
@@ -101,6 +103,18 @@ pub struct Batch {
     pub files: u64,
     #[serde(default)]
     pub errors: u64,
+}
+
+impl Batch {
+    /// `tracks` found; `done` when this was the last batch.
+    #[must_use]
+    pub fn new(tracks: Vec<Track>, done: bool) -> Batch {
+        Batch {
+            tracks,
+            done,
+            ..Batch::default()
+        }
+    }
 }
 
 /// What `scan_start` answers.
@@ -115,6 +129,7 @@ pub type Known = (i64, u64);
 
 /// What `scan_start` gets.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ScanStart {
     #[serde(default)]
     pub settings: Value,

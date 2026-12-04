@@ -69,12 +69,10 @@ fn wire__crate__api__core__audio_levels_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             deserializer.end();
-            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                (move || {
-                    let output_ok = crate::api::core::audio_levels()?;
-                    std::result::Result::Ok(output_ok)
-                })(),
-            )
+            transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                let output_ok = crate::api::core::audio_levels()?;
+                std::result::Result::Ok(output_ok)
+            })())
         },
     )
 }
@@ -106,12 +104,10 @@ fn wire__crate__api__core__core_events_impl(
                 );
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::core::core_events(api_sink)?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::core::core_events(api_sink)?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -140,12 +136,10 @@ fn wire__crate__api__core__core_status_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::core::core_status()?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::core::core_status()?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -208,12 +202,10 @@ fn wire__crate__api__library__library_artwork_dir_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::library::library_artwork_dir()?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::library::library_artwork_dir()?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -245,16 +237,11 @@ fn wire__crate__api__library__library_browse_impl(
             let api_limit = <u64>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::library::library_browse(
-                            api_node_id,
-                            api_offset,
-                            api_limit,
-                        )?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok =
+                        crate::api::library::library_browse(api_node_id, api_offset, api_limit)?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -283,12 +270,10 @@ fn wire__crate__api__library__library_counts_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::library::library_counts()?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::library::library_counts()?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -318,12 +303,10 @@ fn wire__crate__api__library__library_now_playing_impl(
             let api_ahead = <u32>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::library::library_now_playing(api_ahead)?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::library::library_now_playing(api_ahead)?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -354,12 +337,10 @@ fn wire__crate__api__library__library_play_impl(
             let api_start = <u32>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::library::library_play(api_node_id, api_start)?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::library::library_play(api_node_id, api_start)?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -388,12 +369,10 @@ fn wire__crate__api__library__library_queue_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::library::library_queue()?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::library::library_queue()?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -424,11 +403,10 @@ fn wire__crate__api__library__library_scan_impl(
             let api_roots = <Vec<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, crate::api::packages::PackageCallError>((move || {
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
                     let output_ok = crate::api::library::library_scan(api_package_dir, api_roots)?;
                     std::result::Result::Ok(output_ok)
-                })(
-                ))
+                })())
             }
         },
     )
@@ -459,12 +437,10 @@ fn wire__crate__api__library__library_search_impl(
             let api_limit = <u32>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::library::library_search(api_query, api_limit)?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::library::library_search(api_query, api_limit)?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -494,12 +470,10 @@ fn wire__crate__api__library__library_shuffle_impl(
             let api_node_id = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::library::library_shuffle(api_node_id)?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::library::library_shuffle(api_node_id)?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -528,12 +502,10 @@ fn wire__crate__api__core__next_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::core::next()?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::core::next()?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -562,12 +534,10 @@ fn wire__crate__api__core__output_info_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::core::output_info()?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::core::output_info()?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -599,12 +569,11 @@ fn wire__crate__api__packages__package_call_impl(
             let api_input_json = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, crate::api::packages::PackageCallError>((move || {
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
                     let output_ok =
                         crate::api::packages::package_call(api_dir, api_method, api_input_json)?;
                     std::result::Result::Ok(output_ok)
-                })(
-                ))
+                })())
             }
         },
     )
@@ -637,17 +606,15 @@ fn wire__crate__api__packages__package_register_impl(
             let api_secrets_json = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::packages::package_register(
-                            api_id,
-                            api_dir,
-                            api_settings_json,
-                            api_secrets_json,
-                        )?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::packages::package_register(
+                        api_id,
+                        api_dir,
+                        api_settings_json,
+                        api_secrets_json,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -706,12 +673,10 @@ fn wire__crate__api__core__play_index_impl(
             let api_index = <u32>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::core::play_index(api_index)?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::core::play_index(api_index)?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -740,12 +705,10 @@ fn wire__crate__api__core__play_test_album_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::core::play_test_album()?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::core::play_test_album()?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -776,13 +739,10 @@ fn wire__crate__api__core__play_test_tone_impl(
             let api_bits = <u16>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok =
-                            crate::api::core::play_test_tone(api_sample_rate, api_bits)?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::core::play_test_tone(api_sample_rate, api_bits)?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -812,12 +772,10 @@ fn wire__crate__api__core__play_uri_impl(
             let api_uri = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::core::play_uri(api_uri)?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::core::play_uri(api_uri)?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -846,12 +804,10 @@ fn wire__crate__api__core__previous_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::core::previous()?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::core::previous()?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -881,12 +837,10 @@ fn wire__crate__api__core__seek_impl(
             let api_position_ms = <u64>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::core::seek(api_position_ms)?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::core::seek(api_position_ms)?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -916,12 +870,10 @@ fn wire__crate__api__core__set_dsd_mode_impl(
             let api_mode = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::core::set_dsd_mode(api_mode)?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::core::set_dsd_mode(api_mode)?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -951,12 +903,10 @@ fn wire__crate__api__core__set_repeat_impl(
             let api_mode = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::core::set_repeat(api_mode)?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::core::set_repeat(api_mode)?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -986,12 +936,10 @@ fn wire__crate__api__core__set_shuffle_impl(
             let api_enabled = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::core::set_shuffle(api_enabled)?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::core::set_shuffle(api_enabled)?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -1022,11 +970,10 @@ fn wire__crate__api__packages__source_sync_impl(
             let api_extra_json = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, crate::api::packages::PackageCallError>((move || {
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
                     let output_ok = crate::api::packages::source_sync(api_dir, api_extra_json)?;
                     std::result::Result::Ok(output_ok)
-                })(
-                ))
+                })())
             }
         },
     )
@@ -1057,13 +1004,10 @@ fn wire__crate__api__core__start_core_impl(
             let api_trusted_keys = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok =
-                            crate::api::core::start_core(api_data_dir, api_trusted_keys)?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::core::start_core(api_data_dir, api_trusted_keys)?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -1093,12 +1037,10 @@ fn wire__crate__api__store__store_install_impl(
             let api_file = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::store::store_install(api_file)?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::store::store_install(api_file)?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -1127,12 +1069,10 @@ fn wire__crate__api__store__store_installed_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::store::store_installed()?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::store::store_installed()?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -1162,12 +1102,10 @@ fn wire__crate__api__store__store_remove_impl(
             let api_id = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::store::store_remove(api_id)?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::store::store_remove(api_id)?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -1196,12 +1134,10 @@ fn wire__crate__api__core__toggle_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             deserializer.end();
             move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok = crate::api::core::toggle()?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
+                transform_result_sse::<_, crate::api::error::BridgeError>((move || {
+                    let output_ok = crate::api::core::toggle()?;
+                    std::result::Result::Ok(output_ok)
+                })())
             }
         },
     )
@@ -1264,6 +1200,18 @@ impl SseDecode for bool {
     }
 }
 
+impl SseDecode for crate::api::error::BridgeError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <crate::api::error::ErrorKind>::sse_decode(deserializer);
+        let mut var_message = <String>::sse_decode(deserializer);
+        return crate::api::error::BridgeError {
+            kind: var_kind,
+            message: var_message,
+        };
+    }
+}
+
 impl SseDecode for crate::api::core::CoreStatus {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1290,6 +1238,23 @@ impl SseDecode for crate::api::core::CoreStatus {
             duration_ms: var_durationMs,
             shuffle: var_shuffle,
             repeat: var_repeat,
+        };
+    }
+}
+
+impl SseDecode for crate::api::error::ErrorKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::error::ErrorKind::NotStarted,
+            1 => crate::api::error::ErrorKind::NotFound,
+            2 => crate::api::error::ErrorKind::InvalidState,
+            3 => crate::api::error::ErrorKind::BadInput,
+            4 => crate::api::error::ErrorKind::LoginNeeded,
+            5 => crate::api::error::ErrorKind::RateLimited,
+            6 => crate::api::error::ErrorKind::Failed,
+            _ => unreachable!("Invalid variant for ErrorKind: {}", inner),
         };
     }
 }
@@ -1516,32 +1481,6 @@ impl SseDecode for crate::api::core::OutputInfo {
     }
 }
 
-impl SseDecode for crate::api::packages::PackageCallError {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_kind = <crate::api::packages::PackageErrorKind>::sse_decode(deserializer);
-        let mut var_message = <String>::sse_decode(deserializer);
-        return crate::api::packages::PackageCallError {
-            kind: var_kind,
-            message: var_message,
-        };
-    }
-}
-
-impl SseDecode for crate::api::packages::PackageErrorKind {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut inner = <i32>::sse_decode(deserializer);
-        return match inner {
-            0 => crate::api::packages::PackageErrorKind::LoginNeeded,
-            1 => crate::api::packages::PackageErrorKind::RateLimited,
-            2 => crate::api::packages::PackageErrorKind::BadInput,
-            3 => crate::api::packages::PackageErrorKind::Failed,
-            _ => unreachable!("Invalid variant for PackageErrorKind: {}", inner),
-        };
-    }
-}
-
 impl SseDecode for crate::api::library::QueueInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1752,6 +1691,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::core::AudioLevels>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::error::BridgeError {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.message.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::error::BridgeError
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::error::BridgeError>
+    for crate::api::error::BridgeError
+{
+    fn into_into_dart(self) -> crate::api::error::BridgeError {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::core::CoreStatus {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -1775,6 +1735,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::core::CoreStatus>
     for crate::api::core::CoreStatus
 {
     fn into_into_dart(self) -> crate::api::core::CoreStatus {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::error::ErrorKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::NotStarted => 0.into_dart(),
+            Self::NotFound => 1.into_dart(),
+            Self::InvalidState => 2.into_dart(),
+            Self::BadInput => 3.into_dart(),
+            Self::LoginNeeded => 4.into_dart(),
+            Self::RateLimited => 5.into_dart(),
+            Self::Failed => 6.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::error::ErrorKind {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::error::ErrorKind>
+    for crate::api::error::ErrorKind
+{
+    fn into_into_dart(self) -> crate::api::error::ErrorKind {
         self
     }
 }
@@ -1899,50 +1882,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::core::OutputInfo>
     for crate::api::core::OutputInfo
 {
     fn into_into_dart(self) -> crate::api::core::OutputInfo {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::packages::PackageCallError {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.kind.into_into_dart().into_dart(),
-            self.message.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::packages::PackageCallError
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::packages::PackageCallError>
-    for crate::api::packages::PackageCallError
-{
-    fn into_into_dart(self) -> crate::api::packages::PackageCallError {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::packages::PackageErrorKind {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        match self {
-            Self::LoginNeeded => 0.into_dart(),
-            Self::RateLimited => 1.into_dart(),
-            Self::BadInput => 2.into_dart(),
-            Self::Failed => 3.into_dart(),
-            _ => unreachable!(),
-        }
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::packages::PackageErrorKind
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::packages::PackageErrorKind>
-    for crate::api::packages::PackageErrorKind
-{
-    fn into_into_dart(self) -> crate::api::packages::PackageErrorKind {
         self
     }
 }
@@ -2092,6 +2031,14 @@ impl SseEncode for bool {
     }
 }
 
+impl SseEncode for crate::api::error::BridgeError {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::error::ErrorKind>::sse_encode(self.kind, serializer);
+        <String>::sse_encode(self.message, serializer);
+    }
+}
+
 impl SseEncode for crate::api::core::CoreStatus {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2106,6 +2053,27 @@ impl SseEncode for crate::api::core::CoreStatus {
         <Option<u64>>::sse_encode(self.duration_ms, serializer);
         <bool>::sse_encode(self.shuffle, serializer);
         <String>::sse_encode(self.repeat, serializer);
+    }
+}
+
+impl SseEncode for crate::api::error::ErrorKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::error::ErrorKind::NotStarted => 0,
+                crate::api::error::ErrorKind::NotFound => 1,
+                crate::api::error::ErrorKind::InvalidState => 2,
+                crate::api::error::ErrorKind::BadInput => 3,
+                crate::api::error::ErrorKind::LoginNeeded => 4,
+                crate::api::error::ErrorKind::RateLimited => 5,
+                crate::api::error::ErrorKind::Failed => 6,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 
@@ -2272,32 +2240,6 @@ impl SseEncode for crate::api::core::OutputInfo {
         <Option<u32>>::sse_encode(self.burst_frames, serializer);
         <u64>::sse_encode(self.underruns, serializer);
         <u64>::sse_encode(self.buffered_ms, serializer);
-    }
-}
-
-impl SseEncode for crate::api::packages::PackageCallError {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <crate::api::packages::PackageErrorKind>::sse_encode(self.kind, serializer);
-        <String>::sse_encode(self.message, serializer);
-    }
-}
-
-impl SseEncode for crate::api::packages::PackageErrorKind {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <i32>::sse_encode(
-            match self {
-                crate::api::packages::PackageErrorKind::LoginNeeded => 0,
-                crate::api::packages::PackageErrorKind::RateLimited => 1,
-                crate::api::packages::PackageErrorKind::BadInput => 2,
-                crate::api::packages::PackageErrorKind::Failed => 3,
-                _ => {
-                    unimplemented!("");
-                }
-            },
-            serializer,
-        );
     }
 }
 

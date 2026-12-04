@@ -13,14 +13,14 @@ use std::sync::Arc;
 /// A track boundary inside the ring: once `at_sample` samples (counted
 /// since the last flush) have been played, track `token` is audible.
 #[derive(Debug, Clone, Copy)]
-pub struct Marker {
+pub(crate) struct Marker {
     pub at_sample: u64,
     pub token: u64,
 }
 
 /// State shared between the engine thread and the audio thread.
 #[derive(Debug, Default)]
-pub struct Shared {
+pub(crate) struct Shared {
     /// Frames actually handed to the device since the output opened.
     pub frames_played: AtomicU64,
     /// `frames_played` when the current track became audible.
@@ -58,6 +58,7 @@ pub struct Levels {
 
 /// One reading of [`Levels`].
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[non_exhaustive]
 pub struct LevelSnapshot {
     pub peak: [f32; 2],
     pub rms: [f32; 2],
@@ -208,13 +209,13 @@ pub struct Renderer {
 }
 
 /// The engine-side ends of the ring.
-pub struct RingWriter {
+pub(crate) struct RingWriter {
     pub samples: rtrb::Producer<u32>,
     pub markers: rtrb::Producer<Marker>,
 }
 
 /// Create a ring holding `seconds` of audio for `channels` at `rate`.
-pub fn ring(
+pub(crate) fn ring(
     rate: u32,
     channels: u16,
     seconds: f32,

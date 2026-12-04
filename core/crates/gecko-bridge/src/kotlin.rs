@@ -16,6 +16,7 @@ use std::sync::Arc;
 use gecko_core::{Core, CoreConfig};
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
+#[non_exhaustive]
 pub enum GeckoError {
     /// Start the core with [`shell_start_core`] first.
     #[error("the core has not been started")]
@@ -101,6 +102,7 @@ impl From<gecko_core::UnknownRepeatMode> for GeckoError {
 }
 
 #[derive(uniffi::Record)]
+#[non_exhaustive]
 pub struct ShellStatus {
     pub version: String,
     pub started_by: String,
@@ -142,10 +144,7 @@ pub trait CoreListener: Send + Sync {
 /// Start the core from Kotlin (headless), or attach to the running one.
 #[uniffi::export]
 pub fn shell_start_core(data_dir: String, started_by: String) -> Result<ShellStatus, GeckoError> {
-    let core = Core::start(CoreConfig {
-        data_dir: data_dir.into(),
-        started_by,
-    })?;
+    let core = Core::start(CoreConfig::new(data_dir, started_by))?;
     shell_status(&core)
 }
 
@@ -197,6 +196,7 @@ pub fn shell_queue_ids() -> Result<Vec<String>, GeckoError> {
 
 /// A browse node for Android Auto and other media browsers.
 #[derive(uniffi::Record)]
+#[non_exhaustive]
 pub struct ShellNode {
     pub id: String,
     pub title: String,
@@ -225,6 +225,7 @@ impl From<gecko_core::library::BrowseNode> for ShellNode {
 }
 
 #[derive(uniffi::Record)]
+#[non_exhaustive]
 pub struct ShellPage {
     pub node: ShellNode,
     pub children: Vec<ShellNode>,
@@ -264,6 +265,7 @@ pub fn shell_play_node(node_id: String, start: u32, shuffle: bool) -> Result<(),
 
 /// One queue entry as the media session shows it.
 #[derive(uniffi::Record)]
+#[non_exhaustive]
 pub struct ShellSong {
     pub id: String,
     pub title: String,
@@ -338,6 +340,7 @@ pub fn shell_restore_session() -> Result<bool, GeckoError> {
 
 /// How the shell wants the next stream routed.
 #[derive(uniffi::Record)]
+#[non_exhaustive]
 pub struct ShellRoute {
     pub route: String,
     pub bit_perfect: bool,
@@ -375,13 +378,14 @@ impl gecko_audio::RoutePolicy for PolicyAdapter {
             spec.bits_per_sample,
             spec.kind == gecko_audio::SampleKind::Int,
         );
-        gecko_audio::RouteDecision {
-            route: r.route,
-            bit_perfect: r.bit_perfect,
-            reason: r.reason,
-            format: gecko_audio::SampleFormat::from_shell(&r.format),
-            device: r.device,
-        }
+        let mut d = gecko_audio::RouteDecision::new(
+            r.route,
+            gecko_audio::SampleFormat::from_shell(&r.format),
+            r.device,
+        );
+        d.bit_perfect = r.bit_perfect;
+        d.reason = r.reason;
+        d
     }
 }
 
@@ -431,6 +435,7 @@ pub fn shell_listen(listener: Arc<dyn CoreListener>) -> Result<(), GeckoError> {
 
 /// Android code from a verified package, installed read-only.
 #[derive(uniffi::Record)]
+#[non_exhaustive]
 pub struct AndroidCodeInfo {
     pub id: String,
     pub version: String,
