@@ -13,11 +13,11 @@ parking_lot.workspace = true
 crossbeam-channel.workspace = true
 symphonia = { version = "0.5.4", default-features = false, features = ["flac", "mp3", "aac", "alac", "isomp4", "ogg", "vorbis", "wav", "pcm", "adpcm", "mkv"] }
 rtrb = "0.3"
-ureq = { version = "2.12", default-features = false, features = ["tls"] }
+ureq.workspace = true
 assert_no_alloc = "1.1"
 aes = "0.8"
 cbc = { version = "0.1", features = ["alloc"] }
-roxmltree = "0.20"
+roxmltree.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 ndk = { version = "0.9", default-features = false, features = ["audio", "api-level-26"] }

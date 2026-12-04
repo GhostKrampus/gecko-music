@@ -16,7 +16,6 @@ gecko-audio.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true
 serde_json.workspace = true
-log.workspace = true
 hex.workspace = true
 ed25519-dalek.workspace = true
 flutter_rust_bridge.workspace = true

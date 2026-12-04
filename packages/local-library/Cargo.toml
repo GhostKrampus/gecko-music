@@ -15,7 +15,7 @@ gko-abi.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 blake3.workspace = true
-lofty = "0.22"
+lofty.workspace = true
 id3 = "1.16"
 
 [dev-dependencies]

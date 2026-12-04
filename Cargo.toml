@@ -45,6 +45,11 @@ rand = "0.8"
 blake3 = "1"
 hex = "0.4"
 base64 = "0.22"
+getrandom = "0.2"
+sha2 = "0.10"
+roxmltree = "0.20"
+lofty = "0.22"
+ureq = { version = "2.12", default-features = false, features = ["tls"] }
 tempfile = "3"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 flutter_rust_bridge = "=2.13.0"

@@ -12,8 +12,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 gko-sdk.workspace = true
-serde_json.workspace = true
-lofty = "0.22"
+lofty.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

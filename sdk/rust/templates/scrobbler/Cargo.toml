@@ -12,4 +12,3 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 gko-sdk.workspace = true
-serde_json.workspace = true
